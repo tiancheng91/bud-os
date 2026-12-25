@@ -2,11 +2,11 @@
 package net.appsvc.bud.ui.parent
 
 import net.appsvc.bud.voice.VoiceProfile
+import net.appsvc.bud.voice.Stage
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.catalog.CatalogTags
-import net.appsvc.bud.parent.Credential
 import net.appsvc.bud.parent.ParentKey
 import net.appsvc.bud.parent.ParentTransfer
 import net.appsvc.bud.playback.storyClips
@@ -37,10 +37,10 @@ import java.util.concurrent.Executors
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     private enum class Page(val title: String) {
-        MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("音量管理"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
+        MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
         SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
-        TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("密钥"), HISTORY("对话记录")
+        TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
     }
     private val root = FrameLayout(home)
     private val handler = Handler(Looper.getMainLooper())
@@ -53,7 +53,6 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var closed = false
     private var transfer: ParentTransfer? = null
     private var password: EditText? = null
-    private var credential = Credential.DEEPSEEK
     private var requestCode = -1
     private var deadline = 0L
     val waitingForSystem get() = authorized && !closed && requestCode >= 0 &&
@@ -115,7 +114,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         reset()
     }
 
+    private var volumes: ParentVolumes? = null
+    fun refreshVolume() = volumes?.refresh()
     private fun reset() {
+        volumes=null
         root.windowToken?.let { home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it, 0) }
         pin?.close()
         pin = null
@@ -170,7 +172,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                     pad(if (small) 12 else 16)
                     click(::back)
                 }, side, side)
-                put(label(if (page == Page.KEY) "${credential.title} 密钥" else page.title, font + 2, ink, true).apply {
+                put(label(page.title, font + 2, ink, true).apply {
                     gravity = Gravity.CENTER
                 }, 0, WRAP_CONTENT, 1f)
                 put(icon(R.drawable.u_shield).apply {
@@ -189,7 +191,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.POWER -> power()
                 Page.SCREEN -> display()
                 Page.TIMER -> timer()
-                Page.VOLUME -> ParentVolumes(home, s) { show(Page.VOLUME) }.render(this)
+                Page.VOLUME -> ParentVolumes(home,s).also { volumes=it }.render(this)
                 Page.MINUTES -> minutes()
                 Page.VOICE -> voice()
                 Page.THEME -> theme()
@@ -222,7 +224,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private fun set(key: String, on: Boolean) = prefs.edit().putBoolean(key, on).apply()
     private val baby get() = prefs.getBoolean("baby", true)
     private val mode get() = if (baby) "宝宝听" else "自己选"
-    private val cap get() = prefs.getInt("cap", s.device.volumeCap).coerceIn(0, 100)
+
 
     private fun LinearLayout.overview() {
         if (!small) put(line(true).apply {
@@ -240,7 +242,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         note("日常使用")
         card {
             item(R.drawable.u_moon, "唤醒与休眠", sleepSummary) { show(Page.POWER) }
-            item(R.drawable.u_headphones, "音量管理", "上限 $cap%") { show(Page.VOLUME) }
+            item(R.drawable.u_headphones, "播放音量", "系统媒体") { show(Page.VOLUME) }
             item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction")) {
                 val on = !flag("storyInteraction")
                 set("storyInteraction", on)
@@ -514,53 +516,55 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     private fun LinearLayout.voice() {
-        note("在家长中心暂停语音唤醒，返回首页后按设置恢复。")
+        val stage = Stage.read(prefs)
+        note("陪伴阶段 · 不会自动开麦或联网")
+        card {
+            gap(8)
+            choices(Stage.entries.map { it.title }, stage.ordinal) { index ->
+                prefs.edit().putString(Stage.KEY,Stage.entries[index].id).apply()
+                s.resetVoice()
+                show(page)
+            }
+            note(stage.hint)
+        }
+        note("设置期间暂停唤醒，退出后恢复。")
         card {
             microphoneSwitch()
-            item(R.drawable.u_moon, "唤醒与休眠") { show(Page.POWER) }
+            item(R.drawable.u_moon, "唤醒与休眠", "调整接话时间") { show(Page.POWER) }
         }
-        note("本地唤醒只在设备上听唤醒词。要让芽芽回答或点歌，还需开启下方的在线对话。")
+        note("本地唤醒只在设备上听“你好芽芽”。语音点歌和问答还需联网。")
+        note("在线对话 · DeepSeek")
+        val saved = ParentKey(home).fingerprint != null
         card {
-            item(R.drawable.u_book, "对话记录", if(s.conversations.enabled)"保存中" else "未开启") { show(Page.HISTORY) }
-        }
-        note("在线问答需要 DeepSeek 密钥。只有换用 MiniMax 朗读时才需要第二把密钥。密钥仅保存在这台设备。")
-        card {
-            for (kind in Credential.entries) {
-                item(R.drawable.u_key, "${kind.title} 密钥",
-                    if (ParentKey(home,kind).fingerprint == null) "未设置" else "已保存") {
-                    credential = kind
-                    show(Page.KEY)
-                }
+            item(R.drawable.u_key, "DeepSeek 密钥", if (saved) "已保存" else "未设置") {
+                show(Page.KEY)
             }
-        }
-        note("在线对话 · 默认关闭")
-        note("开启后，唤醒或点按说话时的有效语音会发送给 DeepSeek 识别和对话。长对话由同一模型在后台做摘要。回复由所选服务朗读，可能产生费用。")
-        card {
             val online = flag(VoiceProfile.ONLINE)
-            val mini = flag(VoiceProfile.MINIMAX)
             item(R.drawable.u_mic, "允许在线对话", checked = online) {
-                if (!online && ParentKey(home).fingerprint == null) toast("请先保存 DeepSeek 密钥")
-                else if (!online && mini && ParentKey(home,Credential.MINIMAX).fingerprint == null)
-                    toast("请先保存 MiniMax 密钥")
+                if (!online && !saved) toast("请先保存 DeepSeek 密钥")
                 else {
                     set(VoiceProfile.ONLINE, !online)
                     s.resetVoice()
                     show(page)
                 }
             }
-            item(R.drawable.u_headphones, "MiniMax 朗读", checked = mini) {
-                if (!mini && ParentKey(home,Credential.MINIMAX).fingerprint == null)
-                    toast("请先保存 MiniMax 密钥")
+            note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读。长对话会在后台生成摘要，可能产生费用。")
+        }
+        card {
+            item(R.drawable.u_book, "允许云故事", checked = flag(VoiceProfile.CLOUD)) {
+                if (!flag(VoiceProfile.CLOUD) && !saved) toast("请先保存 DeepSeek 密钥")
                 else {
-                    set(VoiceProfile.MINIMAX, !mini)
-                    s.resetVoice()
+                    set(VoiceProfile.CLOUD, !flag(VoiceProfile.CLOUD))
                     show(page)
                 }
             }
+            note("在「故事」选主题，DeepSeek 会现编并朗读一篇，可能收费。不需要开麦。内容由 AI 生成，建议家长陪听。")
         }
-        note(if (flag(VoiceProfile.MINIMAX)) "当前音色 · MiniMax 温暖少女" else "当前音色 · DeepSeek 海星")
-        note("开启本地语音唤醒后，直接说“你好芽芽”。允许在线对话后，单独唤醒时用当前音色回答“嗯，我在呀！”。首次合成可能收费，音频缓存在本机。休眠后需先点屏幕。")
-        note("芽芽会用短句慢慢说（0.9 倍速）。连续对话开启时，点歌后还会听 5 秒，这时音乐会轻一些。")
+        card {
+            item(R.drawable.u_book, "对话记录", if (s.conversations.enabled) "保存中" else "未开启") {
+                show(Page.HISTORY)
+            }
+        }
     }
 
     private fun LinearLayout.theme() {
@@ -669,9 +673,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private fun LinearLayout.key() {
         home.window.addFlags(FLAG_SECURE)
-        val key = ParentKey(home.applicationContext,credential)
+        val key = ParentKey(home.applicationContext)
         note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
-        note("密钥只加密保存在本机。更新后请重新开启在线对话。")
+        note("密钥只加密保存在本机。更新后需重新开启在线对话或云故事。")
         val input = field("输入新密钥", limit = 1025).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -680,6 +684,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         fun update(bytes: ByteArray?) {
             input.text.clear()
             set(VoiceProfile.ONLINE, false)
+            set(VoiceProfile.CLOUD, false)
             s.resetVoice()
             keyWorker.execute {
                 val message = try {

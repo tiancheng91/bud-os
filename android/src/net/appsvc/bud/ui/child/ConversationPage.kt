@@ -9,7 +9,14 @@ import android.view.*
 import android.view.ViewGroup.LayoutParams.*
 
 internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
-    private val message=label("",if(small)16 else 20,lines=4)
+    private val message=label("",if(small)16 else 20,lines=256).apply {
+        ellipsize=null
+        setLineSpacing(0f,1.14f)
+    }
+    private val transcript=android.widget.ScrollView(home).apply {
+        isFillViewport=true
+        addView(message,MATCH_PARENT,WRAP_CONTENT)
+    }
     private val wave = ListeningWave(home,motion){session.micLevel}
     private val mascot = BudView(home,motion){session.speechLevel}
     private val hint = label("",if(small)12 else 15,muted,false)
@@ -26,7 +33,7 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
             else -> BudMotion.Mood.IDLE
         }
         mascot.display(mood)
-        val canInterrupt = session.listening && (session.speaking || session.thinking)
+        val canInterrupt = !session.cloudStory && session.listening && (session.speaking || session.thinking)
         if (mascot.isClickable != canInterrupt) {
             mascot.isClickable = canInterrupt
             mascot.isFocusable = canInterrupt
@@ -36,6 +43,8 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
         }
         // Leave the transcript visible through the follow-up window.
         val caption = when {
+            session.cloudStory && session.speaking -> "芽芽在讲故事"
+            session.cloudStory && session.thinking -> "正在编故事…"
             session.capturing && session.following -> "可直接接着说"
             session.capturing -> "我在听"
             session.speaking -> if(canInterrupt)"点芽芽可打断" else "芽芽在说话"
@@ -45,7 +54,10 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
         if (hint.text != caption) hint.text = caption
         signal.visibility = if (caption.isEmpty()) View.INVISIBLE else View.VISIBLE
         wave.visibility = if (session.capturing) View.VISIBLE else View.GONE
-        if (message.text != session.chat) message.text = session.chat
+        if (message.text != session.chat) {
+            message.text = session.chat
+            transcript.post { transcript.scrollTo(0,if(session.cloudStory)0 else message.height) }
+        }
     }
     fun build():View {
         val prompt=session.story
@@ -60,7 +72,7 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
         } else if (prompt?.waiting == true) {
             mascot.display(BudMotion.Mood.LISTEN)
         }
-        val title=if(chat)"和芽芽聊聊" else "亲子故事时间"
+        val title=if(session.cloudStory)"云故事" else if(chat)"和芽芽聊聊" else "亲子故事时间"
         return line().apply{
             background=wash(if(chat)"#c6edfb" else "#e2dcfe",cream)
             put(header(title,home::back),MATCH_PARENT,viewport.header)
@@ -75,9 +87,9 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                     if(prompt==null) {
                         if(!wide && !small)space(dp(10))
                         put(signal,MATCH_PARENT,dp(if(small)22 else 34))
-                        fill(message)
+                        fill(transcript)
                         if(!small)space(dp(12))
-                        put(chip(R.drawable.u_x,"结束对话",cream,ink){session.endChat()},
+                        put(chip(R.drawable.u_x,if(session.cloudStory)"结束故事" else "结束对话",cream,ink){session.endChat()},
                             minOf(dp(if(small)148 else 184),viewport.width-2*gap),touch)
                     }else{
                         fill(label(prompt.question,if(small)16 else 20,lines=3))

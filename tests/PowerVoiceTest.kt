@@ -37,6 +37,10 @@ fun main(){
     check(ConversationPolicy.expired(5000L,5000L,false))
     check(ConversationPolicy.expired(5400L,5000L,false))
     check(!ConversationPolicy.expired(5200L,5000L,true))
+    check(VolumeScale.limit(7,8,7)==7)
+    check(VolumeScale.limit(12,13,7)==12)
+    check(VolumeScale.limit(12,11,7)==11)
+    check(VolumeScale.limit(0,-1,7)==0)
     for(max in listOf(1,7,15,25,100,150)){
         for(cap in 0..100)for(value in 0..100){
             val index=VolumeScale.index(value,max,cap)
@@ -44,10 +48,6 @@ fun main(){
             check(VolumeScale.percent(index,max)<=cap)
         }
     }
-    check(VolumeScale.gain(true,7,15,50,100)==1f)
-    check(VolumeScale.gain(true,7,15,50,40)==.4f)
-    check(VolumeScale.gain(true,15,15,50,100)<.5f)
-    check(VolumeScale.gain(false,0,0,50,45)==.45f)
     val ring=WakeBuffer()
     repeat(40){k->ring.append(ShortArray(320){k.toShort()})}
     ring.keyword()

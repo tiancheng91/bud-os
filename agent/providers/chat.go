@@ -30,6 +30,7 @@ type LLM interface {
 type Flash struct {
 	config.Target
 	Summary   string
+	Stage     string
 	CanPause  bool
 	Transport http.RoundTripper
 }
@@ -48,9 +49,9 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 		fantasy.WithTools(registered...),
 		fantasy.WithStopConditions(fantasy.StepCountIs(3), fantasy.HasToolCall(pause_media.Name)),
 		fantasy.WithMaxRetries(0),
-		fantasy.WithMaxOutputTokens(160),
+		fantasy.WithMaxOutputTokens(320),
 		fantasy.WithProviderOptions(quickReply()),
-		fantasy.WithSystemPrompt(budPrompt),
+		fantasy.WithSystemPrompt(budPrompt+stageHint(f.Stage)),
 	)
 	var msgs []fantasy.Message
 	if f.Summary != "" {

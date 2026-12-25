@@ -12,7 +12,6 @@ import net.appsvc.bud.catalog.completeMetadata
 import net.appsvc.bud.catalog.searchText
 import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.parent.ParentKey
-import net.appsvc.bud.parent.Credential
 import net.appsvc.bud.parent.ParentTransfer
 import net.appsvc.bud.ui.parent.TransferCard
 import net.appsvc.bud.ui.child.LauncherPage
@@ -47,18 +46,14 @@ class PlayerTest:Instrumentation() {
         val key=ParentKey(ctx)
         check(key.fingerprint==null){"use an empty AVD"}
         val marker="offline-test-"+System.nanoTime()
-        val mini=ParentKey(ctx,Credential.MINIMAX)
-        check(mini.fingerprint==null)
         try{
-            mini.replace((marker+"-voice").toByteArray())
             key.replace(marker.toByteArray())
             val reopened=ParentKey(ctx)
             check(reopened.withKey{it.contentEquals(marker.toByteArray())})
             check(!ctx.getSharedPreferences("bud_credentials",0).all.toString().contains(marker))
             key.replace((marker+"-2").toByteArray())
             check(reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
-            check(mini.withKey{it.contentEquals((marker+"-voice").toByteArray())})
-            // Construct both packaged profiles via JNI without starting a request.
+            // Construct the packaged profile through JNI without making a request.
             val callback=object:mobile.Callback {
                 override fun onPCM(id:Long,pcm:ByteArray)=error("unexpected PCM")
                 override fun onEvent(value:String)=error("unexpected request")
@@ -66,17 +61,21 @@ class PlayerTest:Instrumentation() {
             val prefs=ctx.getSharedPreferences("bud",0)
             check(runCatching{VoiceProfile.open(ctx,callback)}.isFailure)
             try {
-                for(useMini in listOf(false,true)){
-                    prefs.edit().putBoolean(VoiceProfile.ONLINE,true).putBoolean(VoiceProfile.MINIMAX,useMini).apply()
-                    VoiceProfile.open(ctx,callback).close()
-                }
-                mini.clear()
+                prefs.edit().putBoolean(VoiceProfile.ONLINE,true).putBoolean("useMiniMax",true).apply()
                 check(runCatching{VoiceProfile.open(ctx,callback)}.isFailure)
+                VoiceProfile.migrate(prefs)
+                check(!prefs.getBoolean(VoiceProfile.ONLINE,true) && !prefs.contains("useMiniMax"))
+                check(runCatching{VoiceProfile.open(ctx,callback)}.isFailure)
+                prefs.edit().putBoolean(VoiceProfile.ONLINE,true).putBoolean("useMiniMax",false).apply()
+                VoiceProfile.migrate(prefs)
+                VoiceProfile.migrate(prefs)
+                check(prefs.getBoolean(VoiceProfile.ONLINE,false) && !prefs.contains("useMiniMax"))
+                VoiceProfile.open(ctx,callback).close()
             } finally {
-                prefs.edit().remove(VoiceProfile.ONLINE).remove(VoiceProfile.MINIMAX).apply()
+                prefs.edit().remove(VoiceProfile.ONLINE).remove("useMiniMax").apply()
             }
-            check(mini.fingerprint==null && reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
-        }finally{key.clear();mini.clear()}
+            check(reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
+        }finally{key.clear()}
         check(key.fingerprint==null && runCatching{key.withKey{true}}.isFailure)
         val output=VoiceOutput()
         try {
@@ -151,7 +150,7 @@ class PlayerTest:Instrumentation() {
         val report=Bundle()
         try {
             verifyLocal()
-            report.putString("device","PASS $expected profile, Keystore, voice profiles, AudioTrack, level meter, TEN VAD 0/0/1")
+            report.putString("device","PASS $expected profile, Keystore, DeepSeek migration, AudioTrack, level meter, TEN VAD 0/0/1")
             if(quick){
                 report.putString("result","PASS device checks")
                 finish(Activity.RESULT_OK,report)
@@ -159,7 +158,7 @@ class PlayerTest:Instrumentation() {
             }
             verify()
             report.putString("pss_kib",memory.toString())
-            report.putString("result","PASS recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
+            report.putString("result","PASS stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
             finish(Activity.RESULT_OK,report)
         } catch (e:Throwable) {
             report.putString("result","FAIL "+android.util.Log.getStackTraceString(e))
@@ -289,6 +288,14 @@ class PlayerTest:Instrumentation() {
             click("唤醒与休眠","返回")
             runOnMainSync { check(find("对话记录")!=null) }
             capture("voice-settings")
+            check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
+            click("允许云故事")
+            check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
+            for((label,id) in listOf("学说话" to "speak","爱探索" to "explore","听儿歌" to "listen")){
+                click(label)
+                check(session.prefs.getString("companionStage",null)==id)
+                check(!session.prefs.getBoolean(VoiceProfile.ONLINE,false))
+            }
             val log=session.conversations
             check(!log.enabled)
             runOnMainSync {
@@ -315,9 +322,10 @@ class PlayerTest:Instrumentation() {
             check(!log.enabled)
             click("允许在线对话")
             check(!session.prefs.getBoolean("onlineVoice",false))
-            click("MiniMax 密钥")
+            check(find("MiniMax 密钥")==null && find("MiniMax 朗读")==null)
+            click("DeepSeek 密钥")
             check(find("输入新密钥") != null)
-            click("返回","DeepSeek 密钥","返回","返回")
+            click("返回","返回")
             click("首页与动效","自己选","宝宝听","返回")
             runOnMainSync {
                 val host = screen as Home
@@ -358,30 +366,25 @@ class PlayerTest:Instrumentation() {
                 card.render(ParentTransfer.Status("传歌已关闭"))
                 check(find(address,body)==null && !body.keepScreenOn)
             }
-            click("音量管理")
+            click("播放音量")
             capture("volume")
+            val audio=ctx.getSystemService(android.media.AudioManager::class.java)
+            val music=android.media.AudioManager.STREAM_MUSIC
+            val oldVolume=audio.getStreamVolume(music)
+            val steps=audio.getStreamMaxVolume(music)
+            fun systemPercent()=if(steps<=0)0 else (100*audio.getStreamVolume(music)+steps/2)/steps
             runOnMainSync {
-                session.setVolumePercent("media",30)
-                session.setVolumePercent("voice",20)
-                check(session.volumePercent("media")==30 && session.volumePercent("voice")==20)
-                session.setVolumePercent("voice",100)
-                check(session.volumePercent("voice")==session.device.volumeCap)
-                if(Build.HARDWARE in listOf("goldfish","ranchu")){
-                    val audio=ctx.getSystemService(android.media.AudioManager::class.java)
-                    val music=android.media.AudioManager.STREAM_MUSIC
-                    val old=audio.getStreamVolume(music)
-                    if(!audio.isVolumeFixed){
-                        try {
-                            session.prefs.edit().putBoolean("systemVolume",true).apply()
-                            session.setVolumePercent("media",100)
-                            val capped=audio.getStreamMaxVolume(music)*session.device.volumeCap/100
-                            check(audio.getStreamVolume(music)==capped)
-                            session.setVolumePercent("voice",24)
-                            check(audio.getStreamVolume(music)==capped && session.volumePercent("voice")==24)
-                        } finally {
-                            session.prefs.edit().remove("systemVolume").apply()
-                            audio.setStreamVolume(music,old,0)
-                        }
+                check(find("系统媒体音量")!=null && find("音乐音量")==null && find("AI 朗读音量")==null)
+                check(session.mediaPercent==systemPercent())
+                if(!audio.isVolumeFixed && steps>0) {
+                    try {
+                        session.setMediaPercent(30)
+                        check(session.mediaPercent==systemPercent())
+                        audio.setStreamVolume(music,1,0)
+                        check(session.mediaPercent==systemPercent())
+                        check(!session.prefs.contains("level.media") && !session.prefs.contains("level.voice"))
+                    } finally {
+                        audio.setStreamVolume(music,oldVolume,0)
                     }
                 }
             }
@@ -407,6 +410,22 @@ class PlayerTest:Instrumentation() {
             awaitState("relocked"){find("家长解锁")!=null && find("曲库管理")==null}
             click("取消","儿歌")
             capture("library")
+            click("故事")
+            awaitState("cloud hidden until authorized"){find("请家人添加内容")!=null && find("云故事")==null}
+            click("返回")
+            // Missing key exercises failure with no network, no ASR and no local story file.
+            session.prefs.edit().putBoolean(VoiceProfile.CLOUD,true).apply()
+            click("故事")
+            awaitState("cloud shelf attached"){find("云故事")!=null}
+            click("云故事")
+            awaitState("topic choices visible"){find("听月亮的故事")!=null}
+            capture("topics")
+            check(!session.cloudStory && !session.listening)
+            click("听月亮的故事")
+            awaitState("cloud story failure"){session.cloudStory && !session.capturing && session.chat.contains("检查密钥")}
+            click("结束故事")
+            awaitState("story shelf restored"){!session.cloudStory && !session.listening && find("云故事")!=null}
+            session.prefs.edit().remove(VoiceProfile.CLOUD).apply()
             click("返回")
             runOnMainSync{session.beginChat()}
             awaitState("offline"){session.chat.contains("在线对话未开启") && !session.capturing}
@@ -480,7 +499,7 @@ class PlayerTest:Instrumentation() {
             emit(next,"command","""{"op":"volume","target":"voice","change":"set","percent":23,"command_id":"voice"}""")
             emit(next,"done")
             awaitState("volume and stale callbacks"){
-                !session.asleep && session.following && session.volumePercent("voice")==23 && session.volumePercent("media")==30
+                !session.asleep && session.following && session.mediaPercent==systemPercent() && (audio.isVolumeFixed || steps==0 || audio.getStreamVolume(music)==(steps*23+50)/100)
             }
             runOnMainSync {
                 session.endChat()
@@ -497,9 +516,10 @@ class PlayerTest:Instrumentation() {
             emit(stop,"command","""{"op":"pause","command_id":"stop-music"}""")
             emit(stop,"done")
             awaitState("stop keeps music paused after chat"){
-                !session.playing && !session.capturing && session.chat.isEmpty() && session.volumePercent("media")==30 && find("展开家长入口")!=null
+                !session.playing && !session.capturing && session.chat.isEmpty() && session.mediaPercent==systemPercent() && find("展开家长入口")!=null
             }
             runOnMainSync {
+                if(!audio.isVolumeFixed)audio.setStreamVolume(music,oldVolume,0)
                 fakeMic.setBoolean(session,false)
                 session.prefs.edit().remove(VoiceProfile.ONLINE).remove("followSeconds").apply()
                 session.pause()
@@ -521,7 +541,11 @@ class PlayerTest:Instrumentation() {
             capture("player")
             click("单曲循环")
             check(session.repeatOne)
-            click("关闭单曲循环","暗屏听","点按恢复亮度")
+            click("关闭单曲循环")
+            awaitState("player focus"){screen.hasWindowFocus() && !screen.window.decorView.keepScreenOn}
+            click("暗屏听")
+            awaitState("dark screen"){find("点按恢复亮度")!=null}
+            click("点按恢复亮度")
             check(!session.repeatOne)
             runOnMainSync{session.seek(6000)}
             awaitState("seek"){session.position>=5000}

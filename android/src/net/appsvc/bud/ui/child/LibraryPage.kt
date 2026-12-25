@@ -3,6 +3,7 @@ package net.appsvc.bud.ui.child
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
+import net.appsvc.bud.voice.VoiceProfile
 import net.appsvc.bud.ui.Viewport
 import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.catalog.searchText
@@ -225,6 +226,34 @@ internal class LibraryPage(
     private fun Song.group() = album.ifBlank { groupName }
     private fun Song.label() = album.ifBlank { groupName.substringAfterLast('/') }
 
+    private fun cloudShelf() {
+        val card = panel(true).apply {
+            background = box("#e8e3fa", 18)
+            pad(dp(10),dp(5))
+        }
+        val topics = panel().apply { visibility=View.GONE }
+        val title = text("云故事  ·  选个主题",16,"#534180").apply {
+            gravity=Gravity.CENTER
+            tap("云故事") {
+                val expand=topics.visibility!=View.VISIBLE
+                topics.visibility=if(expand)View.VISIBLE else View.GONE
+                text=if(expand)"点一个，讲一篇  ·  收起" else "云故事  ·  选个主题"
+            }
+        }
+        card.addView(title,match,square)
+        for (topic in listOf("月亮","森林","大海")) {
+            if (topics.childCount>0) topics.space(dp(6))
+            topics.addView(text(topic,15,"#534180").apply {
+                gravity=Gravity.CENTER
+                background=box("#fffbf1",18)
+                tap("听${topic}的故事"){ home.tellStory(topic) }
+            },flex(square))
+        }
+        card.addView(topics,match,square)
+        intro.addView(card,match,wrap)
+        intro.space(dp(8))
+    }
+
     private fun show(tracks: List<Song>, emptyHint: String) {
         intro.removeAllViews()
         val browsing = searchField == null && category in 0..2
@@ -232,8 +261,14 @@ internal class LibraryPage(
         items = if (selectedAlbum != null) tracks.filter { it.group() == selectedAlbum } else tracks
         albums = if (browsing && selectedAlbum == null)
             tracks.distinctBy { it.group() }.filter { it.group().isNotBlank() } else emptyList()
+        val cloud = browsing && category==2 && !albumsOnly && selectedAlbum==null &&
+            s.prefs.getBoolean(VoiceProfile.CLOUD,false)
+        if (cloud) cloudShelf()
         if (browsing && !albumsOnly && albums.isNotEmpty()) albumShelf()
         when {
+            cloud && items.isEmpty() -> {
+                intro.addView(text("这里还没有本地故事",14,muted).apply { gravity=Gravity.CENTER },match,square)
+            }
             items.isEmpty() || (showAlbums && albums.isEmpty()) -> {
                 if (searchField == null) intro.addView(ImageView(home).apply {
                     setImageResource(R.drawable.art_bud)

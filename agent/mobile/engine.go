@@ -23,6 +23,7 @@ type Callback interface {
 	OnPCM(turnID int64, pcm []byte)
 }
 type Engine struct {
+	stage   string // Set once at construction. Never infer age from speech.
 	mu      sync.Mutex
 	cb      Callback
 	session string
@@ -63,7 +64,7 @@ var invalid = errors.New("invalid input")
 func newEngine(cb Callback) *Engine {
 	var nonce [12]byte
 	rand.Read(nonce[:])
-	return &Engine{cb: cb, session: hex.EncodeToString(nonce[:]), timeout: 35 * time.Second}
+	return &Engine{cb: cb, session: hex.EncodeToString(nonce[:]), timeout: 90 * time.Second}
 }
 
 func Init(raw string, cb Callback) (*Engine, error) {
@@ -360,7 +361,7 @@ func (t *turn) answer(text string) error {
 		return err
 	}
 	paused := false
-	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary, CanPause: t.canPause}
+	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary, CanPause: t.canPause, Stage: t.stage}
 	var answer, sentence strings.Builder
 	var responder dialog.Agent = dialog.Local{Model: model, History: t.history, Execute: func(id string, a tools.Action) (string, error) {
 		if a.Op != "pause" {
@@ -373,27 +374,52 @@ func (t *turn) answer(text string) error {
 		paused = err == nil
 		return r, err
 	}}
-	count := 0
-	speak := func() error {
+	// Do not make the model's HTTP stream wait for AudioTrack to play previous sentences.
+	ctx, cancel := context.WithCancel(t.ctx)
+	defer cancel()
+	lines := make(chan string, 12)
+	spoken := make(chan error, 1)
+	go func() {
+		voice := providers.Speech{Target: t.plan.TTS}
+		for line := range lines {
+			if t.plan.TTS.Provider == "mock" {
+				continue
+			}
+			if ctx.Err() != nil {
+				spoken <- ctx.Err()
+				return
+			}
+			err := voice.Synthesize(ctx, line, t.plan.TTS.Voice, func(b []byte) error {
+				if !t.active() {
+					return stale
+				}
+				t.cb.OnPCM(t.id, b)
+				return nil
+			})
+			if err != nil {
+				cancel()
+				spoken <- err
+				return
+			}
+		}
+		spoken <- nil
+	}()
+	first := true
+	flush := func() error {
 		line := strings.TrimSpace(sentence.String())
 		sentence.Reset()
-		if line == "" || count >= 3 {
+		if line == "" {
 			return nil
 		}
-		count++
-		if t.plan.TTS.Provider == "mock" {
+		first = false
+		select {
+		case lines <- line:
 			return nil
+		case <-ctx.Done():
+			return ctx.Err()
 		}
-		var voice providers.TTS = providers.Speech{Target: t.plan.TTS}
-		return voice.Synthesize(t.ctx, line, t.plan.TTS.Voice, func(b []byte) error {
-			if !t.active() {
-				return stale
-			}
-			t.cb.OnPCM(t.id, b)
-			return nil
-		})
 	}
-	err := responder.Stream(t.ctx, dialog.Request{SessionID: t.session, TurnID: t.id, Text: text}, func(delta string) error {
+	err := responder.Stream(ctx, dialog.Request{SessionID: t.session, TurnID: t.id, Text: text}, func(delta string) error {
 		if !t.active() {
 			return stale
 		}
@@ -404,22 +430,30 @@ func (t *turn) answer(text string) error {
 		answer.WriteString(delta)
 		for _, r := range delta {
 			sentence.WriteRune(r)
-			if strings.ContainsRune("。！？!?\n", r) {
-				if err := speak(); err != nil {
+			if strings.ContainsRune("。！？!?\n", r) && (first || sentence.Len() >= 66) {
+				if err := flush(); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
 	})
+	if err == nil {
+		err = flush()
+	}
+	if err != nil {
+		cancel()
+	}
+	close(lines)
+	speechErr := <-spoken
 	if err != nil {
 		return err
 	}
+	if speechErr != nil {
+		return speechErr
+	}
 	if paused {
 		return nil
-	}
-	if err = speak(); err != nil {
-		return err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()

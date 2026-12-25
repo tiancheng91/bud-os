@@ -111,6 +111,7 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onWindowFocusChanged(focused:Boolean){
         super.onWindowFocusChanged(focused)
+        if(focused)refreshVolume()
         if(focused && fullScreen)systemBars()
         if(focused && visible && !dimmed && panel==null)scheduleDim()
     }
@@ -121,22 +122,36 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onServiceConnected(n:ComponentName,b:IBinder){
         service=(b as Session.Local).session
-        service?.onVolume={playback?.volumeChanged()}
+        service?.onVolume=::refreshVolume
         service?.refresh={
             if(visible){
                 if(service?.asleep==true) {
                     lock()
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
                 }
-                if(dimmed && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
+                if(dimmed && service?.cloudStory!=true && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
                 draw()
             }
         }
         if(visible)activate()
     }
     override fun onServiceDisconnected(n:ComponentName){ lock();service=null }
-    override fun onResume(){super.onResume();visible=true;activate()}
+    private fun refreshVolume() {
+        playback?.volumeChanged()
+        panel?.refreshVolume()
+    }
+    private val volumeObserver=object:android.database.ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange:Boolean) { if(visible)refreshVolume() }
+    }
+    override fun onResume(){
+        super.onResume()
+        visible=true
+        contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
+        activate()
+        refreshVolume()
+    }
     override fun onPause(){
+        contentResolver.unregisterContentObserver(volumeObserver)
         visible=false
         mascot?.pauseMotion()
         service?.visibility(false,dimmed || !getSystemService(PowerManager::class.java).isInteractive)
@@ -264,6 +279,10 @@ class Home : Activity(), ServiceConnection {
         category=index
         open(Page.LIBRARY)
     }
+    internal fun tellStory(topic: String) {
+        category=2
+        service?.tellStory(topic)
+    }
     internal fun player(){
         if(page==Page.LIBRARY && !fromQueue) previousList=category
         fromQueue=false
@@ -321,7 +340,7 @@ class Home : Activity(), ServiceConnection {
             s.chat.isNotEmpty()->"chat"
             else->page.name
         }
-        val keep=mode=="chat" || mode=="story"
+        val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
         if(mode=="dark" && lastScreen==mode)return
         if(mode=="chat" && lastScreen==mode && dialogPage!=null){dialogPage?.update();return}

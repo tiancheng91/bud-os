@@ -12,16 +12,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** The device's wrapping key never leaves AndroidKeyStore. No fallback to plaintext. */
-internal enum class Credential(val title:String, val suffix:String) {
-    DEEPSEEK("DeepSeek", "deepseek"), MINIMAX("MiniMax", "minimax")
-}
-
-internal class ParentKey(context: Context, providerName: Credential = Credential.DEEPSEEK) {
-    // Preserve existing DeepSeek ciphertext and alias across updates.
-    private val file = if (providerName == Credential.DEEPSEEK) "bud_credentials" else "bud_credentials_${providerName.suffix}"
-    private val store = context.getSharedPreferences(file, Context.MODE_PRIVATE)
-    private val alias = "net.appsvc.bud.${providerName.suffix}.v1"
-    private val deviceCipher = DeviceCipher(alias)
+internal class ParentKey(context: Context) {
+    // Keep the original DeepSeek alias and ciphertext across upgrades.
+    private val store = context.getSharedPreferences("bud_credentials", Context.MODE_PRIVATE)
+    private val deviceCipher = DeviceCipher("net.appsvc.bud.deepseek.v1")
     val fingerprint get() = store.getString("fingerprint", null)
     fun replace(bytes: ByteArray) {
         require(bytes.size in 12..1024 && bytes.all { it.toInt() in 33..126 })

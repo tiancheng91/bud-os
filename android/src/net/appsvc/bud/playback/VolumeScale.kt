@@ -7,11 +7,8 @@ internal object VolumeScale {
 
     fun percent(index:Int,max:Int)=if(max<=0)0 else (100*index+max/2)/max
 
-    fun gain(system:Boolean,index:Int,max:Int,cap:Int,level:Int):Float {
-        val local=level.coerceIn(0,100)/100f
-        if(!system || max<=0)return minOf(local,cap/100f)
-        val limit=max*cap/100
-        // Full track gain within the stream limit. Attenuate external overshoot locally.
-        return if(limit==0)0f else if(index<=limit)local else local*limit/index
-    }
+    // If an external control has raised volume above the child limit, allow lowering
+    // without making a request to increase unexpectedly lower the system volume.
+    fun limit(current:Int, requested:Int, ceiling:Int):Int =
+        requested.coerceIn(0,maxOf(current,ceiling))
 }
