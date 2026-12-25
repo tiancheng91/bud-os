@@ -22,9 +22,8 @@ internal open class ParentViews(protected val home: Home) {
     protected val muted = Color.parseColor("#536e66")
     protected val green = Color.parseColor("#19644f")
     protected val viewport = home.resources.displayMetrics.let { metrics ->
-        val content: View = home.findViewById(android.R.id.content)
-        Viewport(content.width.takeIf { it > 0 } ?: metrics.widthPixels,
-            content.height.takeIf { it > 0 } ?: metrics.heightPixels, metrics.density)
+        Viewport(home.usableWidth.takeIf { it > 0 } ?: metrics.widthPixels,
+            home.usableHeight.takeIf { it > 0 } ?: metrics.heightPixels, metrics.density)
     }
     protected val small = viewport.compact
     protected val margin = if (small) 10 else 18

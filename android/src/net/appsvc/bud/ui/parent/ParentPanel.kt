@@ -5,6 +5,7 @@ import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.catalog.CatalogTags
+import net.appsvc.bud.parent.Credential
 import net.appsvc.bud.parent.ParentKey
 import net.appsvc.bud.parent.ParentTransfer
 import net.appsvc.bud.playback.storyClips
@@ -30,12 +31,12 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import java.util.concurrent.Executors
 
-/** One foreground parent session. No view or access token survives an activity pause. */
+/** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     private enum class Page(val title: String) {
         MAIN("家长中心"), PLAYBACK("播放与休眠"), VOICE("语音与对话"), LIBRARY("曲库管理"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
-        TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥")
+        TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("密钥")
     }
     private val root = FrameLayout(home)
     private val handler = Handler(Looper.getMainLooper())
@@ -47,6 +48,29 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var closed = false
     private var transfer: ParentTransfer? = null
     private var password: EditText? = null
+    private var credential = Credential.DEEPSEEK
+    private var requestCode = -1
+    private var deadline = 0L
+    val waitingForSystem get() = authorized && !closed && requestCode >= 0 &&
+        android.os.SystemClock.elapsedRealtime() < deadline
+
+    private fun systemRequest(code: Int, launch: () -> Unit): Boolean {
+        if (!authorized || closed || waitingForSystem) return false
+        requestCode = code
+        deadline = android.os.SystemClock.elapsedRealtime() + 60_000
+        touch()
+        return try { launch(); true } catch (_: Exception) { requestCode = -1; false }
+    }
+
+    fun systemReturned(code: Int): Boolean {
+        if (code != requestCode || requestCode < 0) return false
+        val valid = waitingForSystem
+        requestCode = -1
+        if (!valid) leave()
+        return valid
+    }
+
+    fun refreshSettings() = show(page)
     private val secureBefore = home.window.attributes.flags and FLAG_SECURE != 0
     private var scroll: ScrollView? = null
     private val positions = mutableMapOf<Page, Int>()
@@ -72,6 +96,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun close() {
         closed = true
+        requestCode = -1
         authorized = false
         handler.removeCallbacksAndMessages(null)
         reset()
@@ -130,7 +155,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                     pad(if (small) 12 else 16)
                     click(::back)
                 }, side, side)
-                put(label(page.title, font + 2, ink, true).apply {
+                put(label(if (page == Page.KEY) "${credential.title} 密钥" else page.title, font + 2, ink, true).apply {
                     gravity = Gravity.CENTER
                 }, 0, WRAP_CONTENT, 1f)
                 put(icon(R.drawable.u_shield).apply {
@@ -220,7 +245,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private fun external(vararg actions: String) {
         for (action in actions) {
-            if (runCatching { home.startActivity(Intent(action)) }.isSuccess) return
+            if (systemRequest(43) { home.startActivityForResult(Intent(action), 43) }) return
         }
         toast("此设备未提供对应的系统设置")
     }
@@ -303,7 +328,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         card {
             item(R.drawable.u_mic, "本地语音唤醒", checked = enabled) {
                 if (!enabled && home.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    home.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 42)
+                    if (!systemRequest(42) { home.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 42) })
+                        toast("无法请求麦克风权限")
                 } else {
                     set("mic", !enabled)
                     s.microphone(!enabled)
@@ -317,10 +343,17 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
         }
         note("播放时仅按键唤醒可以减少误触。当前为模拟对话，语音不会上传。")
+        note("服务密钥 · 仅保存在这台设备")
         card {
-            item(R.drawable.u_key, "DeepSeek 密钥",
-                if (ParentKey(home).fingerprint == null) "未设置" else "已保存") { show(Page.KEY) }
+            for (kind in Credential.entries) {
+                item(R.drawable.u_key, "${kind.title} 密钥",
+                    if (ParentKey(home,kind).fingerprint == null) "未设置" else "已保存") {
+                    credential = kind
+                    show(Page.KEY)
+                }
+            }
         }
+        note("DeepSeek 用于识别和对话，MiniMax 用于语音合成。当前为模拟版，保存后不会启用在线服务。")
     }
 
     private fun LinearLayout.theme() {
@@ -390,8 +423,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         if (index == 9) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        runCatching { home.startActivityForResult(intent, 10 + index) }
-            .onFailure { toast("系统没有目录选择器") }
+        if (!systemRequest(10 + index) { home.startActivityForResult(intent, 10 + index) })
+            toast("系统没有目录选择器")
     }
 
     private fun LinearLayout.tags() {
@@ -421,21 +454,16 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private fun LinearLayout.transfer() {
         val uri = prefs.getString("root", null) ?: return
-        val state = label("正在打开…", 17, bold = true).apply { pad(16) }
-        note("请在同一家庭 Wi-Fi 内，用电脑或手机打开下方网址。")
-        card { put(state) }
-        action("关闭传歌", true, ::back)
-        transfer = ParentTransfer(home, s, Uri.parse(uri)).also { server ->
-            server.open { state.text = it }
-        }
+        val view = TransferCard(home, this, ::back) { show(Page.TRANSFER) }
+        transfer = ParentTransfer(home, s, Uri.parse(uri)).also { it.open(view::render) }
     }
 
     private fun LinearLayout.key() {
         home.window.addFlags(FLAG_SECURE)
-        val key = ParentKey(home.applicationContext)
+        val key = ParentKey(home.applicationContext,credential)
         note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
         note("模拟版不会调用付费接口，请仅用测试值。密钥只加密保存在本机。")
-        val input = field("输入新密钥", limit = 257).apply {
+        val input = field("输入新密钥", limit = 1025).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }

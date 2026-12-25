@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.*
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract as Docs
@@ -24,7 +25,11 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
     private val resolver=home.contentResolver
     @Volatile private var closed=false
     @Volatile private var manager:Manager?=null
-    private var message: ((String) -> Unit)? = null
+    data class Link(val address:String, val code:String)
+    data class Status(val text:String, val link:Link?=null, val seconds:Int=0, val received:Int=0)
+    private var message: ((Status) -> Unit)? = null
+    private val received = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var connected = false
     private val names=listOf("儿歌","音乐","故事")
     private val folder=File(home.cacheDir,"incoming")
 
@@ -39,35 +44,40 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
         return network.getLinkProperties(net)?.linkAddresses?.map{it.address}
             ?.firstOrNull{it is Inet4Address && it.isSiteLocalAddress}?.hostAddress
     }
-    fun open(update: (String) -> Unit){
+    fun open(update: (Status) -> Unit){
         val ip=wifi()
         message=update
-        update("正在打开…")
-        if(ip==null){message?.invoke("请连接家庭 Wi-Fi");return}
+        if(ip==null){update(Status("请先连接家庭 Wi-Fi"));return}
         io.execute{
             runCatching {
                 folder.mkdirs()
                 val m=Mobile.openManager(ip,folder.path,this)
                 manager=m
                 if(closed){m.close();return@execute}
-                handler.post {
-                    if(closed)return@post
-                    message?.invoke(m.address()+"\n临时码  "+m.code()+"\n限 5 分钟，仅可信 Wi-Fi。HTTP 明文，离开即关闭。")
-                    handler.post(object:Runnable{
-                        override fun run(){
-                            if(closed)return
-                            if(!m.active()||wifi()!=ip||session.asleep)close()
-                            else handler.postDelayed(this,1000)
+                val end=SystemClock.elapsedRealtime()+300_000L
+                val link=Link(m.address(),m.code())
+                handler.post(object:Runnable{
+                    override fun run(){
+                        if(closed)return
+                        val remaining=((end-SystemClock.elapsedRealtime()+999)/1000).toInt()
+                        if(remaining<=0 || !m.active() || wifi()!=ip || session.asleep) {
+                            close()
+                            return
                         }
-                    })
-                }
-            }.onFailure {handler.post {if(!closed)message?.invoke("服务不可用，请检查无线网络")}}
+                        message?.invoke(Status(if(connected) "已连接" else "等待连接", link, remaining, received.get()))
+                        handler.postDelayed(this,1000)
+                    }
+                })
+            }.onFailure {
+                manager?.close()
+                handler.post { if(!closed)message?.invoke(Status("服务不可用，请检查无线网络")) }
+            }
         }
     }
     fun close(){
         if(closed)return
         closed=true
-        message?.invoke("传歌已关闭")
+        message?.invoke(Status("传歌已关闭"))
         message=null
         handler.removeCallbacksAndMessages(null)
         flush.run()
@@ -76,6 +86,7 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
     }
     override fun catalog():String {
         if(closed)return "[]"
+        connected = true
         val rows=JSONArray()
         session.songs.forEach {
             rows.put(listOf(names[it.category],it.title,it.artist,it.album,it.genre).filter(String::isNotBlank).joinToString(" · "))
@@ -93,6 +104,14 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
         if(closed)return false
         var created:Uri?=null
         return runCatching{
+            // Never concatenate a path into a content URI. Each segment must
+            // be a child under the parent-approved tree.
+            val parts = name.split('/')
+            check(parts.size in 1..9 && parts.all {
+                it.isNotBlank() && it == it.trim() && !it.startsWith('.') && !it.contains("..") &&
+                    !it.contains('\\') && !it.contains(':') && it.none(Char::isISOControl)
+            })
+            val fileName = parts.last()
             val input=File(temporary)
             check(input.canonicalFile.parentFile==folder.canonicalFile)
             val idx=listOf("kids","music","story").indexOf(category)
@@ -108,9 +127,14 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
             }finally{meta.release()}
             check(!closed && manager?.active()==true)
             val parent=Docs.buildDocumentUriUsingTree(root,Docs.getTreeDocumentId(root))
-            val dir=child(parent,names[idx]) ?: checkNotNull(Docs.createDocument(resolver,parent,Doc.MIME_TYPE_DIR,names[idx]))
-            check(child(dir,name)==null)
-            val output=checkNotNull(Docs.createDocument(resolver,dir,mime,name))
+            var dir=parent
+            for (segment in listOf(names[idx]) + parts.dropLast(1)) {
+                check(!closed && manager?.active()==true)
+                dir=child(dir,segment) ?: checkNotNull(Docs.createDocument(resolver,dir,Doc.MIME_TYPE_DIR,segment))
+                check(resolver.getType(dir)==Doc.MIME_TYPE_DIR)
+            }
+            check(child(dir,fileName)==null && !closed && manager?.active()==true)
+            val output=checkNotNull(Docs.createDocument(resolver,dir,mime,fileName))
             created=output
             checkNotNull(resolver.openOutputStream(output,"w")).use{out->
                 input.inputStream().use { src->
@@ -122,6 +146,7 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
                     }
                 }
             }
+            received.incrementAndGet()
             dirty.set(true)
             handler.post {
                 handler.removeCallbacks(flush)

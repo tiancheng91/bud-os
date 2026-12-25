@@ -10,6 +10,7 @@ assert small["keys"]["79"] == "talk" and "79" not in base["keys"]
 assert small["abis"] == ["armeabi-v7a"] and "arm64-v8a" in base["abis"]
 assert base["display"]["fit"]=="contain" and small["display"]["fit"]=="fill"
 assert small["audio"]["bufferMs"]==200 and small["power"]["idleMinutes"]==15
+assert not base["display"]["immersive"] and small["display"]["immersive"]
 assert filename(base) != filename(small)
 with TemporaryDirectory() as tmp:
     folder=Path(tmp)

@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION","OVERRIDE_DEPRECATION")
 package net.appsvc.bud
 
+import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.ui.child.ConversationPage
 import net.appsvc.bud.ui.child.LauncherPage
@@ -26,6 +27,9 @@ class Home : Activity(), ServiceConnection {
     private lateinit var root:FrameLayout
     private val h=Handler(Looper.getMainLooper())
     private var service:Session?=null
+    private val fullScreen by lazy { DeviceProfile(assets).immersive }
+    internal val usableWidth get() = root.width
+    internal val usableHeight get() = root.height
     private var visible=false
     private var page=Page.HOME
     private var category=0
@@ -46,21 +50,60 @@ class Home : Activity(), ServiceConnection {
         category=state?.getInt("category")?:0
         fromQueue=category==5
         root=FrameLayout(this).apply{setBackgroundColor(Color.parseColor("#fff9eb"))}
-        setContentView(root)
-        immersive()
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#fff9eb"))
+            addView(root, FrameLayout.LayoutParams(-1,-1))
+        }
+        // Measure every child, including the PIN keypad, in the safe rectangle.
+        // Older Android versions already inset a non-fullscreen decor.
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            frame.setOnApplyWindowInsetsListener { v, insets ->
+                val types = WindowInsets.Type.displayCutout() or WindowInsets.Type.ime() or
+                    (if (fullScreen) 0 else WindowInsets.Type.systemBars())
+                val safe = insets.getInsets(types)
+                v.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            }
+        }
+        setContentView(frame)
+        systemBars()
         root.addOnLayoutChangeListener { _,l,t,r,b,oldL,oldT,oldR,oldB ->
             val resized=r-l!=oldR-oldL || b-t!=oldB-oldT
             if(resized && panel==null && page!=Page.REQUEST && catalog==null)root.post{draw()}
         }
         bindService(Intent(this,Session::class.java),this,BIND_AUTO_CREATE)
     }
-    private fun immersive(){
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    private fun systemBars(){
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bars = window.insetsController ?: return
+            if (fullScreen) {
+                bars.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(WindowInsets.Type.systemBars())
+            } else {
+                val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                bars.setSystemBarsAppearance(light, light)
+                bars.show(WindowInsets.Type.systemBars())
+                window.statusBarColor = Color.TRANSPARENT
+                window.navigationBarColor = Color.TRANSPARENT
+            }
+        } else if (fullScreen) {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        } else {
+            window.statusBarColor = Color.parseColor("#fff9eb")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            window.navigationBarColor = Color.BLACK
+        }
     }
     override fun onWindowFocusChanged(focused:Boolean){
         super.onWindowFocusChanged(focused)
-        if(focused)immersive()
+        if(focused && fullScreen)systemBars()
     }
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
@@ -81,13 +124,15 @@ class Home : Activity(), ServiceConnection {
     override fun onResume(){super.onResume();visible=true;activate()}
     override fun onPause(){
         visible=false
-        lock()
+        // A permission sheet or a parent-initiated picker has its own result.
+        if (panel?.waitingForSystem != true || !getSystemService(PowerManager::class.java).isInteractive) lock()
         clearDim()
         h.removeCallbacks(darken)
         playback?.stop()
         super.onPause()
     }
     override fun onDestroy(){
+        lock()
         service?.refresh=null
         catalog?.close()
         h.removeCallbacksAndMessages(null)
@@ -261,13 +306,16 @@ class Home : Activity(), ServiceConnection {
     override fun onRequestPermissionsResult(code:Int,names:Array<out String>,results:IntArray){
         if(code!=42)return
         val s=service ?: return
+        if (panel?.systemReturned(code) != true) return
         val enabled=results.firstOrNull()==PackageManager.PERMISSION_GRANTED
         s.prefs.edit().putBoolean("mic",enabled).apply()
         if(visible || !enabled)s.microphone(enabled)
-        draw()
+        panel?.refreshSettings()
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
+        if (panel?.systemReturned(code) != true) return
+        panel?.refreshSettings()
         val uri=data?.data ?: return
         if(result!=RESULT_OK||(code !in 10..12&&code!=19))return
         val s=service ?: return
@@ -277,13 +325,13 @@ class Home : Activity(), ServiceConnection {
             if(code==19){
                 s.prefs.edit().putString("root",uri.toString()).remove("dir0").remove("dir1").remove("dir2").apply()
                 s.scan(uri,-1)
-                goHome()
             }else{
                 val index=code-10
                 s.prefs.edit().remove("root").putString("dir$index",uri.toString()).apply()
                 s.scan(uri,index)
-                library(index)
             }
+            panel?.refreshSettings()
+            toast("已授权，正在扫描曲库")
         }.onFailure{toast("未能保存目录权限")}
     }
 }

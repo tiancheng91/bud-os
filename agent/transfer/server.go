@@ -1,5 +1,5 @@
 // Package transfer serves a short-lived, parent-enabled Wi-Fi upload page.
-// The client never supplies a filesystem path or an Android content URI.
+// Clients can only name validated relative components under a chosen category.
 package transfer
 
 import (
@@ -25,6 +25,12 @@ import (
 
 //go:embed index.html
 var page []byte
+
+//go:embed transfer.css
+var css []byte
+
+//go:embed transfer.js
+var script []byte
 
 type Store interface {
 	Catalog() string
@@ -55,12 +61,12 @@ func Start(ip, cache string, store Store) (*Server, error) {
 	return start(l, cache, store)
 }
 func start(l net.Listener, cache string, store Store) (*Server, error) {
-	v, err := rand.Int(rand.Reader, big.NewInt(100000000))
+	v, err := rand.Int(rand.Reader, big.NewInt(10000))
 	if err != nil {
 		l.Close()
 		return nil, err
 	}
-	s := &Server{code: fmt.Sprintf("%08d", v), host: l.Addr().String(), cache: cache, store: store, gate: make(chan struct{}, 1)}
+	s := &Server{code: fmt.Sprintf("%04d", v), host: l.Addr().String(), cache: cache, store: store, gate: make(chan struct{}, 1)}
 	s.srv = &http.Server{Handler: s, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 150 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192}
 	s.timer = time.AfterFunc(5*time.Minute, s.Close)
 	go s.srv.Serve(l)
@@ -73,7 +79,7 @@ func (s *Server) Close()          { s.once.Do(func() { s.closed.Store(true); s.t
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if s.closed.Load() || err != nil || (!peer.Addr().IsPrivate() && !peer.Addr().IsLoopback()) || r.Host != s.host || r.URL.RawQuery != "" {
 		w.WriteHeader(403)
@@ -83,9 +89,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	if r.Method == "GET" && r.URL.Path == "/" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(page)
+	if r.Method == "GET" {
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(page)
+		case "/transfer.css":
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.Write(css)
+		case "/transfer.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Write(script)
+		default:
+			w.WriteHeader(404)
+		}
 		return
 	}
 	if r.Method != "POST" {
@@ -120,7 +137,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/upload":
 		cat := r.Header.Get("X-Bud-Category")
 		name, e := url.PathUnescape(r.Header.Get("X-Bud-Name"))
-		if e != nil || !valid(name) || (cat != "kids" && cat != "music" && cat != "story") {
+		folder, folderErr := url.PathUnescape(r.Header.Get("X-Bud-Folder"))
+		if e != nil || folderErr != nil || !validFolder(folder) || !valid(name) || (cat != "kids" && cat != "music" && cat != "story") {
 			w.WriteHeader(400)
 			return
 		}
@@ -140,6 +158,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
+		if folder != "" {
+			name = folder + "/" + name
+		}
 		if !s.store.ImportFile(f.Name(), cat, name) {
 			w.WriteHeader(409)
 			return
@@ -149,14 +170,37 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 	}
 }
-func valid(name string) bool {
-	if len(name) < 5 || len(name) > 180 || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name || strings.ContainsAny(name, "/\\:") || strings.Contains(name, "..") {
+
+// Keep X-Bud-Name a basename even for older clients. Decode the folder
+// separately, exactly once, without cleaning or normalizing traversal.
+func validFolder(folder string) bool {
+	if folder == "" {
+		return true
+	}
+	if len(folder) > 1024 || strings.Count(folder, "/") >= 8 {
+		return false
+	}
+	for _, name := range strings.Split(folder, "/") {
+		if !component(name) {
+			return false
+		}
+	}
+	return true
+}
+func component(name string) bool {
+	if len(name) == 0 || len(name) > 180 || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name || strings.ContainsAny(name, "/\\:") || strings.Contains(name, "..") {
 		return false
 	}
 	for _, r := range name {
 		if r < 32 || r == 127 || r == '\u202e' || r == '\ufffd' {
 			return false
 		}
+	}
+	return true
+}
+func valid(name string) bool {
+	if len(name) < 5 || !component(name) {
+		return false
 	}
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".mp3", ".flac", ".m4a", ".ogg", ".wav":

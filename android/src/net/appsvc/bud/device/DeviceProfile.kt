@@ -8,6 +8,7 @@ import org.json.JSONObject
 internal class DeviceProfile(assets: AssetManager) {
     private val data = JSONObject(assets.open("device.json").bufferedReader().use { it.readText() })
     val id = data.getString("id")
+    val immersive = data.getJSONObject("display").getBoolean("immersive")
     val contain = data.getJSONObject("display").getString("fit") == "contain"
     private val keys = data.getJSONObject("keys")
     fun key(code: Int): String = keys.optString(code.toString())

@@ -1,45 +1,100 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>芽芽 · 家长曲库</title>
-<style>
-*{box-sizing:border-box}body{margin:8vh auto;padding:0 22px;max-width:620px;background:#fff9e9;color:#163f35;font:16px/1.6 system-ui,sans-serif}
-h1{font-size:30px;margin:0 0 12px}small{color:#53776c}button,select,input{font:inherit;padding:11px 16px;border:1px solid #bfd6c6;background:white;border-radius:14px;max-width:100%;margin:6px 0}
-button{background:#194f42;color:white;cursor:pointer}section{margin:20px 0;padding:20px;background:#fff;border-radius:22px}li{padding:8px;overflow-wrap:anywhere;border-bottom:1px solid #dce9e0}ul{list-style:none;padding:0}#msg{font-weight:600}
-</style>
-<h1>🌱 芽芽的曲库</h1>
-<small>家长管理 · 仅在可信家庭 Wi-Fi 下使用。HTTP 明文传输，离开设备管理页会结束连接。</small>
-<section id="login"><label>请输入设备显示的临时码<br><input id="code" type="password" maxlength="8" inputmode="numeric" autocomplete="off"></label> <button id="connect">连接</button></section>
-<p id="msg" role="status"></p>
-<section hidden id="library"><label>放入 <select id="category"><option value="kids">儿歌</option><option value="music">音乐</option><option value="story">故事</option></select></label><br>
-<input type="file" multiple accept=".mp3,.wav,.flac,.m4a,.ogg" id="files"><button id="send">依次上传</button><br>
-<small>单个文件最多 128 MiB。遇重名停止，不会覆盖，上传后自动重扫。</small>
-<h2>本地目录</h2><button id="reload">刷新</button><ul id="rows"></ul></section>
-<script>
-const el=id=>document.getElementById(id)
-let key=''
-async function post(path,body,extra={}){
- const res=await fetch(path,{method:'POST',headers:{'X-Bud-Code':key,...extra},body,cache:'no-store'})
- if(!res.ok) throw Error(({403:'临时码无效',409:'重名、音频无效或目录不可写',413:'文件过大或为空',429:'设备正忙'})[res.status]||'请求失败')
- return res
-}
-function message(e){el('msg').textContent=e instanceof TypeError?'连接已关闭，请重新开启管理页':e.message}
-async function refresh(){
- const data=await (await post('/list')).json()
- el('login').hidden=true;el('library').hidden=false
- el('rows').replaceChildren()
- for(const row of data){const item=document.createElement('li');item.textContent=row;el('rows').append(item)}
-}
-el('connect').onclick=async()=>{key=el('code').value;el('code').value='';el('msg').textContent='';try{await refresh()}catch(e){message(e)}}
-el('reload').onclick=()=>refresh().catch(message)
-el('send').onclick=async()=>{
- const files=[...el('files').files],cat=el('category').value
- if(!files.length)return
- el('send').disabled=true
- let n=0
- try{for(const f of files){
- el('msg').textContent='正在上传 '+f.name
- await post('/upload',f,{'X-Bud-Name':encodeURIComponent(f.name),'X-Bud-Category':cat});n++
- }
- el('msg').textContent='已上传 '+n+' 个文件。请稍后刷新目录。';el('files').value=''
- }catch(e){message(e)}finally{el('send').disabled=false}
-}
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#faf8f1">
+<title>芽芽 · Wi-Fi 传歌</title>
+<link rel="stylesheet" href="/transfer.css">
+<script src="/transfer.js" defer></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+ <symbol id="sprout" viewBox="0 0 72 76">
+  <g stroke="#254e40" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
+   <path fill="#88c972" d="M35 29Q11 30 11 9Q35 6 35 29ZM36 22Q35 2 60 4Q58 25 36 22Z"/>
+   <path fill="#ffefb0" d="M36 25C73 25 74 69 51 71Q37 73 31 68C9 81-2 50 15 33Q23 25 36 25Z"/>
+   <path d="M25 44v3m21-3v3m-15 5q4 6 9 0" fill="none"/>
+  </g>
+  <g fill="#ffac89"><ellipse cx="18" cy="51" rx="5" ry="3"/><ellipse cx="53" cy="51" rx="5" ry="3"/></g>
+ </symbol>
+ <symbol id="radio" viewBox="0 0 352 238">
+  <ellipse cx="178" cy="211" rx="131" ry="13" fill="#73ad87" opacity=".26"/>
+  <g stroke="#244c40" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+   <path fill="none" d="M128 119V70Q128 53 144 53H222Q239 53 239 69V116M103 116L53 45"/>
+   <circle cx="52" cy="44" r="6" fill="#ffa87b"/>
+   <g transform="translate(109 0) rotate(-6 60 72)"><use href="#sprout" width="119" height="122"/></g>
+   <g transform="rotate(3 178 164)">
+    <rect x="121" y="96" width="28" height="21" rx="5" fill="#ff9678"/>
+    <rect x="158" y="96" width="24" height="20" rx="4" fill="#fffced"/>
+    <rect x="73" y="106" width="214" height="100" rx="21" fill="#62ba91"/>
+    <rect x="65" y="106" width="211" height="97" rx="20" fill="#fff5d6"/>
+    <rect x="84" y="122" width="92" height="64" rx="13" fill="#ffc466"/>
+    <path d="M98 141h62m-62 13h62m-62 13h62" stroke-width="5" stroke-dasharray="1 9"/>
+    <circle cx="227" cy="153" r="27" fill="#ffc7a3"/><circle cx="225" cy="151" r="21" fill="#ff9d81"/>
+    <path d="M225 151l9-10"/><path d="M206 187h5m10 0h5m10 0h5" stroke-width="5"/>
+   </g>
+   <path d="M270 74l-3-37 32-11 4 34" fill="none"/>
+   <ellipse cx="261" cy="76" rx="10" ry="7" fill="#f6a390" transform="rotate(-22 261 76)"/>
+   <ellipse cx="296" cy="62" rx="10" ry="7" fill="#f6a390" transform="rotate(-18 296 62)"/>
+   <path d="M32 137v-18m-9 9h18m273 44v-20m-10 10h20" stroke="#ed9663"/>
+   <path d="M48 192q-15-5-16-19m28 7q-7-11-5-16m238-49q10-9 19-8" stroke="#71a574" fill="none"/>
+  </g>
+ </symbol>
+</svg>
+<header>
+ <div class="brand"><svg aria-hidden="true"><use href="#sprout"/></svg>芽芽 <span>Wi-Fi 传歌</span></div>
+ <div id="status">等待连接</div>
+</header>
+<main>
+ <section id="login" class="panel">
+  <div class="cover">
+   <svg role="img" aria-label="芽芽和它的小收音机"><use href="#radio"/></svg>
+   <h1>给芽芽添点新声音</h1>
+   <p>把儿歌、音乐和故事送到孩子的播放器里</p>
+  </div>
+  <form id="pair">
+   <h2>连接芽芽</h2>
+   <p>在设备的「家长中心」打开「曲库管理」里的「Wi-Fi 传歌」，输入 4 位连接码。</p>
+   <label for="code">连接码</label>
+   <input id="code" type="password" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" placeholder="····" required>
+   <button id="connect">连接设备 <span aria-hidden="true">→</span></button>
+   <div role="alert" id="error"></div>
+  </form>
+ </section>
+ <div id="workspace" hidden>
+  <section id="uploader" class="panel">
+   <div class="bar"><h1>添加音频</h1><div class="tabs" role="group" aria-label="上传分类">
+    <button data-cat="kids" aria-pressed="true">儿歌</button><button data-cat="music" aria-pressed="false">音乐</button><button data-cat="story" aria-pressed="false">故事</button>
+   </div></div>
+   <div id="drop">
+    <svg aria-hidden="true"><use href="#radio"/></svg>
+    <div><h2>拖动音频或文件夹到这里</h2>
+     <p>保留专辑子目录，重名文件不会覆盖</p>
+     <div class="actions"><button id="choose">＋ 选择文件</button><button id="folder" class="soft">选择文件夹</button></div>
+    </div>
+   </div>
+   <input id="files" type="file" multiple accept=".mp3,.flac,.m4a,.wav,.ogg" hidden>
+   <input id="directory" type="file" multiple webkitdirectory hidden>
+   <p class="hint">MP3 · WAV · FLAC · M4A · OGG　 <span>单个文件最多 128 MiB</span></p>
+  </section>
+  <section class="panel" id="queue" hidden>
+   <div class="bar"><h2>上传队列 <small id="count"></small></h2><button class="plain" id="clear">清空队列</button></div>
+   <progress id="overall" max="1" value="0" aria-label="总进度"></progress>
+   <div class="bar"><span id="total" role="status"></span><div class="actions">
+    <button id="stop" class="soft" hidden>取消上传</button>
+    <button id="send">开始上传</button>
+   </div></div>
+   <ul id="jobs"></ul>
+  </section>
+  <div id="message" role="status"></div>
+  <section class="panel" id="library">
+    <div class="bar"><h2>设备曲库 <small id="amount"></small></h2>
+     <div class="actions"><input type="search" id="search" placeholder="搜索歌名、专辑" aria-label="搜索曲库"><button class="plain" id="reload">刷新</button></div>
+    </div>
+    <ul id="rows"></ul><button id="more" class="plain" hidden>查看更多</button>
+  </section>
+ </div>
+ <footer>仅限家庭 Wi-Fi · HTTP 明文传输 · <span>离开传歌页即断开</span></footer>
+</main>
+</body></html>

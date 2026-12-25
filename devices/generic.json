@@ -1,6 +1,6 @@
 {
   "abis": ["armeabi-v7a", "arm64-v8a"],
-  "display": {"orientation": "unspecified", "fit": "contain"},
+  "display": {"immersive": false, "orientation": "unspecified", "fit": "contain"},
   "keys": {"24": "louder", "25": "quieter", "231": "talk", "85": "toggle", "87": "next", "88": "previous"},
   "audio": {"source": "mic", "bufferMs": 100, "vadPercent": 50, "responseThreshold": 650, "volumeCap": 50},
   "power": {"screenMicOnly": false, "idleMinutes": 15, "musicSaveSeconds": 30, "storySaveSeconds": 15}

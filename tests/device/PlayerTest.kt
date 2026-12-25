@@ -12,6 +12,9 @@ import net.appsvc.bud.catalog.completeMetadata
 import net.appsvc.bud.catalog.searchText
 import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.parent.ParentKey
+import net.appsvc.bud.parent.Credential
+import net.appsvc.bud.parent.ParentTransfer
+import net.appsvc.bud.ui.parent.TransferCard
 import net.appsvc.bud.ui.child.LauncherPage
 import net.appsvc.bud.ui.Viewport
 import net.appsvc.bud.voice.SpeechGate
@@ -41,14 +44,20 @@ class PlayerTest:Instrumentation() {
         val key=ParentKey(ctx)
         check(key.fingerprint==null){"use an empty AVD"}
         val marker="offline-test-"+System.nanoTime()
+        val mini=ParentKey(ctx,Credential.MINIMAX)
+        check(mini.fingerprint==null)
         try{
+            mini.replace((marker+"-voice").toByteArray())
             key.replace(marker.toByteArray())
             val reopened=ParentKey(ctx)
             check(reopened.withKey{it.contentEquals(marker.toByteArray())})
             check(!ctx.getSharedPreferences("bud_credentials",0).all.toString().contains(marker))
             key.replace((marker+"-2").toByteArray())
             check(reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
-        }finally{key.clear()}
+            check(mini.withKey{it.contentEquals((marker+"-voice").toByteArray())})
+            mini.clear()
+            check(mini.fingerprint==null && reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
+        }finally{key.clear();mini.clear()}
         check(key.fingerprint==null && runCatching{key.withKey{true}}.isFailure)
         val gate=SpeechGate(ctx.assets,profile.vadThreshold)
         try{
@@ -201,6 +210,43 @@ class PlayerTest:Instrumentation() {
             awaitState("parent gate"){find("家长中心")!=null}
             capture("parents")
             check(!session.prefs.getBoolean("storyInteraction",false))
+            click("语音与对话")
+            capture("voice-settings")
+            click("MiniMax 密钥")
+            check(find("输入新密钥") != null)
+            click("返回","DeepSeek 密钥","返回","返回")
+            click("首页与动效","自己选","宝宝听","返回")
+            runOnMainSync {
+                val host = screen as Home
+                val body = android.widget.LinearLayout(host).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setBackgroundColor(0xfff6f8f2.toInt())
+                    setPadding(16,16,16,16)
+                }
+                val card = TransferCard(host, body, {}, {})
+                val address = "http://192.168.100.125:52108"
+                card.render(ParentTransfer.Status("等待连接", ParentTransfer.Link(address,"0625"),272,0))
+                fun layout(width:Int) {
+                    body.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+                    body.layout(0,0,width,body.measuredHeight)
+                }
+                for(width in listOf(240,360)) {
+                    layout(width)
+                    layout(width)
+                    val url = find(address,body) as TextView
+                    check(url.paint.measureText(address)<=url.width)
+                    check(find("0",body)!=null && find("4:32",body)!=null)
+                }
+                val preview=android.graphics.Bitmap.createBitmap(body.width,body.height,android.graphics.Bitmap.Config.ARGB_8888)
+                body.draw(android.graphics.Canvas(preview))
+                File(ctx.filesDir,"transfer.png").outputStream().use {
+                    preview.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+                }
+                preview.recycle()
+                card.render(ParentTransfer.Status("传歌已关闭"))
+                check(find(address,body)==null && !body.keepScreenOn)
+            }
             click("播放与休眠","30 分钟")
             check(session.idleMinutes==30)
             click("15 分钟","返回","首页与动效","自己选","锁定并返回首页")

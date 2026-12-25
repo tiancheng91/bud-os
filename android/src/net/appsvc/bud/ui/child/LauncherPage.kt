@@ -32,24 +32,30 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
 
     private fun statusBar() = line(true).apply {
         pad(gap,0)
-        put(TextClock(home).apply{
-            format12Hour="HH:mm";format24Hour="HH:mm"
-            setTextColor(color(ink))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(if(small)15 else 18).toFloat())
-            paint.isFakeBoldText=true
-            gravity=Gravity.CENTER
-        },WRAP_CONTENT,MATCH_PARENT)
-        val online=home.getSystemService(ConnectivityManager::class.java).activeNetwork!=null
-        val cap=home.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         fun status(res:Int,title:String) {
             space(dp(7))
             val side=dp(if(small)17 else 20)
             put(icon(res,ink).apply{contentDescription=title},side,side)
         }
-        status(if(online)R.drawable.u_wifi else R.drawable.u_offline, if(online)"已联网" else "离线")
-        if(cap in 0..100){
-            space(dp(6))
-            put(label("$cap%",if(small)13 else 15),WRAP_CONTENT,MATCH_PARENT)
+        if (session.device.immersive) {
+            put(TextClock(home).apply{
+                format12Hour="HH:mm";format24Hour="HH:mm"
+                setTextColor(color(ink))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(if(small)15 else 18).toFloat())
+                paint.isFakeBoldText=true
+                gravity=Gravity.CENTER
+            },WRAP_CONTENT,MATCH_PARENT)
+            val online=home.getSystemService(ConnectivityManager::class.java).activeNetwork!=null
+            val cap=home.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            status(if(online)R.drawable.u_wifi else R.drawable.u_offline, if(online)"已联网" else "离线")
+            if(cap in 0..100){
+                space(dp(6))
+                put(label("$cap%",if(small)13 else 15),WRAP_CONTENT,MATCH_PARENT)
+            }
+        } else {
+            put(icon(R.drawable.art_bud,null),dp(32),dp(32))
+            space(dp(4))
+            put(label("芽芽",if(small)15 else 17),WRAP_CONTENT,MATCH_PARENT)
         }
         if(session.listening)status(R.drawable.u_mic,"本地聆听中")
         space()

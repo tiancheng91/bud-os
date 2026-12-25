@@ -43,7 +43,7 @@ def resolve(name, directory=ROOT):
         if not re.fullmatch("[1-9][0-9]{0,3}", key) or key in ("3","4","26") or action not in ACTIONS:
             raise ValueError("无效的按键映射 " + key)
     rules = {
-        "display": {"orientation": {"unspecified","portrait","landscape"}, "fit": {"contain","fill"}},
+        "display": {"immersive": bool, "orientation": {"unspecified","portrait","landscape"}, "fit": {"contain","fill"}},
         "audio": {"source": {"mic","voice_recognition"}, "bufferMs": range(40,501),
                   "vadPercent": range(10,91), "responseThreshold": range(1,32768),
                   "volumeCap": range(0,101)},

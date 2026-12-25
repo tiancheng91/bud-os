@@ -12,9 +12,15 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** The device's wrapping key never leaves AndroidKeyStore. No fallback to plaintext. */
-internal class ParentKey(context: Context) {
-    private val store = context.getSharedPreferences("bud_credentials", Context.MODE_PRIVATE)
-    private val alias = "net.appsvc.bud.deepseek.v1"
+internal enum class Credential(val title:String, val suffix:String) {
+    DEEPSEEK("DeepSeek", "deepseek"), MINIMAX("MiniMax", "minimax")
+}
+
+internal class ParentKey(context: Context, providerName: Credential = Credential.DEEPSEEK) {
+    // Preserve existing DeepSeek ciphertext and alias across updates.
+    private val file = if (providerName == Credential.DEEPSEEK) "bud_credentials" else "bud_credentials_${providerName.suffix}"
+    private val store = context.getSharedPreferences(file, Context.MODE_PRIVATE)
+    private val alias = "net.appsvc.bud.${providerName.suffix}.v1"
     private val provider = "AndroidKeyStore"
     private fun keys() = KeyStore.getInstance(provider).apply { load(null) }
     private fun generate(): SecretKey {
@@ -30,7 +36,7 @@ internal class ParentKey(context: Context) {
 
     val fingerprint get() = store.getString("fingerprint", null)
     fun replace(bytes: ByteArray) {
-        require(bytes.size in 12..256 && bytes.all { it.toInt() in 33..126 })
+        require(bytes.size in 12..1024 && bytes.all { it.toInt() in 33..126 })
         val key = keys().getKey(alias, null) as SecretKey? ?: generate()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
