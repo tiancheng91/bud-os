@@ -126,6 +126,8 @@ class PlayerTest:Instrumentation() {
             gate.start(true)
             repeat(400) { check(gate.accept(zero)==null && !gate.needsReply) }
             check(gate.finished)
+            gate.start(true,false,4,followDeadline=0L)
+            check(gate.accept(zero)==null && gate.finished && !gate.needsReply && !gate.heard)
             gate.start(true,false,4)
             repeat(199){check(gate.accept(zero)==null && !gate.finished)}
             check(gate.accept(zero)==null && gate.finished && !gate.needsReply)
@@ -157,7 +159,7 @@ class PlayerTest:Instrumentation() {
             }
             verify()
             report.putString("pss_kib",memory.toString())
-            report.putString("result","PASS presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
+            report.putString("result","PASS recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
             finish(Activity.RESULT_OK,report)
         } catch (e:Throwable) {
             report.putString("result","FAIL "+android.util.Log.getStackTraceString(e))
@@ -259,6 +261,10 @@ class PlayerTest:Instrumentation() {
             session.prefs.edit().putBoolean("reduceMotion",true).apply()
             capture("desktop")
             runOnMainSync { check(find("麦克风已关闭")!=null) }
+            click("推荐歌单")
+            awaitState("recommendation preview"){find("全部播放")!=null && !session.playing && find("为你挑选")!=null}
+            capture("preview")
+            click("返回")
             click("展开家长入口")
             runOnMainSync { check(find("进入家长中心") != null && find("家长解锁")==null) }
             capture("expanded")
@@ -266,10 +272,47 @@ class PlayerTest:Instrumentation() {
             capture("pin")
             click("1","2","3","4","确定","1","2","3","4","确定")
             awaitState("parent gate"){find("家长中心")!=null}
+            runOnMainSync {
+                check(session.wakeSuppressed)
+                session.beginChat()
+                check(session.chat.isEmpty())
+            }
             capture("parents")
+            val settingsBefore = session.prefs.all
+            click("使用帮助", "什么时候能直接说话？")
+            runOnMainSync { check(find("按你现在的设置") != null && find("什么时候能直接说话？收起") != null) }
+            capture("help")
+            click("什么时候能直接说话？", "返回")
+            check(session.prefs.all == settingsBefore)
             check(!session.prefs.getBoolean("storyInteraction",false))
-            click("语音与对话")
+            click("AI 语音与对话")
+            click("唤醒与休眠","返回")
+            runOnMainSync { check(find("对话记录")!=null) }
             capture("voice-settings")
+            val log=session.conversations
+            check(!log.enabled)
+            runOnMainSync {
+                log.begin(1,"未开启的记录")
+                log.finish(1,"不能保存")
+            }
+            click("对话记录")
+            awaitState("history disabled"){find("还没有对话记录")!=null}
+            click("保存对话文字")
+            runOnMainSync {
+                log.begin(2,"过期的记录")
+                log.finish(3,"忽略")
+                log.cancel()
+                log.begin(4,"你喜欢什么呀")
+                log.finish(4,"我喜欢听雨呀！")
+                log.finish(4,"不可重复")
+            }
+            click("返回","对话记录")
+            awaitState("encrypted history"){find("你喜欢什么呀")!=null && find("过期的记录")==null && find("不可重复")==null}
+            capture("history")
+            click("清空记录","确认清空")
+            awaitState("history cleared"){find("还没有对话记录")!=null && find("你喜欢什么呀")==null}
+            click("保存对话文字","返回")
+            check(!log.enabled)
             click("允许在线对话")
             check(!session.prefs.getBoolean("onlineVoice",false))
             click("MiniMax 密钥")
@@ -412,15 +455,17 @@ class PlayerTest:Instrumentation() {
             emit(id,"brief",org.json.JSONObject.quote("好呀。"))
             awaitState("brief confirmation"){session.chat=="好呀。" && !session.playing}
             emit(id,"done")
-            awaitState("play and follow"){session.playing && session.following && root.keepScreenOn && find("我还在听")!=null}
+            awaitState("play and follow"){session.playing && session.following && root.keepScreenOn && find("可直接接着说")!=null}
             emit(id,"command","""{"op":"pause","command_id":"stale"}""")
             waitForIdleSync()
             check(session.playing)
             capture("follow")
             runOnMainSync {session.endChat()}
-            awaitState("player after follow"){!root.keepScreenOn && find("暗屏听")!=null && session.playing}
+            awaitState("player after follow"){!root.keepScreenOn && find("暗屏听")!=null && session.playing && find("等待唤醒词")!=null && find("说你好芽芽 · 或点芽芽")!=null}
+            capture("player-ready")
+            click("点芽芽说话")
             runOnMainSync {
-                session.beginChat()
+                check(session.capturing)
                 val phase=Session::class.java.getDeclaredField("phase").apply{isAccessible=true}
                 phase.set(session,net.appsvc.bud.voice.Phase.PROCESSING)
                 session.interruptChat()
@@ -439,11 +484,30 @@ class PlayerTest:Instrumentation() {
             }
             runOnMainSync {
                 session.endChat()
-                fakeMic.setBoolean(session,false)
-                session.prefs.edit().remove(VoiceProfile.ONLINE).apply()
-                session.pause()
-                (screen as Home).back()
+                session.prefs.edit().putInt("followSeconds",0).apply()
+                session.beginChat()
             }
+            val stop=number.getLong(session)
+            runOnMainSync {
+                val version=Session::class.java.getDeclaredField("version").apply{isAccessible=true}.getLong(session)
+                Session::class.java.getDeclaredField("mediaVersion").apply{isAccessible=true}.setLong(session,version)
+                log.enable(true)
+            }
+            emit(stop,"final",org.json.JSONObject.quote("关闭儿歌"))
+            emit(stop,"command","""{"op":"pause","command_id":"stop-music"}""")
+            emit(stop,"done")
+            awaitState("stop keeps music paused after chat"){
+                !session.playing && !session.capturing && session.chat.isEmpty() && session.volumePercent("media")==30 && find("展开家长入口")!=null
+            }
+            runOnMainSync {
+                fakeMic.setBoolean(session,false)
+                session.prefs.edit().remove(VoiceProfile.ONLINE).remove("followSeconds").apply()
+                session.pause()
+                log.enable(false)
+            }
+            var historyOk=false
+            runOnMainSync{log.recent{rows->historyOk=rows?.singleOrNull()?.let{it.question=="关闭儿歌" && it.response=="已暂停"}==true}}
+            awaitState("completed voice action in history"){historyOk}
             runOnMainSync{check(session.playRecommended())}
             awaitState("recommend"){session.selected?.uri==uri&&session.playing&&session.chat.isEmpty()}
             runOnMainSync{session.toggleFavorite()}
@@ -514,7 +578,7 @@ class PlayerTest:Instrumentation() {
             episodes.forEach{File(android.net.Uri.parse(it.uri).path!!).delete()}
             runOnMainSync{session.sleep()}
             awaitState("sleep"){session.asleep&&!session.playing&&!session.listening}
-            runOnMainSync{check(find("已休眠 · 点按唤醒")!=null || find("已休眠 · 点一下唤醒")!=null)}
+            runOnMainSync{check(find("已休眠 · 麦克风已关\n点一下唤醒")!=null)}
             capture("sleep")
         }finally{
             session.prefs.edit().remove("pin").remove("baby").remove("reduceMotion").apply()

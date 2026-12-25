@@ -36,7 +36,7 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
         }
         // Leave the transcript visible through the follow-up window.
         val caption = when {
-            session.capturing && session.following -> "我还在听"
+            session.capturing && session.following -> "可直接接着说"
             session.capturing -> "我在听"
             session.speaking -> if(canInterrupt)"点芽芽可打断" else "芽芽在说话"
             session.thinking -> if(canInterrupt)"想一想 · 点芽芽可打断" else "想一想…"

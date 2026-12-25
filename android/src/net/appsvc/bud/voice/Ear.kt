@@ -29,8 +29,10 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         private set
     @Volatile private var captureId = 0L
     @Volatile private var seconds=8
+    @Volatile private var followDeadline=Long.MAX_VALUE
     fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8) {
         seconds=timeout
+        followDeadline=if(follow) android.os.SystemClock.elapsedRealtime()+timeout*1000L else Long.MAX_VALUE
         level = 0f
         captureId = id
         mode = when { follow -> "follow"; afterWake -> "command"; else -> "start" }
@@ -150,7 +152,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         if(state!="capture"){
                             activeId=captureId
                             gate.start(state=="follow",state=="command",seconds,
-                                if(state=="command")tail.take() else ShortArray(0))
+                                if(state=="command")tail.take() else ShortArray(0),followDeadline)
                             tail.clear()
                             if(mode!=state || activeId!=captureId)continue
                             mode="capture"

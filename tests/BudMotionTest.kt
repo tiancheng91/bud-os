@@ -25,6 +25,12 @@ fun main() {
             maxFrames = maxOf(maxFrames, frames)
         }
     }
+    val sway = BudMotion()
+    sway.enter(Mood.MUSIC,0,false)
+    sway.songChanged(10)
+    check(sway.step(470)==40L && kotlin.math.abs(sway.tilt)>4f)
+    sway.step(1850)
+    check(sway.tilt==0f)
     val m = BudMotion()
     m.enter(Mood.IDLE, 0, false)
     m.tap(0)

@@ -49,7 +49,6 @@ func TestBriefPlayback(t *testing.T) {
 		{"播放儿歌", "play_category", "empty", "没找到呢。", 2, 1},
 		{"放小星星", "play_match", `{"status":"ambiguous"}`, "有好几首呢。", 3, 1},
 		{"放小星星", "play_match", "failed", "这首放不了。", 4, 0},
-		{"暂停", "pause", "stopped", "", 4, 0},
 		{"继续", "resume", "playing", "", 4, 0},
 		{"声音小一点", "quieter", "denied", "暂时调不了。", 5, 0},
 		{"放儿歌", "play_category", "ready", "好呀。", 5, 1},

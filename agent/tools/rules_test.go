@@ -108,3 +108,16 @@ func TestVolumeCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestPauseIsNotALocalCommand(t *testing.T) {
+	for _, text := range []string{"退出儿歌", "暂停", "停止播放", "关闭音乐", "取消播放", "暂停播放", "暂停儿歌", "关掉故事"} {
+		if a, blocked := Rule(text); a.Valid() || blocked || !MayOfferPause(text) {
+			t.Fatal(text, a, blocked)
+		}
+	}
+	for _, text := range []string{"不要关闭音乐", "别暂停", "取消暂停", "退出聊天", "为什么暂停音乐", "妈妈说关闭儿歌", "播放《暂停》"} {
+		if MayOfferPause(text) {
+			t.Fatal(text)
+		}
+	}
+}

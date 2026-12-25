@@ -32,7 +32,8 @@ internal class LibraryPage(
     Viewport(area.width.takeIf { it > 0 } ?: screen.widthPixels,
         area.height.takeIf { it > 0 } ?: screen.heightPixels, screen.density)
 }) {
-    private val names = categories + listOf("我喜欢", "搜曲库", "播放列表")
+    companion object { const val RECOMMENDED = 6 }
+    private val names = categories + listOf("收藏", "搜曲库", "播放列表", "推荐歌单")
     private val width = (viewport.width / viewport.unit).roundToInt()
     private val height = (viewport.height / viewport.unit).roundToInt()
     private val square = if (small) touch else dp(52)
@@ -68,7 +69,7 @@ internal class LibraryPage(
     private var previousSelection: Song? = null
     private var previousPlaying = false
 
-    /** 0–2 browse the folders, 3 favorites, 4 direct search, 5 the active queue. */
+    /** 0–2 browse the folders, 3 favorites, 4 direct search, 5 the active queue, 6 a recommendation preview. */
     fun open(category: Int): View {
         this.category = category
         root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -151,24 +152,19 @@ internal class LibraryPage(
                 keyword = ""
                 reload()
             }, square, square)
-            tabs.visibility = View.VISIBLE
-            listOf("儿歌", "音乐", "故事", "喜欢", "推荐").forEachIndexed { index, label ->
+            tabs.visibility = if(category==RECOMMENDED) View.GONE else View.VISIBLE
+            listOf("儿歌", "音乐", "故事", "收藏").forEachIndexed { index, label ->
                 val active = category == index
                 val tab = text(label, if (small) 13 else 15, if (active) cream else ink).apply {
                     gravity = Gravity.CENTER
                     isSelected = active
-                    contentDescription = if (index == 4) "猜你喜欢" else names[index]
+                    contentDescription = names[index]
                     if (active) background = box(ink, 20)
                     tap(contentDescription.toString()) {
-                        if (index == 4) {
-                            if (s.playRecommended()) player()
-                            else Toast.makeText(home, "请家人先添加儿歌", Toast.LENGTH_SHORT).show()
-                        } else {
-                            category = index
-                            albumsOnly = false
-                            album = null
-                            reload()
-                        }
+                        category = index
+                        albumsOnly = false
+                        album = null
+                        reload()
                     }
                 }
                 tabs.addView(tab, flex(square - dp(4)))
@@ -208,6 +204,7 @@ internal class LibraryPage(
             } else {
                 val tracks = when {
                     search -> emptyList()
+                    category == RECOMMENDED -> s.recommendations()
                     category == 5 -> snapshot
                     category == 3 -> snapshot.filter { it.favorite }
                     else -> snapshot.filter { it.category == category }
@@ -253,6 +250,7 @@ internal class LibraryPage(
                 val label = when {
                     searchField != null -> "搜索结果"
                     category == 3 -> "我的收藏"
+                    category == RECOMMENDED -> "为你挑选"
                     category == 5 -> "当前队列"
                     selectedAlbum != null -> "专辑曲目"
                     else -> "全部" + names[category]
@@ -297,7 +295,7 @@ internal class LibraryPage(
 
     private fun start(item: Song) {
         hideKeyboard()
-        s.play(item, remaining = items.size, subset = items)
+        s.play(item, remaining = items.size, subset = items, radio = category==RECOMMENDED && searchField==null)
         player()
     }
 

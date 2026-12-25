@@ -152,28 +152,9 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                 leftMargin=x-side/2;topMargin=(heroHeight*(if(right).40f else .47f)).toInt()
             })
         }
-        val timerMuted=session.sleepRemainingMinutes>0 && session.prefs.getBoolean("timerMuteMic",false)
-        val ready=session.listening && !session.wakeSuppressed && !session.asleep && !timerMuted
-        val hint=when {
-            session.asleep -> "已休眠 · 点按唤醒"
-            timerMuted -> "定时中 · 麦克风已关闭"
-            session.micStarting -> "麦克风准备中"
-            !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
-            session.wakeSuppressed -> "播放中 · 按键唤醒"
-            else -> "请说“你好芽芽”"
-        }
-        val status=line(true).apply {
+        val status=wakeStatus().apply {
             background=box("#edfffdf5",50)
             pad(dp(if(small)9 else 14),0)
-            // Passive keyword listening needs no frame callbacks.
-            val glyph=when {
-                session.asleep || timerMuted -> R.drawable.u_moon
-                session.wakeSuppressed -> R.drawable.u_headphones
-                else -> R.drawable.u_mic
-            }
-            put(icon(glyph,if(ready)"#19865e" else muted),dp(17),dp(17))
-            space(dp(4))
-            put(label(hint,if(small)12 else 15,if(ready)ink else muted),WRAP_CONTENT,MATCH_PARENT)
         }
         layer(status,WRAP_CONTENT,pill,Gravity.TOP or Gravity.CENTER_HORIZONTAL,head+available-dp(3))
         fun speak(){ if(baby)mascot.greet() else session.beginChat() }
@@ -228,7 +209,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         fill(line(true).apply {
             fill(chip(R.drawable.u_library,"选内容"){home.library(0)})
             put(View(home).apply{setBackgroundColor(color("#cad4c9"))},dp(1),dp(17))
-            fill(chip(R.drawable.u_liked,"我喜欢",accent="#ed735f"){home.library(3)})
+            fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
         })
     }
     private fun choose() = lower().apply {
@@ -248,11 +229,9 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         },1.55f)
         if(viewport.showShortcuts) {
             fill(line(true).apply {
-                fill(chip(R.drawable.u_liked,"我喜欢",accent="#ed735f"){home.library(3)})
+                fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
                 put(View(home).apply{setBackgroundColor(color("#d4d9ca"))},dp(1),dp(19))
-                fill(chip(R.drawable.u_sparkles,"猜你喜欢",accent="#e69b20"){
-                    if(session.playRecommended())home.player() else home.toast("请先添加音频")
-                })
+                fill(chip(R.drawable.u_liked,"收藏",accent="#ed735f"){home.library(3)})
             },.95f)
         } else space(dp(9))
         fill(miniPlayer(),1.03f)

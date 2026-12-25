@@ -23,7 +23,7 @@ func TestWakeKeepsVoiceAndSkipsHistory(t *testing.T) {
 			Text  string
 			Voice string `json:"voice_id"`
 		}
-		if json.NewDecoder(r.Body).Decode(&q) != nil || q.Text != "我在" || r.URL.Path != "/tts" {
+		if json.NewDecoder(r.Body).Decode(&q) != nil || q.Text != "嗯，我在呀！" || r.URL.Path != "/tts" {
 			t.Error("sent non-wake content")
 			w.WriteHeader(400)
 			return

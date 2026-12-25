@@ -100,10 +100,45 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
         put(label(title,size,fg),WRAP_CONTENT,MATCH_PARENT)
         tap(title,action)
     }
-    fun header(title:String,back:()->Unit,extra:View?=null,fg:String=ink) = line(true).apply {
+    fun wakeStatus(dark:Boolean=false) = line(true).apply {
+        val mutedTimer=session.sleepRemainingMinutes>0 && session.prefs.getBoolean("timerMuteMic",false)
+        val hint=when{
+            session.asleep -> "已休眠 · 麦克风已关"
+            mutedTimer -> "定时中 · 麦克风已关闭"
+            session.micStarting -> "麦克风准备中"
+            !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
+            session.wakeSuppressed && session.tapToTalkAvailable -> "点芽芽说话"
+            session.wakeSuppressed -> "播放中 · 按键唤醒"
+            session.tapToTalkAvailable -> if (small && dark) "说你好芽芽" else "说你好芽芽 · 或点芽芽"
+            else -> if(dark)"说你好芽芽" else "待唤醒 · 说你好芽芽"
+        }
+        val ready=session.listening && !session.wakeSuppressed && !session.asleep && !mutedTimer
+        gravity=Gravity.CENTER
+        val tint=if(dark)"#d4d2ee" else if(ready)ink else muted
+        if(ready){
+            put(ListeningWave(home,motion,standby=true,dark=dark){0f}.apply{visibility=View.VISIBLE},
+                dp(if(small)27 else 34),MATCH_PARENT)
+        }else{
+            val glyph=when {
+                session.asleep || mutedTimer -> R.drawable.u_moon
+                session.wakeSuppressed -> R.drawable.u_headphones
+                else -> R.drawable.u_mic
+            }
+            put(icon(glyph,tint),dp(if(dark)13 else 17),dp(if(dark)13 else 17))
+        }
+        space(dp(4))
+        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark),WRAP_CONTENT,MATCH_PARENT)
+    }
+    fun header(title:String,back:()->Unit,extra:View?=null,fg:String=ink,subtitle:View?=null) = line(true).apply {
         pad(gap/2,0)
         put(circle(R.drawable.u_left,"返回",fg,null,touch,back),touch,touch)
-        fill(label(title,if(small)16 else 18,fg))
+        if(subtitle==null)fill(label(title,if(small)16 else 18,fg))
+        else fill(line().apply{
+            gravity=Gravity.CENTER
+            put(label(title,if(small)14 else 16,fg))
+            put(subtitle,MATCH_PARENT,dp(if(small)18 else 22))
+            if (session.tapToTalkAvailable) tap("点这里说话") { session.beginChat() }
+        })
         put(extra?:Space(home),touch,touch)
     }
     fun cover(song:Song?) = icon(when {

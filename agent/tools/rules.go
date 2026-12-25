@@ -117,6 +117,12 @@ func isQuestion(s string) bool {
 	return containsAny(s, "吗", "？", "?", "为什么", "怎么", "是什么", "如何", "什么意思", "能否", "有什么", "是谁", "哪里", "怎样", "哪个")
 }
 
+// MayOfferPause only vetoes unsafe contexts. The model decides intent.
+func MayOfferPause(text string) bool {
+	s := normalize(text)
+	return s != "" && !isQuestion(s) && !containsAny(s, "不", "别", "没让", "取消暂停", "退出聊天", "退出对话", "结束对话", "关闭应用", "退出应用", "退出软件", "关机", "麦克风", "取消静音", "说", "然后", "或者", "同时", "还是", "“", "”", "「", "」", "‘", "’", "《", "》", "\"", "'")
+}
+
 func Rule(s string) (a Action, blocked bool) {
 	s = normalize(s)
 	if s == "" {
@@ -129,8 +135,6 @@ func Rule(s string) (a Action, blocked bool) {
 		return Action{Op: "prev"}, false
 	case "播放", "继续", "继续播放":
 		return Action{Op: "resume"}, false
-	case "暂停", "暂停播放", "停止播放":
-		return Action{Op: "pause"}, false
 	case "再听一遍", "重播":
 		return Action{Op: "repeat"}, false
 	case "声音小一点", "小声一点":
@@ -183,7 +187,7 @@ func Rule(s string) (a Action, blocked bool) {
 	if !request && !containsAny(s, "不放", "别放", "不要放", "播放", "放点", "放一首", "放儿歌", "放音乐", "放故事", "想听", "下一首", "上一首", "下一个", "上一个", "暂停", "继续", "晚安", "音量", "再听", "换歌", "重播", "休眠", "小声", "大声", "声音小一点", "声音大一点") {
 		return a, false
 	}
-	if containsAny(s, "不要", "不用", "不能", "不想", "不许", "不放", "别放", "别播", "取消", "别换", "别切", "不换", "不播", "没让", "否定", "先", "再放", "然后", "还是", "或者", "、", "“", "”", "「", "」", "‘", "’", "\"", "'", "，", ",", "；", ";", "说") || strings.HasPrefix(s, "不") || strings.HasPrefix(s, "别") {
+	if (request && strings.Contains(s, "取消")) || containsAny(s, "不要", "不用", "不能", "不想", "不许", "不放", "别放", "别播", "别换", "别切", "不换", "不播", "没让", "否定", "先", "再放", "然后", "还是", "或者", "、", "“", "”", "「", "」", "‘", "’", "\"", "'", "，", ",", "；", ";", "说") || strings.HasPrefix(s, "不") || strings.HasPrefix(s, "别") {
 		return a, true
 	}
 	if !request {

@@ -41,7 +41,8 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
         val heart=circle(if(saved)R.drawable.u_liked else R.drawable.u_heart,
             if(saved)"取消收藏" else "收藏",if(saved)"#ff998b" else night,null,touch){session.toggleFavorite()}
         if(animateHeart)heart.pop()
-        put(header(if(session.playing)"正在播放" else "已暂停",home::back,heart,night),MATCH_PARENT,viewport.header)
+        val title=if(session.playing)"正在播放" else "已暂停"
+        put(header(title,home::back,heart,night,wakeStatus(dark=true)),MATCH_PARENT,viewport.header)
         val area=viewport.height-viewport.header
         val side=when{
             wide -> minOf((viewport.width*.33f).toInt(),(area*.74f).toInt())
@@ -58,6 +59,10 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
             },side,side)
             layer(BudView(home,motion).apply {
                 if(session.playing)display(BudMotion.Mood.MUSIC)
+                if (session.tapToTalkAvailable) {
+                    tap("点芽芽说话") { session.beginChat() }
+                    foreground = null
+                }
             },side/3,side/3,Gravity.BOTTOM or Gravity.END)
         }
         fill(line(wide).apply{

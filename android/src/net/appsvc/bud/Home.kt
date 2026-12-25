@@ -41,6 +41,9 @@ class Home : Activity(), ServiceConnection {
     private var playback:PlayerPage?=null
     private var dialogPage:ConversationPage?=null
     private var lastSong:Song?=null
+    private var lastPlayingUri:String?=null
+    private var nextSway=0L
+    private var nextGreeting=0L
     private var dimmed=false
     private var lastScreen=""
     private val mascot get()=root.findViewWithTag<BudView>(BudView.TAG)
@@ -301,7 +304,11 @@ class Home : Activity(), ServiceConnection {
     private fun draw(){
         val s=service ?: return
         if(!visible || root.width<1 || root.height<1 || panel!=null)return
-        if(s.chat.isEmpty() && s.takePlayerRequest()){
+        if(s.chat.isEmpty() && s.takeHomeRequest()){
+            previousList=null
+            fromQueue=false
+            page=Page.HOME
+        }else if(s.chat.isEmpty() && s.takePlayerRequest()){
             previousList=null
             fromQueue=false
             page=Page.PLAYER
@@ -327,7 +334,7 @@ class Home : Activity(), ServiceConnection {
                 setBackgroundColor(Color.BLACK)
                 setTextColor(Color.parseColor("#9facaa"))
                 gravity=Gravity.CENTER
-                text="已休眠 · 点一下唤醒"
+                text="已休眠 · 麦克风已关\n点一下唤醒"
                 setOnClickListener{clearDim();activate(true)}
             }
             "dark"->View(this).apply{
@@ -360,6 +367,23 @@ class Home : Activity(), ServiceConnection {
             oldView.animate().alpha(0f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
             view.alpha=.16f
             view.animate().alpha(1f).setDuration(200L).start()
+        }
+        // Fire once after preparation. A progress, volume or favorite redraw is not a new song.
+        val now=SystemClock.uptimeMillis()
+        val visiblePlayer=mode=="HOME" || mode=="PLAYER"
+        val homecoming=mode=="HOME" && lastScreen.isNotEmpty() && lastScreen!="HOME"
+        val changed=s.playing && song!=null && song.uri!=lastPlayingUri
+        if(s.playing)lastPlayingUri=song?.uri
+        if(visiblePlayer && (homecoming || changed)){
+            val sway=!homecoming && changed
+            val bud=view.findViewWithTag<BudView>(BudView.TAG)
+            bud?.postDelayed({
+                if(bud.isAttachedToWindow && root.indexOfChild(view)==root.childCount-1 && visible &&
+                    !dimmed && panel==null && !s.asleep && now >= (if(sway)nextSway else nextGreeting)){
+                    if(sway)nextSway=now+3000 else nextGreeting=now+1800
+                    bud.greet(sway)
+                }
+            },160)
         }
         lastScreen=mode
     }

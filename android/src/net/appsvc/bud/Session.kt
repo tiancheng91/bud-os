@@ -39,6 +39,7 @@ class Session: Service() {
     private val io=Executors.newSingleThreadExecutor()
     private val worker=Executors.newSingleThreadExecutor()
     private val recorder=Executors.newSingleThreadExecutor()
+    internal val conversations by lazy { net.appsvc.bud.parent.ConversationHistory(this,io,h) }
     private val db by lazy { Library(this) }
     val prefs by lazy { getSharedPreferences("bud",0) }
     private val am by lazy { getSystemService(AudioManager::class.java) }
@@ -257,8 +258,9 @@ class Session: Service() {
         edit(item){updateTags(item.uri,tags.album,tags.artist,tags.genre,tags.language,
             tags.contentType,tags.vocal,tags.tempo,tags.scene,tags.question)}
     }
+    fun recommendations()=recommend(songs,history,now())
     fun playRecommended():Boolean {
-        val items=recommend(songs,history,now())
+        val items=recommendations()
         if(items.isEmpty())return false
         play(items.first(),items.size,subset=items,radio=true)
         return true
@@ -337,7 +339,15 @@ class Session: Service() {
         media.isActive=false
         am.abandonAudioFocus(focus)
     }
-    fun updateWakePolicy(){
+    // A parent may be reading instructions aloud or entering credentials.
+    // Keep the permission and recorder lifecycle unchanged, but suspend keyword inference.
+    private var inParentPanel = false
+    internal fun parentPanelVisible(visible: Boolean) {
+        inParentPanel = visible
+        updateWakePolicy()
+        if (visible && chat.isNotEmpty()) endChat()
+    }
+    private fun updateWakePolicy(){
         ear?.suppressWake=wakeSuppressed
     }
     private fun sync(){
@@ -448,6 +458,7 @@ class Session: Service() {
             return
         }
         autoPlay=true
+        pausedByVoice=false
         if(!ready)return
         if(am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="暂时不能播放";releasePlayer();promote();sync();return}
         volume()
@@ -558,8 +569,12 @@ class Session: Service() {
     private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false)
     private var phase=Phase.STANDBY
     private var lastOp=""
+    private var mediaVersion = -1L
     private var openPlayer=false
+    private var openHome=false
+    internal fun takeHomeRequest():Boolean=openHome.also{openHome=false}
     private var acceptedInstruction=false
+    private var pausedByVoice=false
     private var followWhenReady:Long?=null
     internal fun takePlayerRequest():Boolean=openPlayer.also{openPlayer=false}
     val capturing get()=phase==Phase.COMMAND || phase==Phase.FOLLOW
@@ -582,13 +597,14 @@ class Session: Service() {
         if(chat.isNotEmpty())endChat()
         worker.execute{engine?.close();engine=null}
     }
-    val wakeSuppressed get()=playing && prefs.getBoolean("buttonDuringPlayback",false)
+    val wakeSuppressed get()=inParentPanel || (playing && prefs.getBoolean("buttonDuringPlayback",false))
+    val tapToTalkAvailable get()=online && listening && !asleep && !inParentPanel && !prefs.getBoolean("baby",true)
     val micStarting get()=ear!=null && !listening
     private fun acknowledgeWake(){
         if(!online){notice("我在 · 在线对话未开启");return}
         val id=++turn
         phase=Phase.PROCESSING
-        chat="我在"
+        chat="嗯，我在呀！"
         refresh?.invoke()
         voiceOutput.start(id,voiceGain())
         worker.execute {
@@ -621,7 +637,7 @@ class Session: Service() {
             return
         }
         followWhenReady=null
-        val seconds=ConversationPolicy.waitSeconds(prefs.getInt("followSeconds",8),lastOp,chat)
+        val seconds=ConversationPolicy.waitSeconds(prefs.getInt("followSeconds",8),lastOp)
         if(seconds<=0 || !online || !listening || clock.expired(now())){endChat();return}
         // On the D10 avoid feeding its own song to ASR if hardware AEC could not start.
         if(playing && device.id=="d10" && ear?.echoCancellation==false){
@@ -638,6 +654,7 @@ class Session: Service() {
     }
     fun interruptChat(keyword:Boolean=false){
         if(!thinking && !speaking)return
+        conversations.cancel()
         val previous=turn++
         if(intro!=null){
             snapshot.remember(version,autoPlay)
@@ -650,7 +667,7 @@ class Session: Service() {
         capture(afterWake=keyword)
     }
     fun beginChat(manual:Boolean=true){
-        if(asleep)return
+        if(asleep || inParentPanel)return
         if(chat.isNotEmpty()){
             if(thinking || speaking)interruptChat() else endChat()
             return
@@ -666,8 +683,10 @@ class Session: Service() {
         }
         ++turn
         lastOp=""
+        openHome=false
         openPlayer=false
         acceptedInstruction=false
+        pausedByVoice=false
         chat="我在听，你想听什么？"
         snapshot.remember(version,playing || autoPlay)
         pause(true)
@@ -675,6 +694,7 @@ class Session: Service() {
         refresh?.invoke()
     }
     private fun notice(text:String){
+        conversations.cancel()
         releaseIntro(turn)
         phase=Phase.NOTICE
         ear?.busy()
@@ -692,13 +712,15 @@ class Session: Service() {
         val id=++turn
         ear?.interruptible(id)
         voiceOutput.start(id,voiceGain())
+        val canPause=playing || autoPlay || snapshot.pending(version)
+        mediaVersion=if(canPause) version else -1L
         chat="正在识别…";refresh?.invoke()
         worker.execute {
             runCatching{
                 if(id!=turn || !online)return@runCatching
                 val agent=engine ?: VoiceProfile.open(this,callback).also{engine=it}
                 if(id!=turn || !online)return@runCatching
-                agent.startVoiceTurn(id,cacheDir.absolutePath)
+                agent.startMediaTurn(id,cacheDir.absolutePath,canPause)
                 agent.submitWav(id,wav)
             }.onFailure{h.post{if(id==turn&&!disposed)notice("请家长检查语音设置和密钥")}}
             wav.fill(0)
@@ -722,7 +744,11 @@ class Session: Service() {
         if(autoPlay && ready && !asleep && !disposed)resume()
     }
     private fun replyToPlayer(id:Long,key:String,result:String){
-        chat=receipt(result)
+        chat=when {
+            result=="stale" -> "播放已变化"
+            lastOp=="pause" && result=="stopped" -> "已暂停"
+            else -> receipt(result)
+        }
         if(lastOp=="play_category" || lastOp=="play_match" || lastOp=="recommend"){
             val state=if(result.startsWith("{"))JSONObject(result).optString("status") else result
             if(state=="pending" && autoPlay){
@@ -773,6 +799,7 @@ class Session: Service() {
                 if(type=="wake_done" || type=="done")completedTurn=id
                 when(type){
                     "final"->{
+                        conversations.begin(id,obj.optString("payload"))
                         acceptedInstruction=true
                         clock.validSpeech(now());schedule();if(foreground)hold()
                         chat="回答中…"
@@ -783,14 +810,17 @@ class Session: Service() {
                     "error"->notice(if(obj.optString("payload")=="timeout")"连接超时，请再试一次"
                         else "语音服务不可用，请检查网络和密钥")
                     "wake_done"->finishOutput(id,true)
-                    "done"->finishOutput(id,false)
+                    "done"->{
+                        if(chat!="回答中…")conversations.finish(id,chat) else conversations.cancel()
+                        finishOutput(id,false)
+                    }
                     "command"->{
                         val data=obj.getJSONObject("payload")
                         val key=data.getString("command_id")
                         if(acknowledged==key)return@post
                         acknowledged=key
                         lastOp=data.optString("op")
-                        val result=control(data)
+                        val result=if(lastOp=="pause" && mediaVersion!=version)"stale" else control(data)
                         if(id!=turn)return@post
                         replyToPlayer(id,key,result)
                     }
@@ -808,7 +838,7 @@ class Session: Service() {
             "next"->if(queue.isEmpty())return "empty" else skip(1)
             "prev"->if(queue.isEmpty())return "empty" else skip(-1)
             "resume"->resume()
-            "pause"->pause()
+            "pause"->{pause();pausedByVoice=true}
             "repeat"->selected?.let{play(it,queue.size,restore=false,subset=queue,radio=recommending)}
             "quieter"->return changeVolume("media","down")
             "louder"->return changeVolume("media","up")
@@ -824,10 +854,14 @@ class Session: Service() {
         return if(playing)"playing" else if(autoPlay)"pending" else "stopped"
     }
     fun endChat(){
+        conversations.cancel()
         val previous=turn++
         releaseIntro(previous)
         followWhenReady=null
-        if(acceptedInstruction && chat.isNotEmpty() && !asleep && (playing || autoPlay))openPlayer=true
+        if(acceptedInstruction && chat.isNotEmpty() && !asleep){
+            openHome=pausedByVoice && !playing && !autoPlay
+            openPlayer=playing || autoPlay
+        }
         val wasChat=chat.isNotEmpty()
         phase=Phase.STANDBY
         voiceOutput.stop()
@@ -848,7 +882,7 @@ class Session: Service() {
     }
     fun sleep(){
         if(asleep)return
-        asleep=true;counted=false;openPlayer=false
+        asleep=true;counted=false;openPlayer=false;openHome=false
         clock.timer(now(),0)
         scanEpoch++
         pendingScan?.let{h.removeCallbacks(it)}
@@ -866,7 +900,7 @@ class Session: Service() {
         disposed=true;refresh=null
         sleep();media.release()
         h.removeCallbacksAndMessages(null)
-        io.execute{db.close()};io.shutdown();recorder.shutdown();worker.shutdown()
+        io.execute{conversations.close();db.close()};io.shutdown();recorder.shutdown();worker.shutdown()
         super.onDestroy()
     }
 }

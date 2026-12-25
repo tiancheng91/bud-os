@@ -13,7 +13,7 @@ import (
 	"bud/providers"
 )
 
-const wakePhrase = "我在"
+const wakePhrase = "嗯，我在呀！"
 const maxWakeBytes = 3 * 24000 * 2
 
 // StartWake runs only the selected TTS. Do not submit a wake to the dialogue
@@ -44,10 +44,15 @@ func (e *Engine) StartWake(id int64, dir string) error {
 // StartVoiceTurn uses the app cache for a closed set of short replies.
 // The PCM and the synthesized text never contain library or user content.
 func (e *Engine) StartVoiceTurn(id int64, dir string) error {
+	return e.StartMediaTurn(id, dir, false)
+}
+
+// StartMediaTurn allows a model-requested pause only while playback is active.
+func (e *Engine) StartMediaTurn(id int64, dir string, canPause bool) error {
 	if !filepath.IsAbs(dir) {
 		return invalid
 	}
-	return e.startTurn(id, dir)
+	return e.startTurn(id, dir, canPause)
 }
 
 func (t *turn) replyToCommand(op, receipt string) {

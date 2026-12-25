@@ -61,9 +61,10 @@ internal class BudView(
         change()
     }
 
-    fun greet() {
+    fun greet(songChanged:Boolean=false) {
         if (!active || !enabledMotion) return
-        pose.tap(SystemClock.uptimeMillis())
+        val now=SystemClock.uptimeMillis()
+        if(songChanged)pose.songChanged(now) else pose.tap(now)
         restart()
     }
 

@@ -37,16 +37,17 @@ import java.util.concurrent.Executors
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     private enum class Page(val title: String) {
-        MAIN("家长中心"), POWER("唤醒与休眠"), VOLUME("音量管理"), VOICE("语音与对话"), LIBRARY("曲库管理"),
+        MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("音量管理"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
         SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
-        TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("密钥")
+        TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("密钥"), HISTORY("对话记录")
     }
     private val root = FrameLayout(home)
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { leave() }
     private val prefs = s.prefs
     private var page = Page.MAIN
+    private var powerOrigin = Page.MAIN
     private var pin: ParentPin? = null
     private var authorized = false
     private var closed = false
@@ -85,6 +86,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private val positions = mutableMapOf<Page, Int>()
 
     fun open(): View {
+        s.parentPanelVisible(true)
         touch()
         showPin(false)
         return root
@@ -104,7 +106,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     fun close() {
+        if (closed) return
         closed = true
+        s.parentPanelVisible(false)
         requestCode = -1
         authorized = false
         handler.removeCallbacksAndMessages(null)
@@ -130,8 +134,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         if (pin != null) return show(Page.SYSTEM)
         when (page) {
             Page.MAIN -> leave()
+            Page.POWER -> show(powerOrigin)
             Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
-            Page.KEY -> show(Page.VOICE)
+            Page.KEY, Page.HISTORY -> show(Page.VOICE)
             Page.TAGS, Page.TRANSFER -> show(Page.LIBRARY)
             else -> show(Page.MAIN)
         }
@@ -152,6 +157,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private fun show(dest: Page) {
         if (!authorized || closed) return
+        if (dest == Page.POWER && (page == Page.VOICE || page == Page.MAIN)) powerOrigin = page
         reset()
         page = dest
         touch()
@@ -179,6 +185,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             pad(margin, 2)
             when (page) {
                 Page.MAIN -> overview()
+                Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power()
                 Page.SCREEN -> display()
                 Page.TIMER -> timer()
@@ -191,6 +198,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.TAGS -> tags()
                 Page.TRANSFER -> transfer()
                 Page.KEY -> key()
+                Page.HISTORY -> history()
             }
             gap(16)
         }
@@ -228,6 +236,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             put(icon(R.drawable.art_bud, null), dp(72), dp(72))
             click { show(Page.THEME) }
         })
+        card { item(R.drawable.u_book, "使用帮助", "看懂当前设置") { show(Page.HELP) } }
         note("日常使用")
         card {
             item(R.drawable.u_moon, "唤醒与休眠", sleepSummary) { show(Page.POWER) }
@@ -239,7 +248,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 else toast("故事结束后等待 10 秒，无回应自动跳过")
                 show(page)
             }
-            item(R.drawable.u_mic, "语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
+            item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
         }
         note("内容与设备")
         card {
@@ -304,7 +313,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         val follow = prefs.getInt("followSeconds", 8)
         val dim = prefs.getInt("dimSeconds", 30)
         val mic = flag("mic")
-        note("选择基础模式 · 下方可单独调整")
+        note("先选模式，再微调。切换模式会重设下方的唤醒和时间选项。")
         card {
             gap(8)
             choices(Preset.entries.map { it.title }, preset.ordinal) { usePreset(Preset.entries[it]) }
@@ -317,7 +326,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         note("播放与休眠")
         card {
             item(R.drawable.u_moon, "睡眠定时器",
-                if (s.sleepRemainingMinutes > 0) "剩余 ${s.sleepRemainingMinutes} 分钟" else "未开启") {
+                if (s.sleepRemainingMinutes > 0) "剩余 ${s.sleepRemainingMinutes} 分钟" else "固定时间停播") {
                 show(Page.TIMER)
             }
             item(R.drawable.u_sun, "暗屏与锁屏", "${dim} 秒") { show(Page.SCREEN) }
@@ -335,7 +344,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                     show(page)
                 }
             }
-            note("到时自动停播并关麦。换歌和环境声不延时。休眠后需按键或亮屏点按唤醒。")
+            note("有人操作会重新计时，自动换歌不会。到时停播并关麦，需按键或亮屏点按唤醒。")
         }
         note("唤醒与对话")
         card {
@@ -359,7 +368,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 prefs.edit().putInt("followSeconds", seconds[it]).apply()
                 policyChanged()
             }
-            note("芽芽说完后可直接接着说话。点歌或调音量后等待更短，提问时会多等一会儿。")
+            note("关闭后每次都要重新唤醒。开启后可直接接话，点歌最多等 5 秒，播放控制最多等 4 秒。超时请再说“你好芽芽”。周围有人说话时可能误收音。")
         }
     }
 
@@ -457,14 +466,64 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         }
     }
 
+    private fun LinearLayout.history() {
+        home.window.addFlags(FLAG_SECURE)
+        val log=s.conversations
+        card {
+            item(R.drawable.u_book, "保存对话文字", checked=log.enabled) {
+                log.enable(!log.enabled)
+                show(Page.HISTORY)
+            }
+        }
+        note("仅在本机加密保留最近 50 轮。只存识别文字、回答或操作结果，不保存录音。关闭后停止新增，已保存的记录可手动清空。")
+        val entries=line()
+        put(entries)
+        entries.note("正在读取…")
+        log.recent { turns ->
+            if(closed || !authorized || page!=Page.HISTORY || !entries.isAttachedToWindow)return@recent
+            entries.removeAllViews()
+            if(turns==null || log.failed)entries.note("部分记录未能保存或读取，请检查设备存储和安全设置。")
+            if(turns!=null && turns.isEmpty())entries.note("还没有对话记录")
+            if(turns==null || turns.isNotEmpty()){
+                val clear=line()
+                entries.put(clear)
+                clear.action("清空记录"){
+                    clear.removeAllViews()
+                    clear.note("清空后无法恢复。")
+                    clear.action("确认清空"){
+                        clear.removeAllViews()
+                        log.clear { ok ->
+                            if(!closed && authorized && page==Page.HISTORY){
+                                if(!ok)toast("清空失败，请重试")
+                                show(page)
+                            }
+                        }
+                    }
+                    clear.action("取消"){ show(page) }
+                }
+            }
+            val format=java.text.SimpleDateFormat("MM月dd日 HH:mm",java.util.Locale.CHINA)
+            turns?.forEach { turn ->
+                entries.card {
+                    note(format.format(java.util.Date(turn.at)))
+                    put(label(turn.question,bold=true).apply{pad(5,4)})
+                    put(label("芽芽  "+turn.response,font-1,green).apply{pad(5,10)})
+                }
+            }
+        }
+    }
+
     private fun LinearLayout.voice() {
-        note("麦克风")
+        note("在家长中心暂停语音唤醒，返回首页后按设置恢复。")
         card {
             microphoneSwitch()
             item(R.drawable.u_moon, "唤醒与休眠") { show(Page.POWER) }
         }
-        note("唤醒和说话检测在本机完成。")
-        note("服务密钥 · 仅保存在这台设备")
+        note("本地唤醒只在设备上听唤醒词。要让芽芽回答或点歌，还需开启下方的在线对话。")
+        card {
+            item(R.drawable.u_book, "对话记录", if(s.conversations.enabled)"保存中" else "未开启") { show(Page.HISTORY) }
+        }
+        note("在线问答需要 DeepSeek 密钥。只有换用 MiniMax 朗读时才需要第二把密钥。密钥仅保存在这台设备。")
         card {
             for (kind in Credential.entries) {
                 item(R.drawable.u_key, "${kind.title} 密钥",
@@ -500,7 +559,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
         }
         note(if (flag(VoiceProfile.MINIMAX)) "当前音色 · MiniMax 温暖少女" else "当前音色 · DeepSeek 海星")
-        note("开启本地语音唤醒后，直接说“你好芽芽”。允许在线对话后，单独唤醒时用当前音色回答“我在”。首次合成可能收费，音频缓存在本机。休眠后需先点屏幕。")
+        note("开启本地语音唤醒后，直接说“你好芽芽”。允许在线对话后，单独唤醒时用当前音色回答“嗯，我在呀！”。首次合成可能收费，音频缓存在本机。休眠后需先点屏幕。")
         note("芽芽会用短句慢慢说（0.9 倍速）。连续对话开启时，点歌后还会听 5 秒，这时音乐会轻一些。")
     }
 
@@ -516,7 +575,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 show(page)
             }
         }
-        note("两种首页共用同一份曲库、收藏和播放进度。")
+        note("「宝宝听」点芽芽只会打招呼。「自己选」显示三张手绘卡，开启在线语音后，首页和播放页都能点芽芽说话。两种首页共用曲库、收藏和进度。")
         card {
             val eco = prefs.getString("powerMode", "normal") == "eco"
             item(R.drawable.u_sun, "减少动效", if (eco) "节能模式" else "",

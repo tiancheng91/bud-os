@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"bud/mcp/internal/bridge"
+	"bud/mcp/pause_media"
 	"bud/mcp/play_match"
 	"bud/mcp/player"
 	"bud/mcp/search_library"
@@ -28,4 +29,13 @@ func ForPrompt(exec bridge.Execute, prompt string, diagnostic bool) []fantasy.Ag
 		return []fantasy.AgentTool{volume.New(exec, a)}
 	}
 	return Registry(exec, diagnostic || tools.PlaybackRequest(prompt))
+}
+
+// ForTurn scopes the AI pause tool to current or temporarily ducked playback.
+func ForTurn(exec bridge.Execute, prompt string, diagnostic, canPause bool) []fantasy.AgentTool {
+	registered := ForPrompt(exec, prompt, diagnostic)
+	if canPause && tools.MayOfferPause(prompt) && len(registered) == 1 && registered[0].Info().Name == search_library.Name {
+		registered = append(registered, pause_media.New(exec))
+	}
+	return registered
 }

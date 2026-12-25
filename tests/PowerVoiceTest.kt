@@ -27,11 +27,16 @@ fun main(){
     valid.speaking(59900)
     valid.validSpeech(62000)
     check(valid.deadline==122000L)
-    check(ConversationPolicy.waitSeconds(8,"","好呀")==8)
-    check(ConversationPolicy.waitSeconds(8,"","还想听吗？")==12)
-    check(ConversationPolicy.waitSeconds(0,"","还想听吗？")==0)
-    check(ConversationPolicy.waitSeconds(8,"play_match","")==5)
-    check(ConversationPolicy.waitSeconds(8,"volume","")==4)
+    for(config in listOf(0,5,8,10)){
+        check(ConversationPolicy.waitSeconds(config,"")==config)
+        check(ConversationPolicy.waitSeconds(config,"play_match")==minOf(config,5))
+        check(ConversationPolicy.waitSeconds(config,"volume")==minOf(config,4))
+        check(ConversationPolicy.waitSeconds(config,"pause")==minOf(config,4))
+    }
+    check(!ConversationPolicy.expired(4999L,5000L,false))
+    check(ConversationPolicy.expired(5000L,5000L,false))
+    check(ConversationPolicy.expired(5400L,5000L,false))
+    check(!ConversationPolicy.expired(5200L,5000L,true))
     for(max in listOf(1,7,15,25,100,150)){
         for(cap in 0..100)for(value in 0..100){
             val index=VolumeScale.index(value,max,cap)

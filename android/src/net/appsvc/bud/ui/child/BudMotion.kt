@@ -60,6 +60,13 @@ internal class BudMotion(private val random: Random = Random.Default) {
         moveAt = now + random.nextLong(16500, 27001)
     }
 
+    fun songChanged(now: Long) {
+        if(mood!=Mood.MUSIC)return
+        enter(mood, now, true)
+        direction=if(random.nextBoolean())1f else -1f
+        action=Action.SWAY
+    }
+
     fun tap(now: Long) {
         if ((mood != Mood.IDLE && mood != Mood.MUSIC) || action == Action.TAP) return
         enter(mood, now, true)

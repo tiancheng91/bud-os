@@ -54,6 +54,7 @@ type turn struct {
 	history  []providers.Exchange
 	summary  string
 	cacheDir string
+	canPause bool
 }
 
 var stale = errors.New("inactive or already submitted")
@@ -107,9 +108,9 @@ func (e *Engine) Configure(raw, bindings, credentialsJSON string, audio, text, p
 	return nil
 }
 func (e *Engine) StartTurn(id int64) error {
-	return e.startTurn(id, "")
+	return e.startTurn(id, "", false)
 }
-func (e *Engine) startTurn(id int64, dir string) error {
+func (e *Engine) startTurn(id int64, dir string, canPause bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed || id <= e.last {
@@ -119,6 +120,7 @@ func (e *Engine) startTurn(id int64, dir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
 	t := &turn{Engine: e, id: id, ctx: ctx, cancel: cancel, plan: e.next, inputs: make(chan input, 24), events: make(chan providers.ASREvent, 32), ack: make(chan string, 1)}
 	t.cacheDir = dir
+	t.canPause = canPause
 	t.summary, t.history = e.window.Snapshot()
 	e.last = id
 	e.current = t
@@ -357,9 +359,20 @@ func (t *turn) answer(text string) error {
 		}
 		return err
 	}
-	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary}
-	var responder dialog.Agent = dialog.Local{Model: model, History: t.history, Execute: execute}
+	paused := false
+	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary, CanPause: t.canPause}
 	var answer, sentence strings.Builder
+	var responder dialog.Agent = dialog.Local{Model: model, History: t.history, Execute: func(id string, a tools.Action) (string, error) {
+		if a.Op != "pause" {
+			return execute(id, a)
+		}
+		if !t.canPause || queried || answer.Len() > 0 || !tools.MayOfferPause(text) {
+			return "", stale
+		}
+		r, err := execute(id, a)
+		paused = err == nil
+		return r, err
+	}}
 	count := 0
 	speak := func() error {
 		line := strings.TrimSpace(sentence.String())
@@ -401,6 +414,9 @@ func (t *turn) answer(text string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if paused {
+		return nil
 	}
 	if err = speak(); err != nil {
 		return err

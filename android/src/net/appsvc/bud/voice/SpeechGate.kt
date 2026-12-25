@@ -22,6 +22,7 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
     })
     private var frames=0
     private var waitFrames=0
+    private var deadline=Long.MAX_VALUE
     private var awaitingCommand=false
     var needsReply=false
         private set
@@ -32,9 +33,10 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
     private var firstSpeech=0
     var heard=false
         private set
-    fun start(follow:Boolean, afterWake:Boolean=false, seconds:Int=8, tail:ShortArray=ShortArray(0)) {
+    fun start(follow:Boolean, afterWake:Boolean=false, seconds:Int=8, tail:ShortArray=ShortArray(0), followDeadline:Long=Long.MAX_VALUE) {
         reset()
         frames=0
+        deadline=if(follow)followDeadline else Long.MAX_VALUE
         awaitingCommand=afterWake && !follow
         waitFrames=seconds.coerceIn(1,20)*50
         heard=false
@@ -54,6 +56,11 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
     fun accept(frame:FloatArray):ByteArray? {
         if(finished)return null
         require(frame.size==320)
+        // Frame counting alone extends the window on devices that process audio slowly.
+        if(ConversationPolicy.expired(android.os.SystemClock.elapsedRealtime(),deadline,heard)){
+            reset()
+            return null
+        }
         frames++
         detector.acceptWaveform(frame)
         if(!detector.empty()){

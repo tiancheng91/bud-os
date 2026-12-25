@@ -3,6 +3,7 @@ package providers
 import (
 	"bud/config"
 	"bud/mcp"
+	"bud/mcp/pause_media"
 	"bud/tools"
 	"context"
 	_ "embed"
@@ -29,6 +30,7 @@ type LLM interface {
 type Flash struct {
 	config.Target
 	Summary   string
+	CanPause  bool
 	Transport http.RoundTripper
 }
 
@@ -41,9 +43,10 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	// recognized only by test configurations and in-memory mock providers.
 	diagnostic := (f.Provider == "mock" || f.Provider == "") && (prompt == "测试切歌" || prompt == "测试曲库查询")
 
+	registered := mcp.ForTurn(execute, prompt, diagnostic, f.CanPause)
 	a := fantasy.NewAgent(model,
-		fantasy.WithTools(mcp.ForPrompt(execute, prompt, diagnostic)...),
-		fantasy.WithStopConditions(fantasy.StepCountIs(3)),
+		fantasy.WithTools(registered...),
+		fantasy.WithStopConditions(fantasy.StepCountIs(3), fantasy.HasToolCall(pause_media.Name)),
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(160),
 		fantasy.WithProviderOptions(quickReply()),
