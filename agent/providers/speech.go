@@ -107,6 +107,15 @@ func (s Speech) Transcribe(ctx context.Context, wav []byte) (string, error) {
 	return v.Text, ctx.Err()
 }
 func (s Speech) Synthesize(ctx context.Context, text, voice string, emit func([]byte) error) error {
+	return s.synthesize(ctx, text, voice, emit, 48000*60)
+}
+
+// StreamReminder writes to an encrypted disk sink, never a whole-clip memory buffer.
+func (s Speech) StreamReminder(ctx context.Context, text, voice string, emit func([]byte) error) error {
+	return s.synthesize(ctx, text, voice, emit, 0)
+}
+
+func (s Speech) synthesize(ctx context.Context, text, voice string, emit func([]byte) error, limit int) error {
 	if s.Protocol != "deepseek-tts" && s.Protocol != "lan-tts" {
 		return ErrProtocol
 	}
@@ -124,7 +133,7 @@ func (s Speech) Synthesize(ctx context.Context, text, voice string, emit func([]
 		total += n
 		n += carry
 		carry = n % 2
-		if total > 48000*60 {
+		if limit > 0 && total > limit {
 			return ErrProtocol
 		}
 		if ctx.Err() != nil {

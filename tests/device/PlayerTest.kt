@@ -5,6 +5,10 @@ import android.os.*
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import net.appsvc.bud.reminders.Reminders
+import net.appsvc.bud.reminders.ReminderClip
+import net.appsvc.bud.voice.Skill
+import net.appsvc.bud.voice.ChildAge
 import net.appsvc.bud.Home
 import net.appsvc.bud.Session
 import net.appsvc.bud.catalog.Library
@@ -20,6 +24,7 @@ import net.appsvc.bud.voice.SpeechGate
 import net.appsvc.bud.voice.VoiceProfile
 import net.appsvc.bud.voice.VoiceOutput
 import net.appsvc.bud.ui.child.ListeningWave
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.nio.ByteBuffer
@@ -30,14 +35,34 @@ class PlayerTest:Instrumentation() {
     private val memory=StringBuilder()
     private var expected=""
     private var quick=false
+    private var reminderProbe=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         expected=arguments?.getString("device") ?: DeviceProfile(targetContext.assets).id
+        reminderProbe=arguments?.getString("reminderProbe")=="true"
         quick=arguments?.getString("quick")=="true"
         start()
     }
     private fun verifyLocal() {
         val ctx=targetContext
+        val request="""{"op":"reminder_set","seconds":600}"""
+        check(mobile.Mobile.planReminder(request, "[]", "Asia/Shanghai",28800L,1000L).contains("601000"))
+        // A six-second cue crosses multiple encrypted blocks and the old five-second limit.
+        val file = File(ctx.cacheDir,"reminder-test.tmp")
+        try {
+            val pcm = ByteArray(4000) { (it % 251).toByte() }
+            ReminderClip.write(file,{ true }) { sink ->
+                repeat(75) { check(sink.appendAudio(pcm)) }
+            }
+            var received = 0
+            file.inputStream().use { input ->
+                ReminderClip.read(java.io.DataInputStream(input)) { chunk ->
+                    check(chunk.indices.all { chunk[it] == pcm[(received+it)%pcm.size] })
+                    received += chunk.size
+                }
+            }
+            check(received == 75 * pcm.size)
+        } finally { file.delete() }
         val profile=DeviceProfile(ctx.assets)
         check(profile.key(24)=="louder" && profile.idleMinutes==15)
         check(profile.id==expected)
@@ -82,7 +107,9 @@ class PlayerTest:Instrumentation() {
             output.start(2L,0f)
             output.write(1L,ByteArray(4096))
             check(output.finish(1L)==0L)
-            output.write(2L,ByteArray(4096))
+            output.write(2L,ByteArray(24000))
+            check(!output.awaitPlayback(1L))
+            check(output.awaitPlayback(2L))
             check(output.finish(2L)>=180L)
         } finally { output.stop() }
         runOnMainSync {
@@ -149,6 +176,21 @@ class PlayerTest:Instrumentation() {
     override fun onStart() {
         val report=Bundle()
         try {
+            if (reminderProbe) {
+                val ctx = targetContext
+                val prefs = ctx.getSharedPreferences("bud",0)
+                check(!prefs.getBoolean(VoiceProfile.ONLINE,false) && !Skill.REMINDER.enabled(prefs))
+                check(ctx.getSharedPreferences("reminders",0).all.isEmpty())
+                check(Reminders.exact(ctx))
+                prefs.edit().putBoolean(Skill.REMINDER.key,true).commit()
+                val reply = LinkedBlockingQueue<String>()
+                val command = org.json.JSONObject().put("op","reminder_set").put("note","喝水").put("seconds",30)
+                Reminders.command(ctx,command,{true}) { reply.add(it) }
+                check(reply.poll(15,TimeUnit.SECONDS)?.startsWith("记好啦")==true)
+                report.putString("result","ARMED")
+                finish(Activity.RESULT_OK,report)
+                return
+            }
             verifyLocal()
             report.putString("device","PASS $expected profile, Keystore, DeepSeek migration, AudioTrack, level meter, TEN VAD 0/0/1")
             if(quick){
@@ -158,7 +200,7 @@ class PlayerTest:Instrumentation() {
             }
             verify()
             report.putString("pss_kib",memory.toString())
-            report.putString("result","PASS stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
+            report.putString("result","PASS birthday, skills, reminder set/list/cancel/delivery, stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
             finish(Activity.RESULT_OK,report)
         } catch (e:Throwable) {
             report.putString("result","FAIL "+android.util.Log.getStackTraceString(e))
@@ -267,7 +309,10 @@ class PlayerTest:Instrumentation() {
             click("展开家长入口")
             runOnMainSync { check(find("进入家长中心") != null && find("家长解锁")==null) }
             capture("expanded")
-            click("进入家长中心")
+            // Capturing on a software AVD can outlast the short lock expansion.
+            var collapsed = false
+            runOnMainSync { collapsed = find("进入家长中心") == null }
+            if (collapsed) click("展开家长入口", "进入家长中心") else click("进入家长中心")
             capture("pin")
             click("1","2","3","4","确定","1","2","3","4","确定")
             awaitState("parent gate"){find("家长中心")!=null}
@@ -284,10 +329,64 @@ class PlayerTest:Instrumentation() {
             click("什么时候能直接说话？", "返回")
             check(session.prefs.all == settingsBefore)
             check(!session.prefs.getBoolean("storyInteraction",false))
+            click("陪伴与技能")
+            capture("skills")
+            click("宝宝生日","保存生日")
+            check(VoiceProfile.band(session.prefs) == "baby")
+            click("宝宝生日","清除生日")
+            check(!session.prefs.contains(ChildAge.KEY))
+            click("英语启蒙")
+            check(!Skill.ENGLISH.enabled(session.prefs))
+            click("英语启蒙","定时提醒")
+            check(!Skill.REMINDER.enabled(session.prefs))
+            fun toggleAlarm() = runOnMainSync {
+                fun toggle(v:View):Boolean {
+                    if ((v as? TextView)?.text?.toString()=="定时提醒") {
+                        var target=v
+                        while(!target.isClickable) target=target.parent as? View ?: return false
+                        return target.performClick()
+                    }
+                    if(v is ViewGroup) for(i in 0 until v.childCount) if(toggle(v.getChildAt(i))) return true
+                    return false
+                }
+                check(toggle(screen.window.decorView))
+            }
+            toggleAlarm()
+            check(Skill.REMINDER.enabled(session.prefs))
+            fun alarm(op:String):String {
+                val latch=CountDownLatch(1)
+                var answer=""
+                val data=org.json.JSONObject().put("op",op)
+                if (op=="reminder_set") data.put("seconds",10)
+                if (op!="reminder_list") data.put("note","喝水")
+                Reminders.command(ctx,data,{true}) { answer=it; latch.countDown() }
+                check(latch.await(15,TimeUnit.SECONDS))
+                return answer
+            }
+            check(alarm("reminder_set")=="记好啦。")
+            check(alarm("reminder_list").contains("喝水"))
+            check(alarm("reminder_cancel")=="取消啦。")
+            check(alarm("reminder_list")=="还没有提醒。")
+            check(alarm("reminder_set").startsWith("记好啦"))
+            awaitState("alarm delivered"){ctx.getSharedPreferences("reminders",0).all.isEmpty()}
+            awaitState("alarm finished"){!Reminders.signaling}
+            toggleAlarm()
+            check(!Skill.REMINDER.enabled(session.prefs))
+            click("返回","返回")
             click("AI 语音与对话")
             click("唤醒与休眠","返回")
             runOnMainSync { check(find("对话记录")!=null) }
             capture("voice-settings")
+            click("常用应答")
+            capture("replies")
+            runOnMainSync {
+                check(find("在呀！") != null && find("好嘞！") != null)
+                check(find("请先在 AI 语音与对话里保存密钥。") != null)
+            }
+            click("轻柔")
+            runOnMainSync { check(find("我在。") != null && find("记好啦。") != null) }
+            click("欢快","返回")
+            check(!session.prefs.getBoolean(VoiceProfile.ONLINE,false))
             check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
             click("允许云故事")
             check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))

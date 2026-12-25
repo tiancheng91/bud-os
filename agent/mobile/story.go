@@ -16,7 +16,7 @@ func (e *Engine) StartStory(id int64, topic string) error {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed || id <= e.last || e.next.Chat.Provider != "deepseek" || e.next.TTS.Provider != "deepseek" {
+	if !e.profile.Enabled("storybook") || e.closed || id <= e.last || e.next.Chat.Provider != "deepseek" || e.next.TTS.Provider != "deepseek" {
 		return invalid
 	}
 	e.stop()
@@ -42,7 +42,7 @@ func (e *Engine) StartStory(id int64, topic string) error {
 	return nil
 }
 
-const maxParts = 9
+const maxParts = 16
 
 // Drain the short model stream separately from slow, backpressured AudioTrack writes.
 // Only complete sentences enter the bounded queue. Never queue a second PCM stream.
@@ -53,7 +53,7 @@ func (t *turn) narrate(topic string) error {
 	finished := make(chan error, 1)
 	go func() {
 		defer close(lines)
-		model := providers.Flash{Target: t.plan.Chat, Stage: t.stage}
+		model := providers.Flash{Target: t.plan.Chat, Stage: t.stage, Profile: t.profile}
 		var b strings.Builder
 		parts, total, pending := 0, 0, 0
 		flush := func() error {
@@ -79,7 +79,7 @@ func (t *turn) narrate(topic string) error {
 				b.WriteRune(r)
 				pending++
 				// Send the first sentence immediately. Group later sentences to limit requests.
-				if (parts == 0 || pending >= 30) && strings.ContainsRune("。！？!?\n", r) {
+				if speechBreak(r, parts == 0, pending) {
 					if err := flush(); err != nil {
 						return err
 					}
@@ -96,10 +96,12 @@ func (t *turn) narrate(topic string) error {
 		finished <- err
 	}()
 	tts := providers.Speech{Target: t.plan.TTS}
+	first := true
 	for line := range lines {
-		if !t.active() {
+		if !t.readyToSpeak(first) {
 			return stale
 		}
+		first = false
 		t.emit("story_line", line)
 		err := tts.Synthesize(ctx, line, t.plan.TTS.Voice, func(pcm []byte) error {
 			if !t.active() {

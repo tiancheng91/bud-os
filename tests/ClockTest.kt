@@ -2,7 +2,22 @@ import net.appsvc.bud.catalog.natural
 import net.appsvc.bud.playback.Clock
 import net.appsvc.bud.playback.Snapshot
 import net.appsvc.bud.ui.Viewport
+import net.appsvc.bud.voice.ChildAge
+import java.util.GregorianCalendar
+
 fun main() {
+    val today = GregorianCalendar(2025,1,28,12,0)
+    check(ChildAge.months(null,today)==null)
+    check(ChildAge.months("2024-02-29",today)==12)
+    check(ChildAge.months("2024-01-31",today)==13)
+    check(ChildAge.months("2025-03-01",today)==null)
+    check(ChildAge.months("2025-02-29",today)==null)
+    check(ChildAge.months("2025-02-28",today)==0)
+    check(ChildAge.months("2023-03-02",today)==23)
+    check(ChildAge.band(null)=="")
+    check(listOf(11,12,24,36,60).map{ChildAge.band(it)}==listOf("baby","words","phrases","curious","older"))
+    println("PASS birthday calendar boundaries, coarse bands")
+
     val landscape=Viewport(1280,720,1f)
     check(landscape.wide && landscape.heroWidth in 540..650 && landscape.heroHeight==720)
     val small=Viewport(240,320,.75f)

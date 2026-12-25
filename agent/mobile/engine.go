@@ -4,7 +4,9 @@ package mobile
 import (
 	"bud/config"
 	"bud/dialog"
+	"bud/mcp"
 	"bud/providers"
+	"bud/skills"
 	"bud/tools"
 	"bytes"
 	"context"
@@ -18,21 +20,27 @@ import (
 	"time"
 )
 
+const maxInputBytes = 2048
+
 type Callback interface {
 	OnEvent(event string)
 	OnPCM(turnID int64, pcm []byte)
 }
 type Engine struct {
-	stage   string // Set once at construction. Never infer age from speech.
-	mu      sync.Mutex
-	cb      Callback
-	session string
-	next    config.Plan
-	current *turn
-	last    int64
-	window  dialog.Window
-	closed  bool
-	timeout time.Duration
+	gate               PlaybackGate
+	cheerful, varied   bool
+	lastWake, lastPlay int32
+	profile            skills.Profile
+	stage              string // Set once at construction. Never infer age from speech.
+	mu                 sync.Mutex
+	cb                 Callback
+	session            string
+	next               config.Plan
+	current            *turn
+	last               int64
+	window             dialog.Window
+	closed             bool
+	timeout            time.Duration
 }
 type input struct {
 	data   []byte
@@ -156,7 +164,7 @@ func (e *Engine) SubmitWav(id int64, wav []byte) error {
 	return e.feed(id, input{data: wav, finish: true}, false)
 }
 func (e *Engine) SubmitText(id int64, s string) error {
-	if len(s) > 2048 || s == "" {
+	if len(s) > maxInputBytes || s == "" {
 		return invalid
 	}
 	return e.feed(id, input{text: s, finish: true}, false)
@@ -195,7 +203,7 @@ func (e *Engine) SubmitToolResult(id int64, command, receipt string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	t := e.current
-	if t == nil || t.id != id || t.ctx.Err() != nil || command == "" || t.pending != command || len(receipt) > 512 || receipt == "" {
+	if t == nil || t.id != id || t.ctx.Err() != nil || command == "" || t.pending != command || len(receipt) > tools.MaxReceiptBytes || receipt == "" {
 		return stale
 	}
 	t.pending = ""
@@ -307,20 +315,11 @@ func (t *turn) listen() (string, error) {
 }
 func (t *turn) answer(text string) error {
 	text = tools.Clean(text)
-	if text == "" || len(text) > 2048 {
+	if text == "" || len(text) > maxInputBytes {
 		t.emit("empty", nil)
 		return nil
 	}
 	t.emit("final", text)
-	action, blocked := tools.Rule(text)
-	if blocked {
-		t.emit("text", "没有执行操作。")
-		return nil
-	}
-	if strings.Contains(text, "天气") {
-		t.emit("text", "暂时查不到天气。")
-		return nil
-	}
 	// Only one physical action per turn, even if the model changes call IDs.
 	fired, queried := false, false
 	execute := func(id string, a tools.Action) (string, error) {
@@ -353,7 +352,30 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 	}
-	if action.Valid() {
+	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
+	if line, matched, err := mcp.Utilities(t.ctx, t.profile, text, model.Choose, execute); matched {
+		if err == nil && t.active() {
+			t.utilityReply(line)
+		}
+		return err
+	}
+	action, blocked := tools.Rule(text)
+	if blocked {
+		t.emit("text", "没有执行操作。")
+		return nil
+	}
+	if mcp.SelectMusic(text, action) {
+		selected, err := mcp.Pick(t.ctx, text, model.Choose)
+		if err != nil {
+			return err
+		}
+		if !selected.Valid() {
+			t.utilityReply("没有播放，请再说一次。")
+			return nil
+		}
+		action = selected
+	}
+	if action.Valid() && action.Op != "search_library" {
 		receipt, err := execute("rule", action)
 		if err == nil {
 			t.replyToCommand(action.Op, receipt)
@@ -361,7 +383,7 @@ func (t *turn) answer(text string) error {
 		return err
 	}
 	paused := false
-	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary, CanPause: t.canPause, Stage: t.stage}
+
 	var answer, sentence strings.Builder
 	var responder dialog.Agent = dialog.Local{Model: model, History: t.history, Execute: func(id string, a tools.Action) (string, error) {
 		if a.Op != "pause" {
@@ -381,6 +403,7 @@ func (t *turn) answer(text string) error {
 	spoken := make(chan error, 1)
 	go func() {
 		voice := providers.Speech{Target: t.plan.TTS}
+		firstSpoken := true
 		for line := range lines {
 			if t.plan.TTS.Provider == "mock" {
 				continue
@@ -389,6 +412,12 @@ func (t *turn) answer(text string) error {
 				spoken <- ctx.Err()
 				return
 			}
+			if !t.readyToSpeak(firstSpoken) || ctx.Err() != nil {
+				cancel()
+				spoken <- stale
+				return
+			}
+			firstSpoken = false
 			err := voice.Synthesize(ctx, line, t.plan.TTS.Voice, func(b []byte) error {
 				if !t.active() {
 					return stale
@@ -405,9 +434,11 @@ func (t *turn) answer(text string) error {
 		spoken <- nil
 	}()
 	first := true
+	pending := 0
 	flush := func() error {
 		line := strings.TrimSpace(sentence.String())
 		sentence.Reset()
+		pending = 0
 		if line == "" {
 			return nil
 		}
@@ -430,7 +461,8 @@ func (t *turn) answer(text string) error {
 		answer.WriteString(delta)
 		for _, r := range delta {
 			sentence.WriteRune(r)
-			if strings.ContainsRune("。！？!?\n", r) && (first || sentence.Len() >= 66) {
+			pending++
+			if speechBreak(r, first, pending) {
 				if err := flush(); err != nil {
 					return err
 				}

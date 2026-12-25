@@ -1,6 +1,8 @@
 @file:Suppress("DEPRECATION")
 package net.appsvc.bud
 
+import net.appsvc.bud.reminders.Reminders
+
 import net.appsvc.bud.catalog.CatalogTags
 import net.appsvc.bud.catalog.Library
 import net.appsvc.bud.catalog.Listening
@@ -155,6 +157,12 @@ class Session: Service() {
     override fun onCreate(){
         super.onCreate()
         VoiceProfile.migrate(prefs)
+        Reminders.listener = { active ->
+            if (active && capturing) endChat()
+            updateWakePolicy()
+            volume()
+        }
+        Reminders.restore(applicationContext)
         clock=Clock(now(),idleMinutes)
         media.setCallback(object:MediaSession.Callback(){
             override fun onPlay(){if(!asleep){touch();resume()}}
@@ -512,13 +520,19 @@ class Session: Service() {
         levels.change("set",value,parent=true)
         onVolume?.invoke()
     }
-    private fun voiceGain()=clock.gain(now())
+    private var previewingReply = false
+    internal fun previewReply(on: Boolean) {
+        if (previewingReply == on) return
+        previewingReply = on
+        volume()
+    }
+    private fun voiceGain()=clock.gain(now()) * if (Reminders.signaling || previewingReply) .16f else 1f
     fun volume(delta:Int=0){
         if(delta!=0){
             levels.change(if(delta>0)"up" else "down",show=true)
             onVolume?.invoke()
         }
-        val gain=clock.gain(now())*(if(chat.isNotEmpty()).2f else musicScale)
+        val gain=voiceGain()*(if(chat.isNotEmpty()).2f else musicScale)
         if(ready)player?.setVolume(gain,gain)
         voiceOutput.gain(voiceGain())
         story?.volume()
@@ -605,24 +619,34 @@ class Session: Service() {
     val speechLevel get()=if(speaking)voiceOutput.level() else 0f
     val micLevel get()=if(capturing)ear?.level ?: 0f else 0f
 
+    private var engineBand = ""
+    private fun voiceAgent(): Engine {
+        val current = VoiceProfile.band(prefs)
+        if (engineBand != current) {
+            engine?.close()
+            engine = null
+            engineBand = current
+        }
+        return engine ?: VoiceProfile.open(this, callback).also { engine = it }
+    }
     fun resetVoice(){
         if(chat.isNotEmpty())endChat()
         worker.execute{engine?.close();engine=null}
     }
-    val wakeSuppressed get()=inParentPanel || cloudStory || (playing && prefs.getBoolean("buttonDuringPlayback",false))
-    val tapToTalkAvailable get()=online && listening && !asleep && !inParentPanel && !prefs.getBoolean("baby",true)
+    val wakeSuppressed get()=Reminders.signaling || inParentPanel || cloudStory || (playing && prefs.getBoolean("buttonDuringPlayback",false))
+    val tapToTalkAvailable get()=!Reminders.signaling && online && listening && !asleep && !inParentPanel && !prefs.getBoolean("baby",true)
     val micStarting get()=ear!=null && !listening
     private fun acknowledgeWake(){
         if(!online){notice("我在 · 在线对话未开启");return}
         val id=++turn
         phase=Phase.PROCESSING
-        chat="嗯，我在呀！"
+        chat="我在听…"
         refresh?.invoke()
         voiceOutput.start(id,voiceGain())
         worker.execute {
             if(turn!=id || !online)return@execute
             runCatching {
-                val agent=engine ?: VoiceProfile.open(this,callback).also{engine=it}
+                val agent=voiceAgent()
                 if(turn==id && online)agent.startWake(id,cacheDir.absolutePath)
             }.onFailure { h.post {if(turn==id && !disposed)finishOutput(id,true)} }
         }
@@ -659,6 +683,7 @@ class Session: Service() {
         }else capture(follow=true,seconds=seconds)
     }
     private fun capture(follow:Boolean=false,afterWake:Boolean=false,seconds:Int=8){
+        if (Reminders.signaling) { endChat(); return }
         if(!listening || (!online && !afterWake) || asleep || disposed){endChat();return}
         phase=if(follow)Phase.FOLLOW else Phase.COMMAND
         ear?.listen(turn,follow,afterWake,seconds)
@@ -715,6 +740,7 @@ class Session: Service() {
     }
 
     fun beginChat(manual:Boolean=true){
+        if (Reminders.signaling) return
         if(asleep || inParentPanel)return
         if(cloudStory){endChat();return}
         if(chat.isNotEmpty()){
@@ -767,7 +793,7 @@ class Session: Service() {
         worker.execute {
             runCatching{
                 if(id!=turn || !online)return@runCatching
-                val agent=engine ?: VoiceProfile.open(this,callback).also{engine=it}
+                val agent=voiceAgent()
                 if(id!=turn || !online)return@runCatching
                 agent.startMediaTurn(id,cacheDir.absolutePath,canPause)
                 agent.submitWav(id,wav)
@@ -832,7 +858,10 @@ class Session: Service() {
         }
         return when(result){"empty"->"曲库里还没有找到";"pending"->"正在打开本地音频";"playing"->"正在播放";else->"已停止"}
     }
-    private val callback=object:Callback {
+    private val callback=object:Callback, PlaybackGate {
+        override fun awaitPlayback(id: Long): Boolean =
+            id == turn && runCatching { voiceOutput.awaitPlayback(id) }.getOrDefault(false) && id == turn
+
         override fun onPCM(id:Long,pcm:ByteArray) {
             if(id!=turn)return
             runCatching { voiceOutput.write(id,pcm) }.onFailure {
@@ -842,6 +871,11 @@ class Session: Service() {
         override fun onEvent(value:String){
             val obj=JSONObject(value)
             val id=obj.getLong("turn_id")
+            // Go sends this event before its first PCM callback. Set pitch before opening AudioTrack.
+            if (id == turn && obj.optString("type") in listOf("brief","wake_reply") &&
+                obj.optString("payload").endsWith("！") && prefs.getBoolean(VoiceProfile.CHEERFUL,true)) {
+                voiceOutput.brighten(id)
+            }
             h.post{
                 if(disposed || asleep || turn!=id || clock.expired(now()) || completedTurn==id)return@post
                 val type=obj.getString("type")
@@ -856,7 +890,7 @@ class Session: Service() {
                         chat="回答中…"
                     }
                     "empty"->chat="没听清，请再说一次"
-                    "brief"->chat=obj.getString("payload")
+                    "brief","wake_reply"->chat=obj.getString("payload")
                     "text"->chat=(if(chat=="回答中…")"" else chat)+obj.getString("payload")
                     "error"->notice(if(cloudStory)"故事停下了，请家长检查网络和密钥" else if(obj.optString("payload")=="timeout")"连接超时，请再试一次"
                         else "语音服务不可用，请检查网络和密钥")
@@ -871,6 +905,21 @@ class Session: Service() {
                         if(acknowledged==key)return@post
                         acknowledged=key
                         lastOp=data.optString("op")
+                        if (lastOp == "cloud_story") {
+                            val topic = data.optString("note")
+                            if (visible && !inParentPanel && prefs.getBoolean(VoiceProfile.CLOUD,false) &&
+                                topic in listOf("月亮","森林","大海")) {
+                                endChat()
+                                tellStory(topic)
+                            } else sendReceipt(id,key,"请在桌面开启云故事。")
+                            return@post
+                        }
+                        if (lastOp.startsWith("reminder_") || lastOp == "time_now" || lastOp == "date_now") {
+                            Reminders.command(applicationContext, data, { turn == id }) { reply ->
+                                if (turn == id && !disposed) sendReceipt(id,key,reply)
+                            }
+                            return@post
+                        }
                         val result=if(lastOp=="pause" && mediaVersion!=version)"stale" else control(data)
                         if(id!=turn)return@post
                         replyToPlayer(id,key,result)
@@ -954,6 +1003,7 @@ class Session: Service() {
         refresh?.invoke()
     }
     override fun onDestroy(){
+        Reminders.listener = null
         unregisterReceiver(screen)
         disposed=true;refresh=null
         sleep();media.release()

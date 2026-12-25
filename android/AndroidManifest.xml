@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="net.appsvc.bud" android:versionCode="14" android:versionName="0.12.2">
+    package="net.appsvc.bud" android:versionCode="15" android:versionName="0.13.0">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application android:allowBackup="false" android:debuggable="true" android:usesCleartextTraffic="false"
         android:label="芽芽" android:icon="@mipmap/bud" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".Home" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified">
@@ -27,6 +29,14 @@
             <meta-data android:name="android.app.device_admin" android:resource="@xml/bud_admin"/>
             <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter>
         </receiver>
+        <receiver android:name=".reminders.ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <service android:name=".reminders.ReminderPlayback" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".Session" android:exported="false" android:foregroundServiceType="mediaPlayback|microphone"/>
     </application>
 </manifest>

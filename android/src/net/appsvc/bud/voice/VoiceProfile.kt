@@ -20,6 +20,7 @@ internal enum class Stage(val id:String, val title:String, val hint:String) {
 
 /** Voice input and topic-only story generation require separate parental consent. */
 internal object VoiceProfile {
+    const val CHEERFUL = "cheerfulReplies"
     const val ONLINE = "onlineVoice"
     const val CLOUD = "cloudStories"
     private const val LEGACY_READER = "useMiniMax"
@@ -34,11 +35,34 @@ internal object VoiceProfile {
     fun open(context: Context, callback: Callback) = authorized(context, callback, ONLINE)
     fun openStory(context: Context, callback: Callback) = authorized(context, callback, CLOUD)
 
+    fun band(prefs: SharedPreferences) = ChildAge.band(ChildAge.months(prefs.getString(ChildAge.KEY, null)))
+
     private fun authorized(context: Context, callback: Callback, grant: String): Engine {
         val prefs = context.getSharedPreferences("bud", Context.MODE_PRIVATE)
         check(prefs.getBoolean(grant, false) && !prefs.getBoolean(LEGACY_READER, false))
         val profile = context.assets.open("deepseek.yaml").bufferedReader().use { it.readText() }
         val stage = Stage.read(prefs)
-        return ParentKey(context).withKey { Mobile.openVoice(profile, it, stage.id, callback) }
+        val enabled = Skill.entries.filter { it.enabled(prefs) }.map { it.id }.toMutableList()
+        if (prefs.getBoolean(CLOUD, false)) enabled.add("storybook")
+        return ParentKey(context).withKey { Mobile.openVoice(profile, it, stage.id, callback) }.also {
+            try {
+                if (callback is mobile.PlaybackGate) it.setPlaybackGate(callback)
+                it.setSkills(band(prefs), enabled.joinToString(","))
+                it.setReplyStyle(prefs.getBoolean(CHEERFUL,true),true)
+            }
+            catch (e: Exception) { it.close(); throw e }
+        }
     }
+}
+
+internal enum class Skill(val id: String, val title: String, val defaultOn: Boolean = true) {
+    WHY("why", "十万个为什么"),
+    SPEAK("speak", "学说话"),
+    ENGLISH("english", "英语启蒙"),
+    CLOCK("clock", "时间与日期"),
+    CALCULATOR("calculator", "计算器"),
+    REMINDER("reminder", "定时提醒", false);
+
+    val key get() = "skill.$id"
+    fun enabled(prefs: SharedPreferences) = prefs.getBoolean(key, defaultOn)
 }

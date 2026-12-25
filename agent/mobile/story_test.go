@@ -13,13 +13,24 @@ import (
 	"time"
 )
 
+type blockedPlayback struct {
+	waiting chan struct{}
+	release chan struct{}
+}
+
+func (g *blockedPlayback) AwaitPlayback(_ int64) bool {
+	close(g.waiting)
+	<-g.release
+	return true
+}
+
 func TestCloudStory(t *testing.T) {
 	raw, err := os.ReadFile("../../config/deepseek.yaml")
 	check(t, err)
-	for _, mode := range []string{"listen", "speak", "explore", "cancel", "offline"} {
+	for _, mode := range []string{"listen", "speak", "explore", "cancel", "queued", "offline"} {
 		t.Run(mode, func(t *testing.T) {
 			stage := mode
-			if mode == "cancel" || mode == "offline" {
+			if mode == "cancel" || mode == "queued" || mode == "offline" {
 				stage = "listen"
 			}
 			s := &sink{make(chan event, 32), make(chan []byte, 32)}
@@ -29,7 +40,7 @@ func TestCloudStory(t *testing.T) {
 			first := make(chan struct{})
 			stopped := make(chan struct{})
 			const start = "月亮醒了。"
-			const rest = "它轻轻眨眨眼。小猫抬起头。喵，晚安呀。小猫睡着了。"
+			const rest = "小猫抬起头。喵，晚安呀。"
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
 				switch r.URL.Path {
@@ -41,7 +52,7 @@ func TestCloudStory(t *testing.T) {
 						Thinking struct{ Type string }
 					}
 					hint := map[string]string{"listen": "听声音", "speak": "学说话", "explore": "侧重探索"}[stage]
-					if json.Unmarshal(body, &req) != nil || len(req.Messages) != 2 || len(req.Tools) != 0 || req.Thinking.Type != "disabled" || !strings.Contains(req.Messages[0].Content, hint) || req.Messages[1].Content != "月亮" {
+					if json.Unmarshal(body, &req) != nil || len(req.Messages) != 2 || len(req.Tools) != 0 || req.Thinking.Type != "disabled" || !strings.Contains(req.Messages[0].Content, "儿童安全规则") || !strings.Contains(req.Messages[0].Content, hint) || req.Messages[1].Content != "月亮" {
 						t.Error("story must be isolated and use the chosen stage")
 					}
 					if mode == "offline" {
@@ -102,7 +113,26 @@ data: [DONE]
 			if e.StartStory(1, "任意输入") == nil {
 				t.Fatal("freeform request accepted")
 			}
+			gate := &blockedPlayback{make(chan struct{}), make(chan struct{})}
+			if mode == "queued" {
+				check(t, e.SetPlaybackGate(gate))
+			}
 			check(t, e.StartStory(1, "月亮"))
+			if mode == "queued" {
+				select {
+				case <-gate.waiting:
+				case <-time.After(4 * time.Second):
+					close(gate.release)
+					t.Fatal("missing playback gate")
+				}
+				e.Cancel(1)
+				close(gate.release)
+				time.Sleep(30 * time.Millisecond)
+				if synth.Load() != 1 {
+					t.Fatal("synthesized text queued behind a cancelled sentence")
+				}
+				return
+			}
 			if e.SubmitText(1, "下一首") == nil {
 				t.Fatal("accepted input on a sealed turn")
 			}
@@ -135,5 +165,11 @@ data: [DONE]
 				t.Fatal(log)
 			}
 		})
+	}
+}
+
+func TestSpeechBreak(t *testing.T) {
+	if !speechBreak('。', true, 3) || speechBreak('，', true, 3) || !speechBreak('，', true, 14) || speechBreak('。', false, 5) || !speechBreak('。', false, 18) || !speechBreak('，', false, 26) || speechBreak('猫', false, 42) {
+		t.Fatal("unexpected split")
 	}
 }

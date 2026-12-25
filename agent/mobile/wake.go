@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"bud/config"
 	"bud/providers"
 )
 
-const wakePhrase = "嗯，我在呀！"
 const maxWakeBytes = 3 * 24000 * 2
 
 // StartWake runs only the selected TTS. Do not submit a wake to the dialogue
@@ -33,7 +33,11 @@ func (e *Engine) StartWake(id int64, dir string) error {
 	e.last, e.current = id, t
 	go func() {
 		defer t.Cancel(t.id)
-		if pcm := t.shortAudio(ctx, dir, wakePhrase); len(pcm) > 0 && t.active() {
+		phrase := t.nextReply(true)
+		if t.varied {
+			t.emit("wake_reply", phrase)
+		}
+		if pcm := t.shortAudio(ctx, dir, phrase); len(pcm) > 0 && t.active() {
 			t.cb.OnPCM(id, pcm)
 		}
 		t.emit("wake_done", nil)
@@ -56,6 +60,10 @@ func (e *Engine) StartMediaTurn(id int64, dir string, canPause bool) error {
 }
 
 func (t *turn) replyToCommand(op, receipt string) {
+	if (op == "volume" || op == "quieter" || op == "louder") && receipt != "denied" {
+		t.volumeReply(receipt)
+		return
+	}
 	var result struct {
 		Status string `json:"status"`
 	}
@@ -66,17 +74,20 @@ func (t *turn) replyToCommand(op, receipt string) {
 	switch receipt {
 	case "ready":
 		if op == "play_category" || op == "play_match" || op == "recommend" {
-			phrase = "好呀。"
+			phrase = t.nextReply(false)
 		}
 	case "empty":
-		phrase = "没找到呢。"
+		phrase = ReplyText(emptyIndex, t.cheerful)
 	case "ambiguous":
-		phrase = "有好几首呢。"
+		phrase = ReplyText(ambiguousIndex, t.cheerful)
 	case "failed":
-		phrase = "这首放不了。"
+		phrase = ReplyText(failedIndex, t.cheerful)
 	case "denied":
-		phrase = "暂时调不了。"
+		phrase = ReplyText(deniedIndex, t.cheerful)
 	}
+	t.brief(phrase)
+}
+func (t *turn) brief(phrase string) {
 	if phrase == "" || !t.active() {
 		return
 	}
@@ -93,13 +104,14 @@ func (t *turn) replyToCommand(op, receipt string) {
 }
 
 func (t *turn) shortAudio(ctx context.Context, dir, phrase string) []byte {
-	v := t.plan.TTS
-	if v.Provider == "mock" {
-		return nil
-	}
+	return synthesizeReply(ctx, t.plan.TTS, dir, phrase, t.active)
+}
+func replyPath(v config.Target, dir, phrase string) string {
 	// Only app-private storage. Credentials and voice input are never persisted.
 	key := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s", v.Provider, v.Protocol, v.URL, v.Model, v.Voice, phrase)))
-	path := filepath.Join(dir, fmt.Sprintf("wake-%x.pcm", key[:16]))
+	return filepath.Join(dir, fmt.Sprintf("wake-%x.pcm", key[:16]))
+}
+func readReply(path string) []byte {
 	if f, err := os.Open(path); err == nil {
 		b, err := io.ReadAll(io.LimitReader(f, maxWakeBytes+1))
 		f.Close()
@@ -107,23 +119,33 @@ func (t *turn) shortAudio(ctx context.Context, dir, phrase string) []byte {
 			return b
 		}
 	}
+	return nil
+}
+func synthesizeReply(ctx context.Context, v config.Target, dir, phrase string, active func() bool) []byte {
+	if v.Provider == "mock" || ctx.Err() != nil || !active() {
+		return nil
+	}
+	path := replyPath(v, dir, phrase)
+	if pcm := readReply(path); pcm != nil {
+		return pcm
+	}
 	var pcm []byte
 	speech := providers.Speech{Target: v}
 	err := speech.Synthesize(ctx, phrase, v.Voice, func(chunk []byte) error {
-		if len(pcm)+len(chunk) > maxWakeBytes || !t.active() {
+		if len(pcm)+len(chunk) > maxWakeBytes || !active() {
 			return invalid
 		}
 		pcm = append(pcm, chunk...)
 		return nil
 	})
-	if err != nil || ctx.Err() != nil || len(pcm) == 0 || len(pcm)%2 != 0 || !t.active() {
+	if err != nil || ctx.Err() != nil || len(pcm) == 0 || len(pcm)%2 != 0 || !active() {
 		return nil
 	}
 	// Only commit a complete synthesis. A full cache must not suppress playback.
 	if f, err := os.CreateTemp(dir, ".wake-*"); err == nil {
 		defer os.Remove(f.Name())
 		_, writeErr := f.Write(pcm)
-		if f.Close() == nil && writeErr == nil && t.active() {
+		if f.Close() == nil && writeErr == nil && active() {
 			_ = os.Rename(f.Name(), path)
 		}
 	}

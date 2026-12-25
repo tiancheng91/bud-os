@@ -7,9 +7,10 @@ if len(sys.argv) != 3:
     raise SystemExit("usage: python3 tests/compare_011.py old.apk new.apk")
 
 prompt = (Path(__file__).resolve().parents[1] / "agent/providers/bud.txt").read_bytes().strip()
-# 0.12.2 deliberately changes chat style, keeping the persona and privacy rules.
+# Keep the original identity and privacy paragraph when reorganizing the role.
 identity = prompt.split("根据这次".encode())[0]
-privacy = prompt[prompt.index("不知道就说不知道".encode()):prompt.index("\n对播放指令".encode())]
+privacy = prompt.split("不知道就说不知道".encode(), 1)
+privacy = "不知道就说不知道".encode() + privacy[1].split(b"\n\n", 1)[0]
 with ZipFile(sys.argv[1]) as old, ZipFile(sys.argv[2]) as new:
     agents = {p for p in old.namelist() if p.endswith("/libgojni.so")}
     assert agents and agents == {p for p in new.namelist() if p.endswith("/libgojni.so")}

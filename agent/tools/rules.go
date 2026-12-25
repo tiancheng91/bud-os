@@ -2,14 +2,23 @@
 package tools
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
+// MaxReceiptBytes bounds every host-to-agent tool result, including UTF-8 text.
+const MaxReceiptBytes = 512
+
+var alarmTime = regexp.MustCompile("^(today|tomorrow|next)/([01][0-9]|2[0-3]):[0-5][0-9]$")
+
 // Action contains only logical selectors. Paths, content URIs and SQL are never
 // part of a model tool or a command receipt.
 type Action struct {
+	Seconds int    `json:"seconds,omitempty"`
+	At      string `json:"at,omitempty"`
+	Note    string `json:"note,omitempty"`
 	Target  string `json:"target,omitempty"`
 	Change  string `json:"change,omitempty"`
 	Percent *int   `json:"percent,omitempty"`
@@ -44,6 +53,21 @@ func (a Action) Valid() bool {
 			return false
 		}
 		filtered = true
+	}
+	if a.Op == "reminder_set" || a.Op == "reminder_cancel" || a.Op == "reminder_list" || a.Op == "time_now" || a.Op == "date_now" || a.Op == "cloud_story" {
+		if filtered || a.Category != "" || a.Target != "" || a.Change != "" || a.Percent != nil || !utf8.ValidString(a.Note) || strings.IndexFunc(a.Note, unicode.IsControl) >= 0 {
+			return false
+		}
+		if a.Op == "reminder_set" {
+			return a.Seconds >= 10 && a.Seconds <= 86400 && a.At == "" || a.Seconds == 0 && alarmTime.MatchString(a.At)
+		}
+		if a.Op == "cloud_story" {
+			return a.Seconds == 0 && a.At == "" && (a.Note == "月亮" || a.Note == "森林" || a.Note == "大海")
+		}
+		return a.Seconds == 0 && a.At == "" && (a.Note == "" || a.Op == "reminder_cancel")
+	}
+	if a.Seconds != 0 || a.Note != "" || a.At != "" {
+		return false
 	}
 	if a.Op == "volume" {
 		if filtered || a.Category != "" || (a.Target != "media" && a.Target != "voice") {

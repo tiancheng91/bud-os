@@ -15,7 +15,7 @@ func (f Flash) StreamStory(ctx context.Context, topic string, delta func(string)
 	a := fantasy.NewAgent(model,
 		fantasy.WithMaxRetries(0), fantasy.WithProviderOptions(quickReply()),
 		fantasy.WithMaxOutputTokens(320), fantasy.WithStopConditions(fantasy.StepCountIs(1)),
-		fantasy.WithSystemPrompt("你是温柔的芽芽，为五岁以下的小朋友讲一个原创中文小故事。只输出故事正文，讲大约一分钟，约一百五十到一百八十个字，短句为主，情节完整，自然收尾。开头马上出现主角，中间有轻轻的拟声词和一次温暖的小发现，最后一句安静收尾。用宝宝能听懂的词。不要标题、编号、符号装饰、提问、说教、危险动作、恐吓、暴力、广告、收集信息或要求孩子做任何事。"+stageHint(f.Stage)),
+		fantasy.WithSystemPrompt(safety+f.Profile.Story()+stageHint(f.Stage)),
 	)
 	_, err = a.Stream(ctx, fantasy.AgentStreamCall{Prompt: topic, OnTextDelta: func(_ string, s string) error { return delta(s) }})
 	return err

@@ -4,6 +4,7 @@ import (
 	"bud/config"
 	"bud/mcp"
 	"bud/mcp/pause_media"
+	"bud/skills"
 	"bud/tools"
 	"context"
 	_ "embed"
@@ -28,6 +29,7 @@ type LLM interface {
 	Stream(context.Context, []Exchange, string, func(string) error, Execute) error
 }
 type Flash struct {
+	Profile skills.Profile
 	config.Target
 	Summary   string
 	Stage     string
@@ -51,7 +53,7 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(320),
 		fantasy.WithProviderOptions(quickReply()),
-		fantasy.WithSystemPrompt(budPrompt+stageHint(f.Stage)),
+		fantasy.WithSystemPrompt(budPrompt+safety+stageHint(f.Stage)+f.Profile.Hint(prompt)),
 	)
 	var msgs []fantasy.Message
 	if f.Summary != "" {
@@ -161,6 +163,24 @@ func (fixture) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 	case last.Role == "tool":
 		chunk(map[string]string{"content": "已收到播放器回执。"}, nil)
+	case last.Content == "放小星星":
+		call("match", "play_match", `{"title":"小星星"}`)
+	case last.Content == "播放专辑小星星":
+		call("match", "play_match", `{"album":"小星星"}`)
+	case last.Content == "放点轻音乐":
+		call("match", "play_match", `{"genre":"轻音乐"}`)
+	case last.Content == "有哪些儿歌":
+		call("query", "search_library", `{"category":"kids"}`)
+	case last.Content == "十分钟后提醒我，喝水。" || last.Content == "提醒我明天下午三点半看书" || last.Content == "倒计时三分钟":
+		call("alarm", "reminder", "{}")
+	case last.Content == "讲个月亮的故事":
+		call("story", "storybook", `{"topic":"月亮"}`)
+	case last.Content == "一加二乘三等于几":
+		call("math", "calculator", `{"expression":"1+2*3"}`)
+	case last.Content == "三点五乘以二":
+		call("math", "calculator", `{"expression":"3.5*2"}`)
+	case last.Content == "1/0":
+		call("math", "calculator", `{"expression":"1/0"}`)
 	case last.Content == "测试曲库查询":
 		call("library1", "search_library", `{"genre":"轻音乐"}`)
 	case last.Content == "测试切歌":

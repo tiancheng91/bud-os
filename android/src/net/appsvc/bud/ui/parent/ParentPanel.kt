@@ -37,6 +37,7 @@ import java.util.concurrent.Executors
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     private enum class Page(val title: String) {
+        REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
         MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
         SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
@@ -114,9 +115,12 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         reset()
     }
 
+    private var replies: ReplySettings? = null
     private var volumes: ParentVolumes? = null
     fun refreshVolume() = volumes?.refresh()
     private fun reset() {
+        replies?.close()
+        replies=null
         volumes=null
         root.windowToken?.let { home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it, 0) }
         pin?.close()
@@ -135,10 +139,11 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         if (!authorized) return leave()
         if (pin != null) return show(Page.SYSTEM)
         when (page) {
+            Page.BIRTHDAY, Page.REMINDERS -> show(Page.SKILLS)
             Page.MAIN -> leave()
             Page.POWER -> show(powerOrigin)
             Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
-            Page.KEY, Page.HISTORY -> show(Page.VOICE)
+            Page.REPLIES, Page.KEY, Page.HISTORY -> show(Page.VOICE)
             Page.TAGS, Page.TRANSFER -> show(Page.LIBRARY)
             else -> show(Page.MAIN)
         }
@@ -187,6 +192,16 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             pad(margin, 2)
             when (page) {
                 Page.MAIN -> overview()
+                Page.REPLIES -> ReplySettings(home,s).also { replies=it }.render(this) { show(Page.REPLIES) }
+                Page.SKILLS -> CompanionSettings(home,s) { show(page) }.show(this,
+                    { show(Page.BIRTHDAY) }, { show(Page.REMINDERS) })
+                Page.BIRTHDAY -> CompanionSettings(home,s) { show(page) }.birthday(this,::back)
+                Page.REMINDERS -> CompanionSettings(home,s) { show(page) }.reminders(this) {
+                    if (Build.VERSION.SDK_INT >= 31 && !systemRequest(46) {
+                        home.startActivityForResult(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:${home.packageName}")),46)
+                    }) toast("请在系统设置中允许闹钟和提醒")
+                }
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power()
                 Page.SCREEN -> display()
@@ -250,6 +265,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 else toast("故事结束后等待 10 秒，无回应自动跳过")
                 show(page)
             }
+            item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
             item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
         }
         note("内容与设备")
@@ -539,6 +555,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             item(R.drawable.u_key, "DeepSeek 密钥", if (saved) "已保存" else "未设置") {
                 show(Page.KEY)
             }
+            item(R.drawable.u_headphones,"常用应答",if (prefs.getBoolean(VoiceProfile.CHEERFUL,true)) "欢快" else "轻柔") {
+                show(Page.REPLIES)
+            }
             val online = flag(VoiceProfile.ONLINE)
             item(R.drawable.u_mic, "允许在线对话", checked = online) {
                 if (!online && !saved) toast("请先保存 DeepSeek 密钥")
@@ -555,6 +574,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 if (!flag(VoiceProfile.CLOUD) && !saved) toast("请先保存 DeepSeek 密钥")
                 else {
                     set(VoiceProfile.CLOUD, !flag(VoiceProfile.CLOUD))
+                    s.resetVoice()
                     show(page)
                 }
             }
@@ -689,7 +709,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             keyWorker.execute {
                 val message = try {
                     if (bytes == null) { key.clear(); "已清除本机密钥" }
-                    else { key.replace(bytes); "已加密保存" }
+                    else { key.replace(bytes); "已保存，可在常用应答中提前生成和试听" }
                 } catch (_: IllegalArgumentException) { "密钥长度或格式不正确" }
                 catch (_: Exception) { "密钥操作失败，请检查设备密钥库" }
                 finally { bytes?.fill(0) }

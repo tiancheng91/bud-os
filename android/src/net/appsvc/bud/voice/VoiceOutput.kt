@@ -8,6 +8,10 @@ import android.os.SystemClock
 /** 24 kHz mono PCM16. Backpressure stays on the Go callback thread, never on the UI. */
 internal class VoiceOutput(private val started:(Long)->Unit = {}) {
     private var speed=1f
+    private var pitch=1f
+    @Synchronized fun brighten(id: Long) {
+        if (id == turn && track == null) pitch=1.035f
+    }
     private var drainStart=0L
     private var drainHead=0
     private val envelope=SpeechEnvelope()
@@ -28,6 +32,7 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
 
     @Synchronized fun start(id: Long, gain: Float) {
         stop()
+        pitch = 1f
         turn = id
         volume = gain.coerceIn(0f,1f)
     }
@@ -45,7 +50,7 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
         track = t
         t.setVolume(volume)
         speed=runCatching{
-            t.playbackParams=android.media.PlaybackParams().allowDefaults().setPitch(1f).setSpeed(.9f)
+            t.playbackParams=android.media.PlaybackParams().allowDefaults().setPitch(pitch).setSpeed(.9f)
             t.playbackParams.speed.takeIf{it>0f} ?: .9f
         }.getOrDefault(1f)
         t.play()
@@ -70,6 +75,22 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
             }
             check(n >= 0 && SystemClock.elapsedRealtime() < deadline)
             if (n == 0) SystemClock.sleep(10) else {offset+=n;deadline=SystemClock.elapsedRealtime()+3000}
+        }
+    }
+
+    // Called synchronously by Go before it requests another TTS segment.
+    // Allow one output period for devices whose playback head advances in bursts.
+    fun awaitPlayback(id: Long): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 3000
+        while (true) {
+            val left = synchronized(this) {
+                if (id != turn) return false
+                val audio = track ?: return false
+                frames - audio.playbackHeadPosition
+            }
+            if (left <= 480) return true
+            if (SystemClock.elapsedRealtime() >= deadline) return false
+            SystemClock.sleep((left / 24L).coerceIn(10L, 40L))
         }
     }
 

@@ -1,0 +1,80 @@
+// Package skills keeps prompts bundled and bounded. No user-supplied system text.
+package skills
+
+import (
+	"embed"
+	"strings"
+)
+
+//go:embed */prompt.txt
+var prompts embed.FS
+
+type Profile struct {
+	band string
+	on   map[string]bool
+}
+
+var hints = map[string]string{
+	"":        "",
+	"baby":    "宝宝主要听声音。多用叠词和拟声词，一次一个画面，不要求回答。",
+	"words":   "宝宝正在学单词。用具体名词和动作，重复关键词，不要求回答。",
+	"phrases": "宝宝正在学短句。用短句串起熟悉的生活场景，一次讲清一个变化。",
+	"curious": "孩子会问为什么。用具体的例子讲简单因果，不说抽象术语。",
+	"older":   "孩子喜欢探索。可以讲连贯的因果、比较和简单的规律。",
+}
+
+func New(band, csv string) (Profile, bool) {
+	if _, ok := hints[band]; !ok {
+		return Profile{}, false
+	}
+	p := Profile{band: band, on: map[string]bool{}}
+	if csv != "" {
+		for _, s := range strings.Split(csv, ",") {
+			switch s {
+			case "speak", "english", "why", "clock", "calculator", "reminder", "storybook":
+				p.on[s] = true
+			default:
+				return Profile{}, false
+			}
+		}
+	}
+	return p, true
+}
+func (p Profile) Enabled(id string) bool {
+	if p.on == nil {
+		return id != "reminder"
+	}
+	return p.on[id]
+}
+func read(name string) string { b, _ := prompts.ReadFile(name + "/prompt.txt"); return string(b) }
+func (p Profile) Story() string {
+	length := "约一百五十到一百八十个字。"
+	switch p.band {
+	case "baby":
+		length = "约六十到九十个字。"
+	case "words", "phrases":
+		length = "约一百到一百三十个字。"
+	}
+	return read("storybook") + hints[p.band] + length
+}
+func (p Profile) Hint(q string) string {
+	hint := hints[p.band]
+	for _, rule := range []struct {
+		name    string
+		matches []string
+	}{
+		{"english", []string{"英语", "英文", "用英语怎么说"}},
+		{"speak", []string{"学说话", "教我说", "跟我说", "学说", "学叫"}},
+		{"why", []string{"为什么", "怎么会", "怎么来的", "怎么形成", "是什么", "为啥"}},
+	} {
+		for _, word := range rule.matches {
+			if strings.Contains(q, word) {
+				if !p.Enabled(rule.name) {
+					return hint + "家长关闭了这项专项教学，保持日常中文聊天，不开展该课程。"
+				}
+				return hint + read(rule.name)
+			}
+		}
+	}
+	return hint
+}

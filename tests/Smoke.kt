@@ -3,6 +3,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 fun main() {
+    val plan = Mobile.planReminder("""{"op":"reminder_set","at":"today/09:00","note":"喝水"}""",
+        "[]", "Asia/Shanghai", 28800L, 0L)
+    check(plan.contains("\"due\":3600000")) { plan }
     val events = LinkedBlockingQueue<String>()
     val engine = Mobile.init(java.io.File("config/mock.yaml").readText(), object : Callback {
         override fun onEvent(value: String) { events.add(value) }
@@ -43,10 +46,13 @@ fun main() {
         val play=ask(7,"你好芽芽，放儿歌。","ready")
         check(play.single{it.contains("\"type\":\"brief\"")}.contains("好呀。"))
         check(play.none{it.contains("\"type\":\"text\"")})
-        for(eventsForCommand in listOf(ask(8,"换一首。","pending"),ask(9,"声音小一点。","volume:30"))){
+        for(eventsForCommand in listOf(ask(8,"换一首。","pending"))){
             check(eventsForCommand.count{it.contains("\"type\":\"command\"")}==1)
             check(eventsForCommand.none{it.contains("\"type\":\"brief\"") || it.contains("\"type\":\"text\"")})
         }
+        val volume=ask(9,"声音小一点。","volume:30")
+        check(volume.single{it.contains("\"type\":\"brief\"")}.contains("已调到 30%。"))
+        check(Mobile.replyCount()==11 && Mobile.replyText(0,true)=="在呀！")
         println("Kotlin JNI PASS")
     } finally { engine.close() }
     kotlin.system.exitProcess(0)
