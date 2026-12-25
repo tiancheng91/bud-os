@@ -110,7 +110,7 @@ func (s Speech) Transcribe(ctx context.Context, wav []byte) (string, error) {
 		if ms <= 0 || ms > 15000 {
 			ms = int64(len(wav)-44+31) / 32
 		}
-		s.Meter.Count("asr", (ms+999)/1000)
+		s.Meter.Count("asr_ms", ms)
 	}
 	return v.Text, ctx.Err()
 }

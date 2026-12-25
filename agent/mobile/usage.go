@@ -2,6 +2,7 @@ package mobile
 
 // UsageSink is independent of turn callbacks. A cancelled turn can still have
 // metered audio and background summaries can finish after the UI has moved on.
+// asr_ms reports one completed DeepSeek audio duration per request before rounding.
 type UsageSink interface {
 	OnUsage(kind string, units, cached, output int64)
 }

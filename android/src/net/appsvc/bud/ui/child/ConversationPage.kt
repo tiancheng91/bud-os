@@ -20,7 +20,12 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
     private val wave = ListeningWave(home,motion){session.micLevel}
     private val mascot = BudView(home,motion){session.speechLevel}
     private val hint = label("",if(small)12 else 15,muted,false)
+    private var glyphId = 0
+    private val glyph = icon(R.drawable.u_mic,ink)
     private val signal = line(true).apply {
+        val side=dp(if(small)18 else 22)
+        put(glyph,side,side)
+        space(dp(4))
         put(wave,dp(if(small)50 else 74),MATCH_PARENT)
         put(hint,WRAP_CONTENT,MATCH_PARENT)
     }
@@ -33,22 +38,44 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
             else -> BudMotion.Mood.IDLE
         }
         mascot.display(mood)
-        val canInterrupt = !session.cloudStory && session.listening && (session.speaking || session.thinking)
-        if (mascot.isClickable != canInterrupt) {
-            mascot.isClickable = canInterrupt
-            mascot.isFocusable = canInterrupt
-            mascot.importantForAccessibility = if (canInterrupt)
-                View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            mascot.contentDescription = if (canInterrupt) "打断芽芽并说话" else null
+        val canInterrupt = session.canInterrupt
+        mascot.isClickable = canInterrupt
+        mascot.isFocusable = canInterrupt
+        mascot.importantForAccessibility = if (canInterrupt)
+            View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        mascot.contentDescription = when {
+            !canInterrupt -> null
+            session.canContinueAfterInterrupt -> "打断芽芽并说话"
+            else -> "停止讲故事"
         }
-        // Leave the transcript visible through the follow-up window.
+        val symbol = when {
+            session.speaking && session.cloudStory -> R.drawable.u_book
+            session.speaking -> R.drawable.u_speaking
+            session.thinking -> R.drawable.u_sparkles
+            session.handingOff -> R.drawable.u_ear
+            else -> 0
+        }
+        if (glyphId != symbol) {
+            if (symbol != 0) glyph.setImageResource(symbol)
+            glyphId = symbol
+        }
+        glyph.visibility = if (symbol == 0) View.GONE else View.VISIBLE
+        glyph.contentDescription = when (symbol) {
+            R.drawable.u_book -> "正在讲故事"
+            R.drawable.u_speaking -> "正在说话"
+            R.drawable.u_sparkles -> if(session.cloudStory) "正在编故事" else "正在想"
+            else -> null
+        }
         val caption = when {
-            session.cloudStory && session.speaking -> "芽芽在讲故事"
-            session.cloudStory && session.thinking -> "正在编故事…"
             session.capturing && session.following -> "可直接接着说"
             session.capturing -> "我在听"
-            session.speaking -> if(canInterrupt)"点芽芽可打断" else "芽芽在说话"
-            session.thinking -> if(canInterrupt)"想一想 · 点芽芽可打断" else "想一想…"
+            session.handingOff -> "听到啦"
+            session.keywordInterrupt -> if(session.canContinueAfterInterrupt) "说“你好芽芽”打断" else "说“你好芽芽”停止"
+            canInterrupt -> if(session.canContinueAfterInterrupt) "点芽芽可打断" else "点芽芽停止"
+            session.cloudStory && session.speaking -> "芽芽在讲故事"
+            session.cloudStory && session.thinking -> "正在编故事…"
+            session.speaking -> "芽芽在说话"
+            session.thinking -> "想一想…"
             else -> ""
         }
         if (hint.text != caption) hint.text = caption

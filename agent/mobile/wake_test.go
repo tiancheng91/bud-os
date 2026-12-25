@@ -14,7 +14,7 @@ import (
 	"bud/config"
 )
 
-type testUsage struct{ chars, turns, seconds, stories atomic.Int64 }
+type testUsage struct{ chars, turns, asrMillis, stories atomic.Int64 }
 
 func (u *testUsage) OnUsage(k string, n, _, _ int64) {
 	switch k {
@@ -22,8 +22,8 @@ func (u *testUsage) OnUsage(k string, n, _, _ int64) {
 		u.chars.Add(n)
 	case "turn":
 		u.turns.Add(n)
-	case "asr":
-		u.seconds.Add(n)
+	case "asr_ms":
+		u.asrMillis.Add(n)
 	case "story":
 		u.stories.Add(n)
 	}

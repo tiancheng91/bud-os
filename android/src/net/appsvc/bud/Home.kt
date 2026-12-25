@@ -337,13 +337,14 @@ class Home : Activity(), ServiceConnection {
             s.asleep->"sleep"
             dimmed->"dark"
             s.story!=null->"story"
+            s.cloudStory->"narration"
             s.chat.isNotEmpty()->"chat"
             else->page.name
         }
         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
         if(mode=="dark" && lastScreen==mode)return
-        if(mode=="chat" && lastScreen==mode && dialogPage!=null){dialogPage?.update();return}
+        if((mode=="chat" || mode=="narration") && lastScreen==mode && dialogPage!=null){dialogPage?.update();return}
         if(mode==Page.LIBRARY.name && catalog!=null){catalog?.refresh();return}
         stopPage()
         val old=lastSong
@@ -361,7 +362,7 @@ class Home : Activity(), ServiceConnection {
                 contentDescription="点按恢复亮度"
                 setOnClickListener { light() }
             }
-            "chat","story"->ConversationPage(this,s,v).also{dialogPage=it}.build()
+            "chat","narration","story"->ConversationPage(this,s,v).also{dialogPage=it}.build()
             Page.LIBRARY.name->LibraryPage(this,s,
                 {if(fromQueue)player() else goHome()},::parents,::player).also{catalog=it}.open(category)
             Page.PLAYER.name->PlayerPage(this,s,v).also{playback=it}.build(

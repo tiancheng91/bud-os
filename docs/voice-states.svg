@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1460" viewBox="0 0 1120 1460" role="img" aria-labelledby="title">
+<title id="title">芽芽语音交互与唤醒词打断流程</title>
+<rect x="0" y="0" width="1120" height="1460" rx="0" fill="#FBFAF4" stroke="none" stroke-width="2"/>
+<text x="54" y="56" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="22" fill="#187567" text-anchor="start">BudOS     /     0.15.0</text>
+<text x="54" y="125" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="50" fill="#163F3C" text-anchor="start">芽芽如何听你说话</text>
+<text x="54" y="172" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="25" fill="#476462" text-anchor="start">耳朵表示在等唤醒词。看到波形，就可以直接说。</text>
+<rect x="833" y="64" width="230" height="63" rx="32" fill="#DDF1E1" stroke="none" stroke-width="2"/>
+<g transform="translate(852 78) scale(1.45)">
+<path d="M4 10C4 5.6 7.4 2.5 12 2.5C16.5 2.5 20 5.7 20 10C20 15.1 16 15.2 15.2 18.7C14.2 23.1 7.5 22.7 7.2 18 M8 10C8 4.7 16 4.8 16 10C16 13.2 12 13.4 12 16 M8 10C11 9.7 11.5 12.6 9.5 13.4" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="898" y="105" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="29" fill="#187567" text-anchor="start">你好芽芽</text>
+<rect x="114" y="229" width="458" height="108" rx="22" fill="#DDF1E1" stroke="none" stroke-width="2"/>
+<g transform="translate(136 248) scale(1.45)">
+<path d="M4 10C4 5.6 7.4 2.5 12 2.5C16.5 2.5 20 5.7 20 10C20 15.1 16 15.2 15.2 18.7C14.2 23.1 7.5 22.7 7.2 18 M8 10C8 4.7 16 4.8 16 10C16 13.2 12 13.4 12 16 M8 10C11 9.7 11.5 12.6 9.5 13.4" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="186" y="274" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#187567" text-anchor="start">等唤醒词</text>
+<text x="138" y="313" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">首页、音乐或本地故事播放中</text>
+<path d="M343 337 V423" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(343 423) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<text x="363" y="389" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">唤醒词或主动点按</text>
+<rect x="114" y="426" width="458" height="108" rx="22" fill="#CFEEE7" stroke="none" stroke-width="2"/>
+<g transform="translate(136 445) scale(1.45)">
+<path d="M12 19v3" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M19 10v2a7 7 0 0 1-14 0v-2" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M12 2h0q3 0 3 3v7q0 3 -3 3h-0q-3 0 -3 -3v-7q0 -3 3 -3Z" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="186" y="471" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#187567" text-anchor="start">听新指令</text>
+<text x="138" y="510" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">可以一口气说“你好芽芽，放儿歌”</text>
+<path d="M343 534 V621" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(343 621) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<text x="362" y="584" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">有完整人声且已授权</text>
+<rect x="114" y="624" width="458" height="108" rx="22" fill="#E5EDFD" stroke="none" stroke-width="2"/>
+<g transform="translate(136 643) scale(1.45)">
+<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M20 2v4" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M22 4h-4" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M2 20a2,2 0,1 0 4,0a2,2 0,1 0 -4,0Z" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="186" y="669" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#49609B" text-anchor="start">识别与处理</text>
+<text x="138" y="708" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">最终结果交给助手，按需调用工具</text>
+<path d="M343 732 V818" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(343 818) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<text x="362" y="782" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">按需求回答或执行</text>
+<rect x="114" y="821" width="458" height="108" rx="22" fill="#EDE8F7" stroke="none" stroke-width="2"/>
+<g transform="translate(136 840) scale(1.45)">
+<path d="M3 9H7L12 5V19L7 15H3Z M16 9Q19 12 16 15 M19 6Q24.5 12 19 18" stroke="#705693" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="186" y="866" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#705693" text-anchor="start">回答或播放</text>
+<text x="138" y="905" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">回答按需分句，故事按段朗读</text>
+<path d="M343 929 V1015" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(343 1015) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<text x="362" y="979" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">普通回答播完</text>
+<rect x="114" y="1018" width="458" height="108" rx="22" fill="#CFEEE7" stroke="none" stroke-width="2"/>
+<g transform="translate(136 1037) scale(1.45)">
+<path d="M12 19v3" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M19 10v2a7 7 0 0 1-14 0v-2" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+<path d="M12 2h0q3 0 3 3v7q0 3 -3 3h-0q-3 0 -3 -3v-7q0 -3 3 -3Z" stroke="#187567" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="186" y="1063" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#187567" text-anchor="start">等你接着说</text>
+<text x="138" y="1102" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">问答默认 8 秒，点歌 ≤ 5 秒，控制 ≤ 4 秒</text>
+<path d="M114 1072 H63 V480 H111" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(111 480) rotate(-90)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<rect x="22" y="688" width="82" height="108" rx="18" fill="#FBFAF4" stroke="none" stroke-width="2"/>
+<text x="63" y="731" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="21" fill="#187567" text-anchor="middle">直接</text>
+<text x="63" y="763" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="21" fill="#187567" text-anchor="middle">接话</text>
+<rect x="654" y="229" width="414" height="214" rx="24" fill="#FFF0D9" stroke="none" stroke-width="2"/>
+<text x="680" y="277" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#865214" text-anchor="start">只喊了名字？</text>
+<text x="680" y="322" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">约 0.9 秒没听到后续指令，</text>
+<text x="680" y="358" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">芽芽先应一声，再等 8 秒。</text>
+<text x="680" y="404" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">没有人声就不发起语音识别。</text>
+<path d="M572 459 H605 Q615 459 615 449 V344 Q615 334 625 334 H651" stroke="#B18145" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(651 334) rotate(-90)" fill="#B18145" d="M-8 -11 L0 2 L8 -11 Z"/>
+<rect x="654" y="541" width="414" height="389" rx="26" fill="#FCE4D9" stroke="none" stroke-width="2"/>
+<text x="680" y="593" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="31" fill="#A34328" text-anchor="start">优先打断</text>
+<text x="680" y="640" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">正在想、说话、讲故事或播提醒时</text>
+<text x="680" y="696" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="31" fill="#A34328" text-anchor="start">喊“你好芽芽”</text>
+<text x="680" y="746" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="22" fill="#163F3C" text-anchor="start">①  立即停声，取消当前轮次</text>
+<text x="680" y="786" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="22" fill="#163F3C" text-anchor="start">②  丢弃旧音频和未执行的指令</text>
+<text x="680" y="826" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="22" fill="#163F3C" text-anchor="start">③  在线对话已开启就听新指令</text>
+<text x="680" y="891" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">只授权故事时，停播后回到待机。</text>
+<path d="M572 682 H651" stroke="#A34328" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(651 682) rotate(-90)" fill="#A34328" d="M-8 -11 L0 2 L8 -11 Z"/>
+<path d="M572 875 H651" stroke="#A34328" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(651 875) rotate(-90)" fill="#A34328" d="M-8 -11 L0 2 L8 -11 Z"/>
+<path d="M861 541 V504 H575" stroke="#A34328" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(575 504) rotate(90)" fill="#A34328" d="M-8 -11 L0 2 L8 -11 Z"/>
+<text x="688" y="488" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="21" fill="#A34328" text-anchor="start">重新收音</text>
+<rect x="654" y="1018" width="414" height="108" rx="22" fill="#EFEEE7" stroke="none" stroke-width="2"/>
+<text x="680" y="1062" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="26" fill="#163F3C" text-anchor="start">回到待机</text>
+<text x="680" y="1101" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">有音乐去播放页，暂停指令回首页</text>
+<path d="M572 1072 H651" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(651 1072) rotate(-90)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<path d="M519 929 V963 H862 V1015" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(862 1015) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<rect x="622" y="943" width="219" height="39" rx="10" fill="#FBFAF4" stroke="none" stroke-width="2"/>
+<text x="731" y="970" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="500" font-size="20" fill="#476462" text-anchor="middle">独立故事讲完</text>
+<text x="113" y="1173" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">接话超时或家长关闭连续对话</text>
+<text x="676" y="1173" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">下次对话需重新唤醒</text>
+<path d="M54 1212 H1066" stroke="#D3DBCE" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2"/>
+<g transform="translate(54 1252) scale(1.45)">
+<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
+</g>
+<text x="102" y="1280" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#49609B" text-anchor="start">暗屏与休眠</text>
+<text x="54" y="1327" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="23" fill="#163F3C" text-anchor="start">默认 30 秒暗屏，播放可继续，是否保留本地唤醒由家长设置。</text>
+<text x="54" y="1371" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="23" fill="#163F3C" text-anchor="start">默认 15 分钟无有效交互进入休眠，停播并关麦。点屏幕或按键恢复。</text>
+<text x="54" y="1420" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">家长中心、关麦和“播放时仅按键唤醒”优先于相应场景的语音入口。</text></svg>

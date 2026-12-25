@@ -1,6 +1,6 @@
 package net.appsvc.bud.voice
 
-internal enum class Phase { STANDBY, COMMAND, PROCESSING, TALK, FOLLOW, NOTICE }
+internal enum class Phase { STANDBY, COMMAND, PROCESSING, TALK, HANDOFF, FOLLOW, NOTICE }
 
 internal object ConversationPolicy {
     // Deadlines apply to speech onset. Never submit a truncated sentence.

@@ -96,6 +96,7 @@ internal class PowerSettings(
             item(R.drawable.u_headphones, "播放时仅按键唤醒", checked = flag("buttonDuringPlayback"), enabled = mic) {
                 togglePolicy("buttonDuringPlayback")
             }
+            if (mic && flag("buttonDuringPlayback")) note("放歌、说话和讲故事时不响应唤醒词。想喊芽芽打断，请关闭此项。")
             val lights = prefs.getBoolean("wakeLights", true)
             item(R.drawable.u_sun, "唤醒时亮屏", checked = lights, enabled = mic && !s.screenMicOnly) {
                 togglePolicy("wakeLights", !lights)

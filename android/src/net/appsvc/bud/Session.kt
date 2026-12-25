@@ -156,6 +156,7 @@ class Session: Service() {
             if (active && capturing) endChat()
             updateWakePolicy()
             volume()
+            refresh?.invoke()
         }
         Reminders.restore(applicationContext)
         clock=Clock(now(),idleMinutes)
@@ -540,6 +541,13 @@ class Session: Service() {
         return "volume:$actual"
     }
 
+    // A hit preempts queued text, tools and completion messages. Only the
+    // recorder posts these events, once per hit, until the UI changes its mode.
+    private fun postMic(name: String, action: Runnable) {
+        if (name=="interrupt" || name=="wake") h.postAtFrontOfQueue(action)
+        else h.post(action)
+    }
+
     // Must be called from a visible, permission-checked Activity.
     fun microphone(enable:Boolean){
         if(!enable){
@@ -549,24 +557,34 @@ class Session: Service() {
         }
         if(ear!=null||asleep||timerMuted||dark && screenMicOnly)return
         val tag=++generation
-        val source=Ear(assets,device){name,data,captureId->h.post{
+        val source=Ear(assets,device){name,data,captureId->postMic(name){
             if(tag!=generation || disposed || asleep || clock.expired(now()) ||
                 (captureId!=null && (captureId!=turn || (!capturing && name!="interrupt")))){
                 data?.fill(0)
-                return@post
+                return@postMic
             }
             when(name){
-                "ready"->{listening=true;refresh?.invoke()}
-                "wake"->if(story==null && chat.isEmpty() && !wakeSuppressed){
-                    val wasPlaying=playing
+                "ready"->{
+                    listening=true
+                    if (thinking || speaking || phase==Phase.NOTICE) ear?.interruptible(turn)
+                    refresh?.invoke()
+                }
+                "wake"->if(chat.isEmpty() && !wakeSuppressed){
+                    val wasPlaying=playing || story!=null || Reminders.signaling
+                    Reminders.dismissPlayback()
+                    if (wasPlaying && !online) {
+                        pause()
+                        ear?.reset()
+                        return@postMic
+                    }
                     beginChat(false)
                     val current=turn
                     // Let the local loudspeaker tail decay after the player has paused.
                     h.postDelayed({
                         if(tag==generation && current==turn && chat.isNotEmpty() && !asleep && !disposed)capture(afterWake=true)
                     },if(wasPlaying)160L else 0L)
-                } else if(story==null && chat.isEmpty())ear?.reset()
-                "interrupt"->if(thinking)interruptChat(true) else if(speaking)ear?.busy()
+                } else if(chat.isEmpty())ear?.reset()
+                "interrupt"->if(captureId!=null) onInterruptKeyword(captureId)
                 "speech"->{clock.speaking(now());schedule();if(foreground)hold()}
                 "ack"->acknowledgeWake()
                 "wav"->if(chat.isNotEmpty() && data!=null){
@@ -600,12 +618,15 @@ class Session: Service() {
     val capturing get()=phase==Phase.COMMAND || phase==Phase.FOLLOW
     val following get()=phase==Phase.FOLLOW
     val thinking get()=phase==Phase.PROCESSING
+    val handingOff get()=phase==Phase.HANDOFF
     val speaking get()=phase==Phase.TALK
     private val voiceOutput=VoiceOutput { id ->
         h.post {
             if(id==turn && !disposed && !asleep){
-                ear?.busy()
+                // Keep the existing keyword stream across the first PCM callback.
+                // Re-arming here would discard a keyword that began while thinking.
                 phase=Phase.TALK
+                updateWakePolicy()
                 refresh?.invoke()
             }
         }
@@ -621,7 +642,12 @@ class Session: Service() {
         if(chat.isNotEmpty())endChat()
         callback.resetChat()
     }
-    val wakeSuppressed get()=Reminders.signaling || inParentPanel || cloudStory || (playing && prefs.getBoolean("buttonDuringPlayback",false))
+    val wakeSuppressed get()=inParentPanel || timerMuted ||
+        ((playing || story!=null || cloudStory || speaking || Reminders.signaling) && prefs.getBoolean("buttonDuringPlayback",false))
+    val canInterrupt get()=listening && !asleep && !inParentPanel && !timerMuted &&
+        (thinking || speaking) && (online || cloudStory)
+    val keywordInterrupt get()=canInterrupt && !wakeSuppressed
+    val canContinueAfterInterrupt get()=online && canInterrupt
     val tapToTalkAvailable get()=!Reminders.signaling && online && listening && !asleep && !inParentPanel && !prefs.getBoolean("baby",true)
     val micStarting get()=ear!=null && !listening
     private fun acknowledgeWake(){
@@ -631,6 +657,8 @@ class Session: Service() {
         chat="我在听…"
         refresh?.invoke()
         voiceOutput.start(id,voiceGain())
+        ear?.interruptible(id)
+        updateWakePolicy()
         callback.wake(id)
     }
     private fun finishOutput(id:Long, wake:Boolean){
@@ -668,23 +696,63 @@ class Session: Service() {
         if (Reminders.signaling) { endChat(); return }
         if(!listening || (!online && !afterWake) || asleep || disposed){endChat();return}
         phase=if(follow)Phase.FOLLOW else Phase.COMMAND
+        updateWakePolicy()
         ear?.listen(turn,follow,afterWake,seconds)
         refresh?.invoke()
     }
-    fun interruptChat(keyword:Boolean=false){
-        if(cloudStory){endChat();return}
-        if(!thinking && !speaking)return
-        conversations.cancel()
+    internal fun onInterruptKeyword(id: Long) {
+        if (!isCurrentTurn(id) || clock.expired(now())) return
+        if (phase==Phase.NOTICE && !wakeSuppressed) {
+            Reminders.dismissPlayback()
+            if (online) {
+                ++turn
+                if (cloudStory) stopNarration()
+                chat="我在听，你想听什么？"
+                capture(afterWake=true)
+            } else endChat()
+        } else if (keywordInterrupt) interruptChat(keyword = true)
+        else if (thinking || speaking || phase==Phase.NOTICE) ear?.interruptible(id)
+    }
+
+    private fun stopNarration() {
+        cloudStory=false
+        am.abandonAudioFocus(focus)
+        callback.closeStory()
+        promote()
+    }
+
+    fun interruptChat(keyword: Boolean = false) {
+        if (!canInterrupt || (keyword && wakeSuppressed) || clock.expired(now())) return
+        Reminders.dismissPlayback()
+        // Story permission alone never permits uploading a spoken command.
+        if (!online) { endChat(); return }
+        val guard = keyword && (speaking || playing)
         val previous=turn++
-        if(intro!=null){
-            snapshot.remember(version,autoPlay)
-            pause(true)
-        }
+        val next=turn
+        phase=Phase.HANDOFF
         followWhenReady=null
+        conversations.cancel()
         voiceOutput.stop()
         callback.cancel(previous)
+        if (cloudStory) stopNarration()
+        if (intro!=null || playing || autoPlay) {
+            snapshot.remember(version,playing || autoPlay)
+            pause(true)
+        }
+        updateWakePolicy()
         chat="我在听，你想听什么？"
-        capture(afterWake=keyword)
+        if (!guard) {
+            capture(afterWake=keyword)
+            return
+        }
+        // Ear keeps a short local tail during speaker decay for joined commands.
+        // Do not run VAD on the loudspeaker tail or restart after cancellation.
+        refresh?.invoke()
+        h.postDelayed({
+            if (!isCurrentTurn(next) || phase != Phase.HANDOFF) return@postDelayed
+            if (!online || inParentPanel || clock.expired(now())) endChat()
+            else capture(afterWake=true)
+        },180)
     }
     // A story owns its audio focus and engine. It never starts a microphone or a follow-up turn.
     internal fun tellStory(topic: String) {
@@ -705,6 +773,7 @@ class Session: Service() {
         phase=Phase.PROCESSING
         chat="芽芽正在编故事…"
         updateWakePolicy()
+        ear?.interruptible(id)
         voiceOutput.start(id,voiceGain())
         if (runCatching { promote() }.isFailure) {
             endChat()
@@ -716,7 +785,7 @@ class Session: Service() {
     fun beginChat(manual:Boolean=true){
         if (Reminders.signaling) return
         if(asleep || inParentPanel)return
-        if(cloudStory){endChat();return}
+        if(cloudStory){if(canInterrupt)interruptChat() else endChat();return}
         if(chat.isNotEmpty()){
             if(thinking || speaking)interruptChat() else endChat()
             return
@@ -746,9 +815,10 @@ class Session: Service() {
         conversations.cancel()
         releaseIntro(turn)
         phase=Phase.NOTICE
-        ear?.busy()
         voiceOutput.stop()
         val id=++turn
+        updateWakePolicy()
+        ear?.interruptible(id)
         callback.cancel(id-1)
         chat=text
         refresh?.invoke()
@@ -759,6 +829,7 @@ class Session: Service() {
         phase=Phase.PROCESSING
         commands.begin()
         val id=++turn
+        updateWakePolicy()
         ear?.interruptible(id)
         voiceOutput.start(id,voiceGain())
         val canPause=playing || autoPlay || snapshot.pending(version)
@@ -868,16 +939,11 @@ class Session: Service() {
             openHome=pausedByVoice && !playing && !autoPlay
             openPlayer=playing || autoPlay
         }
-        if (cloudStory) {
-            cloudStory=false
-            am.abandonAudioFocus(focus)
-            updateWakePolicy()
-            callback.closeStory()
-            promote()
-        }
+        voiceOutput.stop()
+        if (cloudStory) stopNarration()
         val wasChat=chat.isNotEmpty()
         phase=Phase.STANDBY
-        voiceOutput.stop()
+        updateWakePolicy()
         chat="";ear?.reset()
         clock.finishSpeech()
         if(playing && wasChat){

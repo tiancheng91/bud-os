@@ -30,7 +30,14 @@ internal object Reminders {
     var listener: ((Boolean) -> Unit)? = null
     var signaling = false
         private set
-    fun signal(active: Boolean) {
+    private var stopPlayback: (() -> Unit)? = null
+    fun dismissPlayback() {
+        if (!signaling) return
+        stopPlayback?.invoke()
+        signal(false)
+    }
+    fun signal(active: Boolean, stop: (() -> Unit)? = null) {
+        stopPlayback = stop
         signaling = active
         listener?.invoke(active)
     }

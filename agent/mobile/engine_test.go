@@ -304,7 +304,7 @@ func runSpeech(t *testing.T, asr, voice, scenario string) {
 	got := collect(t, a, s, 1)
 	t.Log(got)
 	if scenario == "normal" {
-		if usage.turns.Load() != 1 || (asr == "deepseek-asr" && usage.seconds.Load() != 1) {
+		if usage.turns.Load() != 1 || (asr == "deepseek-asr" && usage.asrMillis.Load() != 20) {
 			t.Fatal("unexpected metered ASR or turns")
 		}
 		var pcm []byte

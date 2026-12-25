@@ -30,7 +30,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     @Volatile private var captureId = 0L
     @Volatile private var seconds=8
     @Volatile private var followDeadline=Long.MAX_VALUE
-    fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8) {
+    @Synchronized fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8) {
         seconds=timeout
         followDeadline=if(follow) android.os.SystemClock.elapsedRealtime()+timeout*1000L else Long.MAX_VALUE
         level = 0f
@@ -38,12 +38,23 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         mode = when { follow -> "follow"; afterWake -> "command"; else -> "start" }
     }
     @Volatile private var storyReply: (() -> Unit)? = null
-    fun reset() { storyReply=null; mode = "wake" }
-    fun busy(){mode="busy"}
-    fun interruptible(id:Long){captureId=id;mode="interrupt"}
-    fun duringStory(callback: (() -> Unit)?) {
+    @Synchronized fun reset() { storyReply=null; captureId=0L; mode = "wake" }
+    @Synchronized fun interruptible(id:Long){captureId=id;mode="interrupt"}
+    @Synchronized fun duringStory(callback: (() -> Unit)?) {
         storyReply=callback
-        mode=if(callback==null) "busy" else "reply"
+        // Local story prompts still accept a keyword while playing or waiting.
+    }
+    // A slow decode must never overwrite a newer command or tag an old hit
+    // with a new narrator's turn. Switch to the tail buffer exactly once.
+    @Synchronized private fun claimKeyword(state: String, id: Long): Boolean {
+        if (!alive.get() || suppressWake || mode != state || captureId != id) return false
+        mode = "bridge"
+        return true
+    }
+    @Synchronized private fun advance(from:String, id:Long, next:String):Boolean {
+        if (!alive.get() || mode!=from || captureId!=id) return false
+        mode=next
+        return true
     }
     fun close() {
         alive.set(false)
@@ -96,6 +107,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             var activeId=0L
             var responseFrames=0
             var previousMode=""
+            var previousId=0L
             while(alive.get()) {
                 var offset=0
                 while (offset<320 && alive.get()) {
@@ -104,28 +116,29 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                     offset+=n
                 }
                 if (!alive.get()) break
-                if (mode!="reply") responseFrames=0
+                if (storyReply==null || mode!="wake") responseFrames=0
                 val state=mode
-                if(previousMode!=state && (state=="wake" || state=="interrupt")){
+                val id=captureId
+                if((previousMode!=state || previousId!=id) && (state=="wake" || state=="interrupt")){
                     tail.clear()
                     kws.reset(stream)
                 }
                 previousMode=state
+                previousId=id
                 when(state) {
-                    "reply" -> {
-                        // Detect sustained sound only, no WAV buffering, ASR, or tool inputs.
-                        var energy=0
-                        for (x in frame) energy+=abs(x.toInt())
-                        responseFrames=if(energy>320*device.responseThreshold) responseFrames+1 else 0
-                        if(responseFrames>=10){
-                            val callback=storyReply
-                            if(callback!=null && mode=="reply" && responseFrames==10)callback()
-                        }
-                    }
                     "bridge" -> tail.append(frame)
                     "wake","interrupt" -> {
                         if(!gate.finished)gate.reset()
-                        if(suppressWake && state=="wake"){
+                        // An optional local reply measures energy only. A keyword cancels
+                        // both the question and its acknowledgement, even mid-clip.
+                        val reply=storyReply
+                        if (reply!=null && state=="wake") {
+                            var energy=0
+                            for (x in frame) energy+=abs(x.toInt())
+                            responseFrames=if(energy>320*device.responseThreshold) responseFrames+1 else 0
+                            if (responseFrames==10 && storyReply===reply) reply()
+                        }
+                        if(suppressWake){
                             tail.clear()
                             if(!muted)kws.reset(stream)
                             muted=true
@@ -139,10 +152,9 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             kws.decode(stream)
                             if(kws.getResult(stream).keyword.isNotEmpty()){
                                 kws.reset(stream)
-                                if(mode!=state)break
+                                if(!claimKeyword(state,id))break
                                 tail.keyword()
-                                mode="bridge"
-                                if(state=="interrupt")signal("interrupt",null,captureId)
+                                if(state=="interrupt")signal("interrupt",null,id)
                                 else signal("wake",null,null)
                                 break
                             }
@@ -150,12 +162,11 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                     }
                     "start","follow","command","capture" -> {
                         if(state!="capture"){
-                            activeId=captureId
+                            activeId=id
                             gate.start(state=="follow",state=="command",seconds,
                                 if(state=="command")tail.take() else ShortArray(0),followDeadline)
                             tail.clear()
-                            if(mode!=state || activeId!=captureId)continue
-                            mode="capture"
+                            if(!advance(state,id,"capture"))continue
                         }
                         var energy = 0
                         for (i in frame.indices) {
@@ -167,8 +178,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         val heard=gate.heard
                         val speech=gate.accept(samples)
                         if(!heard && gate.heard)signal("speech",null,activeId)
-                        if(gate.finished && mode=="capture" && alive.get()){
-                            mode="busy"
+                        if(gate.finished && advance("capture",activeId,"busy")){
                             kws.reset(stream)
                             when {
                                 speech!=null -> signal("wav",speech,activeId)

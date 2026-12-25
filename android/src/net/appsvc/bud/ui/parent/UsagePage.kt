@@ -44,10 +44,13 @@ internal class UsagePage(home: Home) : ParentViews(home) {
         }
         card {
             note("语音生成    ${data.characters} 个计费字符")
-            note("语音识别    ${data.seconds} 秒")
+            note("语音识别音频    ${data.audioLabel}")
+            note("识别计费估算    ${data.seconds} 秒")
+            if (data.priorSeconds > 0) note("含旧版累计的 ${data.priorSeconds} 个计费秒，旧版未记录音频原始时长。")
             note("模型输入    ${data.input} tokens（缓存命中 ${data.cached}）")
             note("模型输出    ${data.output} tokens")
         }
+        note("识别音频按成功返回的请求累计，计费按每次向上取整到秒。等待唤醒和本地检测不计入。")
         note("仅统计本机最近 30 天，从升级后开始。每条有效语音算一轮，故事开始出声算一篇。缓存应答不重复计费。只存每日合计，不保存对话内容。")
         note("按 DeepSeek 2026-12-26 语音折扣价和 Flash 闲时至高峰价估算。汉字按两个计费字符算。中断或用量缺失可能有差异，实际扣费以平台账单为准。")
     }

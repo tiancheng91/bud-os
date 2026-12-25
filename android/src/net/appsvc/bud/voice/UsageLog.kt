@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 
 /** One aggregate per local day. No device ID, content, credentials or request logs. */
 internal class UsageLog private constructor(context: Context) :
-    SQLiteOpenHelper(context, "usage.db", null, 1), UsageSink {
+    SQLiteOpenHelper(context, "usage.db", null, 2), UsageSink {
     companion object {
         @Volatile private var instance: UsageLog? = null
         fun get(context: Context) = instance ?: synchronized(this) {
@@ -29,9 +29,15 @@ internal class UsageLog private constructor(context: Context) :
         db.execSQL("""CREATE TABLE daily(day TEXT PRIMARY KEY, turns INTEGER DEFAULT 0,
             stories INTEGER DEFAULT 0, seconds INTEGER DEFAULT 0, characters INTEGER DEFAULT 0,
             uncached INTEGER DEFAULT 0, cached INTEGER DEFAULT 0, output INTEGER DEFAULT 0,
-            missing INTEGER DEFAULT 0)""")
+            missing INTEGER DEFAULT 0, audio_ms INTEGER DEFAULT 0, prior_seconds INTEGER DEFAULT 0)""")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE daily ADD COLUMN audio_ms INTEGER DEFAULT 0")
+            db.execSQL("ALTER TABLE daily ADD COLUMN prior_seconds INTEGER DEFAULT 0")
+            db.execSQL("UPDATE daily SET prior_seconds=seconds")
+        }
+    }
 
     private fun day(now: Long, ago: Int): String {
         val time = Calendar.getInstance().apply {
@@ -56,7 +62,7 @@ internal class UsageLog private constructor(context: Context) :
             "turn" -> "turns"
             "story" -> "stories"
             "tts" -> "characters"
-            "asr" -> "seconds"
+            "asr_ms" -> "audio_ms"
             "llm" -> "uncached"
             "missing" -> "missing"
             else -> return
@@ -69,8 +75,14 @@ internal class UsageLog private constructor(context: Context) :
                 val db = database(now)
                 val date = day(now, 0)
                 db.execSQL("INSERT OR IGNORE INTO daily(day) VALUES (?)", arrayOf(date))
-                db.execSQL("UPDATE daily SET $field=$field+?, cached=cached+?, output=output+? WHERE day=?",
-                    arrayOf<Any>(units, cached, output, date))
+                if (field == "audio_ms") {
+                    // Round each successful request separately, not the daily sum.
+                    db.execSQL("UPDATE daily SET audio_ms=audio_ms+?, seconds=seconds+? WHERE day=?",
+                        arrayOf<Any>(units, Usage.billedSeconds(units), date))
+                } else {
+                    db.execSQL("UPDATE daily SET $field=$field+?, cached=cached+?, output=output+? WHERE day=?",
+                        arrayOf<Any>(units, cached, output, date))
+                }
             }
         }
     }
@@ -80,10 +92,11 @@ internal class UsageLog private constructor(context: Context) :
             val result = runCatching {
                 val now = System.currentTimeMillis()
                 val rows = mutableMapOf<String, Usage>()
-                database(now).rawQuery("""SELECT day,turns,stories,seconds,characters,uncached,cached,output,missing
+                database(now).rawQuery("""SELECT day,turns,stories,seconds,characters,uncached,cached,output,missing,audio_ms,prior_seconds
                     FROM daily ORDER BY day DESC LIMIT 30""", null).use { c ->
                     while (c.moveToNext()) rows[c.getString(0)] = Usage(c.getLong(1), c.getLong(2),
-                        c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(6), c.getLong(7), c.getLong(8))
+                        c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(6), c.getLong(7), c.getLong(8),
+                        c.getLong(9), c.getLong(10))
                 }
                 List(30) { day(now, it).let { date -> date to (rows[date] ?: Usage()) } }
             }.getOrNull()

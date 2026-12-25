@@ -109,23 +109,22 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
             !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
             session.wakeSuppressed && session.tapToTalkAvailable -> "点芽芽说话"
             session.wakeSuppressed -> "播放中 · 按键唤醒"
-            session.tapToTalkAvailable -> if (small && dark) "说你好芽芽" else "说你好芽芽 · 或点芽芽"
-            else -> if(dark)"说你好芽芽" else "待唤醒 · 说你好芽芽"
+            else -> "说“你好芽芽”"
         }
         val ready=session.listening && !session.wakeSuppressed && !session.asleep && !mutedTimer
         gravity=Gravity.CENTER
         val tint=if(dark)"#d4d2ee" else if(ready)ink else muted
-        if(ready){
-            put(ListeningWave(home,motion,standby=true,dark=dark){0f}.apply{visibility=View.VISIBLE},
-                dp(if(small)27 else 34),MATCH_PARENT)
-        }else{
-            val glyph=when {
-                session.asleep || mutedTimer -> R.drawable.u_moon
-                session.wakeSuppressed -> R.drawable.u_headphones
-                else -> R.drawable.u_mic
-            }
-            put(icon(glyph,tint),dp(if(dark)13 else 17),dp(if(dark)13 else 17))
+        val glyph=when {
+            ready -> R.drawable.u_ear
+            session.asleep || mutedTimer -> R.drawable.u_moon
+            session.micStarting -> R.drawable.u_mic
+            !session.listening -> R.drawable.u_mic_off
+            else -> R.drawable.u_headphones
         }
+        val side=dp(if(dark)16 else if(small)18 else 21)
+        put(icon(glyph,if(ready && dark)"#8fe5cc" else tint).apply {
+            if (ready) contentDescription="等待唤醒词"
+        },side,side)
         space(dp(4))
         put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark),WRAP_CONTENT,MATCH_PARENT)
     }

@@ -85,11 +85,11 @@ class ReminderPlayback : Service() {
                         val prefs = c.getSharedPreferences("bud",0)
                         delivery.stream.use { input ->
                             if (!Skill.REMINDER.enabled(prefs)) return@use
+                            output.start(1,1f)
                             Reminders.main.post {
-                                Reminders.signal(true)
+                                Reminders.signal(true, output::stop)
                                 Toast.makeText(c,"时间到啦",Toast.LENGTH_LONG).show()
                             }
-                            output.start(1,1f)
                             output.write(1,chime())
                             if (input != null) ReminderClip.read(input) { pcm ->
                                 check(Skill.REMINDER.enabled(prefs) && prefs.getBoolean(VoiceProfile.ONLINE,false))

@@ -332,6 +332,15 @@ class PlayerTest:Instrumentation() {
             }
             capture("parents")
             val usage = net.appsvc.bud.voice.UsageLog.get(ctx)
+            android.database.sqlite.SQLiteDatabase.create(null).use { legacy ->
+                legacy.execSQL("CREATE TABLE daily(day TEXT PRIMARY KEY, seconds INTEGER DEFAULT 0)")
+                legacy.execSQL("INSERT INTO daily VALUES ('2026-12-25', 7)")
+                usage.onUpgrade(legacy,1,2)
+                legacy.rawQuery("SELECT seconds, audio_ms, prior_seconds FROM daily",null).use { row ->
+                    check(row.moveToFirst() && row.getLong(0)==7L && row.getLong(1)==0L && row.getLong(2)==7L)
+                }
+            }
+            repeat(2) { usage.onUsage("asr_ms",600,0,0) }
             usage.onUsage("turn",1,0,0)
             usage.onUsage("story",1,0,0)
             usage.onUsage("tts",100,0,0)
@@ -339,9 +348,12 @@ class PlayerTest:Instrumentation() {
             click("AI 用量与费用")
             awaitState("usage loaded"){find("对话 1 轮    讲故事 1 篇") != null}
             check(!session.conversations.enabled)
+            runOnMainSync {
+                check(find("语音识别音频    1.2 秒") != null && find("识别计费估算    2 秒") != null)
+            }
             capture("usage")
             click("前一天")
-            runOnMainSync { check(find("对话 0 轮    讲故事 0 篇") != null) }
+            runOnMainSync { check(find("对话 0 轮    讲故事 0 篇") != null && find("语音识别音频    0 秒") != null) }
             click("今天")
             runOnMainSync { check(find("语音生成    100 个计费字符") != null) }
             click("返回")
@@ -583,15 +595,78 @@ class PlayerTest:Instrumentation() {
             fun emit(id:Long, type:String, payload:String="null"){
                 cb.onEvent("""{"type":"$type","turn_id":$id,"payload":$payload}""")
             }
-            val bud=checkNotNull(root.findViewWithTag<View>("bud-mascot"))
-            val running=bud.javaClass.getDeclaredField("active").apply{isAccessible=true}
+            // Exercise actual PCM startup and the local keyword callback, with no ASR text.
+            val step=Session::class.java.getDeclaredField("phase").apply{isAccessible=true}
+            val narration=Session::class.java.getDeclaredField("cloudStory").apply{isAccessible=true}
+            val output=Session::class.java.getDeclaredField("voiceOutput").apply{isAccessible=true}.get(session) as net.appsvc.bud.voice.VoiceOutput
+            fun startSpeech(story:Boolean):Long {
+                runOnMainSync {
+                    session.prefs.edit().putBoolean(VoiceProfile.ONLINE,true).putBoolean("buttonDuringPlayback",false).apply()
+                    fakeMic.setBoolean(session,true)
+                    session.beginChat()
+                    narration.setBoolean(session,story)
+                    step.set(session,net.appsvc.bud.voice.Phase.PROCESSING)
+                    output.start(number.getLong(session),0f)
+                    session.refresh?.invoke()
+                }
+                val old=number.getLong(session)
+                emit(old,if(story)"story_line" else "brief",org.json.JSONObject.quote(if(story)"小鸭子坐上了去春天的小火车。" else "好呀，一起来听儿歌吧！"))
+                cb.onPCM(old,ByteArray(6400))
+                awaitState("interruptible speech"){session.speaking && find("说“你好芽芽”打断")!=null}
+                return old
+            }
+            val talkId=startSpeech(false)
+            capture("speaking")
             runOnMainSync {
+                session.prefs.edit().putBoolean("buttonDuringPlayback",true).apply()
+                session.onInterruptKeyword(talkId)
+                check(session.speaking && number.getLong(session)==talkId)
+                session.prefs.edit().putBoolean("buttonDuringPlayback",false).apply()
+                session.onInterruptKeyword(talkId)
+                check(session.handingOff && !session.isCurrentTurn(talkId))
+                session.endChat()
+            }
+            Thread.sleep(250)
+            awaitState("no late capture"){session.chat.isEmpty() && !session.capturing}
+            val storyId=startSpeech(true)
+            capture("narrating")
+            runOnMainSync {
+                var dismissed=false
+                Reminders.signal(true){dismissed=true}
+                emit(storyId,"done")
+                session.onInterruptKeyword(storyId)
+                session.onInterruptKeyword(storyId)
+                check(dismissed && !Reminders.signaling && !session.cloudStory && session.handingOff)
+                check(number.getLong(session)==storyId+1)
+            }
+            cb.onPCM(storyId,ByteArray(1280))
+            emit(storyId,"story_line",org.json.JSONObject.quote("过期"))
+            emit(storyId,"command","""{"op":"sleep","command_id":"late"}""")
+            awaitState("story into live command"){session.capturing && !session.following && !session.asleep &&
+                find("结束对话")!=null && find("结束故事")==null && find("过期")==null}
+            runOnMainSync {session.endChat()}
+            val offlineStory=startSpeech(true)
+            runOnMainSync {
+                session.prefs.edit().putBoolean(VoiceProfile.ONLINE,false).apply()
+                session.onInterruptKeyword(offlineStory)
+                check(!session.cloudStory && !session.capturing && session.chat.isEmpty())
+                fakeMic.setBoolean(session,false)
+                session.refresh?.invoke()
+            }
+            // A slow emulator can dim during the independent story tests.
+            // Do not wait for an idle message queue on an animated launcher.
+            lateinit var bud:View
+            runOnMainSync {
+                find("点按恢复亮度")?.performClick()
+                screen.onUserInteraction()
+                bud=checkNotNull(root.findViewWithTag<View>("bud-mascot"))
                 session.prefs.edit().putBoolean(VoiceProfile.ONLINE,true).apply()
                 fakeMic.setBoolean(session,true)
                 session.beginChat()
             }
             awaitState("manual capture"){session.capturing && root.keepScreenOn && find("正在聆听")!=null}
-            check(!running.getBoolean(bud) && !bud.isAttachedToWindow)
+            val running=bud.javaClass.getDeclaredField("active").apply{isAccessible=true}
+            awaitState("old mascot detached"){!running.getBoolean(bud) && !bud.isAttachedToWindow}
             val id=number.getLong(session)
             emit(id,"final",org.json.JSONObject.quote("播放儿歌"))
             emit(id,"command","""{"op":"play_category","category":"kids","command_id":"local-play"}""")
@@ -606,7 +681,7 @@ class PlayerTest:Instrumentation() {
             check(session.playing)
             capture("follow")
             runOnMainSync {session.endChat()}
-            awaitState("player after follow"){!root.keepScreenOn && find("暗屏听")!=null && session.playing && find("等待唤醒词")!=null && find("说你好芽芽 · 或点芽芽")!=null}
+            awaitState("player after follow"){!root.keepScreenOn && find("暗屏听")!=null && session.playing && find("等待唤醒词")!=null && find("说“你好芽芽”")!=null}
             capture("player-ready")
             click("点芽芽说话")
             runOnMainSync {
