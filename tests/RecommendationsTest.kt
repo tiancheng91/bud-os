@@ -1,4 +1,6 @@
-import net.appsvc.bud.*
+import net.appsvc.bud.catalog.Listening
+import net.appsvc.bud.catalog.Song
+import net.appsvc.bud.catalog.recommend
 
 fun main() {
     fun kid(n: Int) = Song("uri-$n", "曲目$n", 0)

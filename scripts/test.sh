@@ -5,10 +5,10 @@ mkdir -p out
 python3 tests/catalog_sql.py
 python3 tests/profiles.py
 (cd agent && go mod verify && go vet ./... && go test -count=1 -race -timeout 60s -v ./...)
-kotlinc android/src/net/appsvc/bud/{Clock,Viewport}.kt tests/ClockTest.kt -include-runtime -d out/clock.jar
+kotlinc android/src/net/appsvc/bud/{playback/Clock,playback/Snapshot,catalog/Song,ui/Viewport}.kt tests/ClockTest.kt -include-runtime -d out/clock.jar
 java -jar out/clock.jar
 src=android/src/net/appsvc/bud
-kotlinc "$src"/{Clock,Catalog,LibraryMatch,Recommendations}.kt tests/{Catalog,Match,Recommendations}Test.kt -include-runtime -d out/catalog.jar
+kotlinc "$src"/catalog/{Song,Catalog,LibraryMatch,Recommendations}.kt tests/{Catalog,Match,Recommendations}Test.kt -include-runtime -d out/catalog.jar
 java -cp out/catalog.jar CatalogTestKt
 java -cp out/catalog.jar MatchTestKt
 java -cp out/catalog.jar RecommendationsTestKt

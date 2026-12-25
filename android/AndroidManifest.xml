@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="net.appsvc.bud" android:versionCode="4" android:versionName="0.4-mock">
+    package="net.appsvc.bud" android:versionCode="5" android:versionName="0.5-mock">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -10,8 +10,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:allowBackup="false" android:debuggable="true" android:usesCleartextTraffic="false"
-        android:label="芽芽" android:icon="@drawable/bud" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
-        <activity android:name=".Home" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified">
+        android:label="芽芽" android:icon="@mipmap/bud" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".Home" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.HOME"/>

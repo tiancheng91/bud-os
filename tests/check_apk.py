@@ -1,5 +1,6 @@
 """Verify the selected overlay, ABI closure and APK asset allowlist in CI."""
 import json
+import struct
 import sys
 from pathlib import Path
 from zipfile import ZipFile
@@ -7,15 +8,48 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "devices"))
 from profile import filename, resolve
 
+
+def check_elf(data, abi):
+    """Read the little-endian ELF header and AArch64 PT_LOAD entries."""
+    elf_class, machine = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40)}[abi]
+    assert data[:6] == b"\x7fELF" + bytes([elf_class, 1])
+    assert struct.unpack_from("<H", data, 18)[0] == machine
+    if abi != "arm64-v8a":
+        return
+    offset, = struct.unpack_from("<Q", data, 32)
+    size, count = struct.unpack_from("<HH", data, 54)
+    loads = 0
+    for i in range(count):
+        kind, _, file_offset, address, _, _, _, align = struct.unpack_from(
+            "<II6Q", data, offset + i * size)
+        if kind == 1:  # PT_LOAD
+            assert align >= 16384 and (address - file_offset) % 16384 == 0
+            loads += 1
+    assert loads > 0
+
+
 device = resolve(sys.argv[1])
 with ZipFile(Path('out') / filename(device)) as apk:
     assert apk.testzip() is None
     assert json.loads(apk.read("assets/device.json")) == device
     assert apk.read("assets/mock.yaml") == Path("config/mock.yaml").read_bytes()
     files = set(apk.namelist())
+    # Old launchers load the complete bitmap. API 26+ uses the adaptive pair.
+    for folder, name in (("mipmap-xxxhdpi", "bud.png"),
+                         ("mipmap-anydpi-v26", "bud.xml"),
+                         ("drawable-nodpi", "bud_face.png")):
+        assert any(path.startswith(f"res/{folder}/") or path.startswith(f"res/{folder}-v")
+                   for path in files if path.endswith(f"/{name}")), name
     libs = {"libgojni.so", "libonnxruntime.so", "libsherpa-onnx-jni.so"}
     assert {f for f in files if f.endswith(".so")} == {
         f"lib/{abi}/{lib}" for abi in device["abis"] for lib in libs}
+    for abi in device["abis"]:
+        for lib in libs:
+            path = f"lib/{abi}/{lib}"
+            try:
+                check_elf(apk.read(path), abi)
+            except AssertionError as error:
+                raise AssertionError(f"{path}: wrong ABI or invalid segment alignment") from error
     assert {f for f in files if f.startswith("assets/")} == {
         "assets/device.json", "assets/mock.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",

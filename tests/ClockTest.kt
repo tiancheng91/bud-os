@@ -1,9 +1,20 @@
-import net.appsvc.bud.*
+import net.appsvc.bud.catalog.natural
+import net.appsvc.bud.playback.Clock
+import net.appsvc.bud.playback.Snapshot
+import net.appsvc.bud.ui.Viewport
 fun main() {
-    val landscape=Viewport(1280,720,true)
-    check(landscape.left==370 && landscape.top==0 && landscape.x(240)==540)
-    val small=Viewport(240,320,false)
-    check(small.left==0&&small.top==0&&small.x(240)==240&&small.y(320)==320)
+    val landscape=Viewport(1280,720,1f)
+    check(landscape.wide && landscape.heroWidth in 540..650 && landscape.heroHeight==720)
+    val small=Viewport(240,320,.75f)
+    check(!small.wide && small.compact && !small.showShortcuts && small.heroWidth==240)
+    for ((w,h) in listOf(240 to 320,320 to 240,360 to 740,600 to 600,720 to 1280,1080 to 2340,1920 to 1080)) {
+        for(density in listOf(.75f,1f,2f,3f)) {
+            val view=Viewport(w,h,density)
+            check(view.heroWidth<=w && view.heroHeight<=h)
+            check(view.header>=view.touch && view.heroHeight>view.header)
+            check(if(view.wide)w-view.heroWidth>=view.touch*3 else h-view.heroHeight>=view.touch*3)
+        }
+    }
     val custom=Clock(1000,30)
     check(custom.display==31000L && custom.deadline==1801000L)
     custom.validSpeech(720000)

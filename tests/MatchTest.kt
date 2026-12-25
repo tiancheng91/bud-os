@@ -1,4 +1,7 @@
-import net.appsvc.bud.*
+import net.appsvc.bud.catalog.MusicFilter
+import net.appsvc.bud.catalog.Song
+import net.appsvc.bud.catalog.matchLibrary
+import net.appsvc.bud.catalog.searchText
 
 fun main() {
     val a = Song("content://tree/1", "小星星变奏曲", 1, "晚安 特别版", "Moon", "Classical")

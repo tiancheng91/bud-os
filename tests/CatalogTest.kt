@@ -1,4 +1,10 @@
-import net.appsvc.bud.*
+import net.appsvc.bud.catalog.CatalogFolder
+import net.appsvc.bud.catalog.CatalogStamp
+import net.appsvc.bud.catalog.CatalogTags
+import net.appsvc.bud.catalog.inPlayOrder
+import net.appsvc.bud.catalog.isAudio
+import net.appsvc.bud.catalog.song
+import net.appsvc.bud.catalog.withTags
 
 fun main() {
     val root = CatalogFolder()

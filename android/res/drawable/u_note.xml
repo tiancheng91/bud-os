@@ -1,0 +1,5 @@
+<!-- Lucide Music2 · see artwork/Lucide-LICENSE -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4 18a4,4 0,1 0 8,0a4,4 0,1 0 -8,0Z" android:strokeColor="#173e39" android:fillColor="#173e39" android:strokeWidth="2" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M12 18V2l7 4" android:strokeColor="#173e39" android:fillColor="#173e39" android:strokeWidth="2" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+</vector>

@@ -1,0 +1,189 @@
+package net.appsvc.bud.ui.child
+
+import net.appsvc.bud.Home
+import net.appsvc.bud.R
+import net.appsvc.bud.Session
+import net.appsvc.bud.ui.Viewport
+
+import android.annotation.SuppressLint
+import android.net.ConnectivityManager
+import android.os.BatteryManager
+import android.util.TypedValue
+import android.view.*
+import android.view.ViewGroup.LayoutParams.*
+import android.widget.*
+
+/** Both entry modes share the same queue, illustration and parent gate. */
+internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildViews(home,s,viewport) {
+    private val baby = s.prefs.getBoolean("baby",true)
+    private val song = s.selected
+    private val primary = if(s.playing) R.drawable.u_pause else R.drawable.u_play
+    private val heroHeight = viewport.heroHeight
+    private val lowerHeight = if(wide) viewport.height-viewport.header else viewport.height-heroHeight
+
+    fun build() = FrameLayout(home).apply {
+        setBackgroundColor(color(cream))
+        layer(line(wide).apply {
+            put(scene(),viewport.heroWidth,heroHeight)
+            fill(if(baby) simple() else choose())
+        })
+        layer(statusBar(),MATCH_PARENT,viewport.header,Gravity.TOP)
+    }
+
+    private fun statusBar() = line(true).apply {
+        pad(gap,0)
+        put(TextClock(home).apply{
+            format12Hour="HH:mm";format24Hour="HH:mm"
+            setTextColor(color(ink))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(if(small)15 else 18).toFloat())
+            paint.isFakeBoldText=true
+            gravity=Gravity.CENTER
+        },WRAP_CONTENT,MATCH_PARENT)
+        val online=home.getSystemService(ConnectivityManager::class.java).activeNetwork!=null
+        val cap=home.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        fun status(res:Int,title:String) {
+            space(dp(7))
+            val side=dp(if(small)17 else 20)
+            put(icon(res,ink).apply{contentDescription=title},side,side)
+        }
+        status(if(online)R.drawable.u_wifi else R.drawable.u_offline, if(online)"已联网" else "离线")
+        if(cap in 0..100){
+            space(dp(6))
+            put(label("$cap%",if(small)13 else 15),WRAP_CONTENT,MATCH_PARENT)
+        }
+        if(session.listening)status(R.drawable.u_mic,"本地聆听中")
+        space()
+        val gate=chip(R.drawable.u_lock,"家长",bg=if(wide)"#e0efdf" else "#e9ffffff",action=home::parents)
+        val w=dp(if(small)78 else 88)
+        put(FrameLayout(home).apply{
+            layer(gate,w,dp(if(small)34 else 41))
+            // Keep the whole header slice tappable even when the visible pill is compact.
+            gate.isClickable=false;gate.isFocusable=false
+            gate.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            tap("家长",home::parents)
+        },w,MATCH_PARENT)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun scene() = FrameLayout(home).apply {
+        background=wash("#9adff9","#eafad7")
+        layer(icon(R.drawable.art_field).apply{scaleType=ImageView.ScaleType.FIT_XY})
+        val head=viewport.header
+        val pill=if(baby) 0 else dp(if(small)32 else 44)
+        val available=(heroHeight-head-pill).coerceAtLeast(1)
+        val mascot=icon(R.drawable.art_bud)
+        layer(mascot,MATCH_PARENT,(available*.89f).toInt(),Gravity.TOP,head)
+        for(right in listOf(false,true)){
+            val side=dp(if(small)21 else 28)
+            val note=icon(if(right)R.drawable.u_note else R.drawable.u_music,if(right)"#ed8950" else "#228578")
+            note.rotation=if(right)18f else -16f
+            val x=(viewport.heroWidth*(if(right).87f else .13f)).toInt()
+            addView(note,FrameLayout.LayoutParams(side,side).apply{
+                leftMargin=x-side/2;topMargin=(heroHeight*(if(right).40f else .47f)).toInt()
+            })
+        }
+        if(!baby) {
+            val chat=chip(R.drawable.u_mic,"和芽芽聊聊",bg="#fffdf6",accent="#18876c"){ }
+            chat.isClickable=false;chat.isFocusable=false
+            layer(chat,dp(if(small)130 else 152),pill,Gravity.TOP or Gravity.CENTER_HORIZONTAL,head+(available*.87f).toInt())
+        }
+        fun speak(){ if(baby)mascot.pop() else session.beginChat() }
+        tap(if(baby)"芽芽，长按三秒打开家长中心" else "和芽芽聊聊，长按三秒打开家长中心",::speak)
+        foreground=null
+        val settings=Runnable{if(isPressed && isAttachedToWindow){isPressed=false;home.parents()}}
+        setOnTouchListener { v,e ->
+            when(e.actionMasked){
+                MotionEvent.ACTION_DOWN->{v.isPressed=true;v.postDelayed(settings,3000)}
+                MotionEvent.ACTION_UP->{
+                    v.removeCallbacks(settings)
+                    if(v.isPressed)v.performClick()
+                    v.isPressed=false
+                }
+                MotionEvent.ACTION_MOVE->if(e.x<0||e.x>v.width||e.y<0||e.y>v.height){v.isPressed=false;v.removeCallbacks(settings)}
+                MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_POINTER_DOWN->{v.isPressed=false;v.removeCallbacks(settings)}
+            }
+            true
+        }
+    }
+    private fun description():String = when {
+        session.status.isNotBlank()->session.status
+        session.asleep->"已休眠"
+        song==null->"请家人先添加本地音频"
+        session.playing->"正在播放 · "+song.album.ifBlank{categories[song.category]}
+        session.position>0->"上次听到 "+time(session.position)
+        else->song.album.ifBlank{categories[song.category]}
+    }
+    private fun lower() = line().apply {
+        setPadding(gap,if(wide)viewport.header else dp(4),gap,dp(if(small)6 else 14))
+    }
+    private fun primaryAction() {
+        if(song==null)home.parents() else {
+            val paused = session.playing
+            session.toggle()
+            if(!paused && !session.asleep)home.player()
+        }
+    }
+    private fun simple() = lower().apply {
+        fill(line().apply {
+            put(label(song?.title?:"你好，我是芽芽",if(small)20 else 27))
+            space(dp(4))
+            put(label(description(),if(small)13 else 16,muted,false))
+            tap(if(song==null)"添加本地音频" else "打开播放器"){
+                if(song==null)home.parents() else home.player()
+            }
+        },1.25f)
+        val title=when{song==null->"家长添加";session.playing->"暂停";else->"继续听"}
+        val play=chip(if(song==null)R.drawable.u_lock else primary,title,cream,ink,
+            if(small)18 else 21,"#ffdc73",::primaryAction)
+        put(play,dp(if(small)174 else 210),minOf(dp(72),maxOf(touch,(lowerHeight*.26f).toInt())))
+        fill(line(true).apply {
+            fill(chip(R.drawable.u_library,"选内容"){home.library(0)})
+            put(View(home).apply{setBackgroundColor(color("#cad4c9"))},dp(1),dp(17))
+            fill(chip(R.drawable.u_liked,"我喜欢",accent="#ed735f"){home.library(3)})
+        })
+    }
+    private fun choose() = lower().apply {
+        val colors=listOf("#ffdf84","#a8e7d1","#dfd1ff")
+        val inks=listOf("#72400f","#145949","#533985")
+        fill(line(true).apply{
+            for(i in categories.indices){
+                if(i>0)space(dp(if(small)7 else 11))
+                fill(line().apply {
+                    background=box(colors[i],if(small)16 else 22)
+                    pad(dp(5),dp(7))
+                    fill(icon(covers[i]))
+                    put(label(categories[i],if(small)15 else 19,inks[i]))
+                    tap(categories[i]){home.library(i)}
+                })
+            }
+        },1.55f)
+        if(viewport.showShortcuts) {
+            fill(line(true).apply {
+                fill(chip(R.drawable.u_liked,"我喜欢",accent="#ed735f"){home.library(3)})
+                put(View(home).apply{setBackgroundColor(color("#d4d9ca"))},dp(1),dp(19))
+                fill(chip(R.drawable.u_sparkles,"猜你喜欢",accent="#e69b20"){
+                    if(session.playRecommended())home.player() else home.toast("请先添加音频")
+                })
+            },.95f)
+        } else space(dp(9))
+        fill(miniPlayer(),1.03f)
+    }
+    private fun miniPlayer() = line(true).apply {
+        background=box("#123f39",if(small)16 else 24)
+        pad(dp(if(small)7 else 12),dp(5))
+        val side=maxOf(dp(38),minOf(dp(58),(lowerHeight*.175f).toInt()))
+        fill(line(true).apply{
+            put(cover(song),side,side)
+            space(dp(8))
+            fill(line().apply{
+                put(label(song?.title?:"添加本地音频",if(small)14 else 18,cream).apply{gravity=Gravity.START})
+                put(label(description(),if(small)12 else 14,"#c5dfd6",false).apply{gravity=Gravity.START})
+            })
+            tap(if(song==null)"家长添加" else "打开播放器"){ if(song==null)home.parents() else home.player() }
+        })
+        put(circle(primary,"播放或暂停",ink,"#ffdc73",touch){
+            if(song==null)home.parents() else session.toggle()
+        },touch,touch)
+        put(circle(R.drawable.u_next,"下一首",cream,null,touch){session.skip(1)},touch,touch)
+    }
+}

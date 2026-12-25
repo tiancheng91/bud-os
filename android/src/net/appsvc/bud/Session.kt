@@ -1,6 +1,19 @@
 @file:Suppress("DEPRECATION")
 package net.appsvc.bud
 
+import net.appsvc.bud.catalog.CatalogTags
+import net.appsvc.bud.catalog.Library
+import net.appsvc.bud.catalog.Listening
+import net.appsvc.bud.catalog.Song
+import net.appsvc.bud.catalog.completeMetadata
+import net.appsvc.bud.catalog.recommend
+import net.appsvc.bud.catalog.selectMusic
+import net.appsvc.bud.device.DeviceProfile
+import net.appsvc.bud.playback.Clock
+import net.appsvc.bud.playback.Snapshot
+import net.appsvc.bud.playback.StoryInteraction
+import net.appsvc.bud.voice.Ear
+
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
@@ -60,6 +73,10 @@ class Session: Service() {
         }
     }
     private var queue=listOf<Song>()
+    val currentQueue: List<Song> get() = queue
+    var repeatOne = false
+        private set
+    fun toggleRepeat() { repeatOne = !repeatOne; refresh?.invoke() }
     val lastInQueue get()=selected?.uri==queue.lastOrNull()?.uri
     private var history=mutableMapOf<String,Listening>()
     private var counted=false
@@ -73,8 +90,19 @@ class Session: Service() {
     var status="";private set
     var chat="";private set
     var listening=false;private set
-    val position get()=if(ready) runCatching { player?.currentPosition ?: 0 }.getOrDefault(0) else 0
-    val duration get()=if(ready) runCatching { player?.duration ?: 0 }.getOrDefault(0) else 0
+    // Keep the scrubber usable even when we release the decoder on pause.
+    private var bookmark = 0
+    private var length = 0
+    val position get()=if(ready) runCatching { player?.currentPosition ?: bookmark }.getOrDefault(bookmark) else bookmark
+    val duration get()=length
+    fun seek(ms:Int) {
+        val item=selected ?: return
+        if(length<=0 || story!=null || asleep)return
+        bookmark=ms.coerceIn(0,length-1)
+        if(ready)player?.seekTo(bookmark)
+        val saved=bookmark
+        io.execute { db.save(item,saved) }
+    }
     override fun onBind(intent:Intent)=Local()
     override fun onStartCommand(intent:Intent?,flags:Int,id:Int)=START_NOT_STICKY
     override fun onCreate(){
@@ -119,21 +147,27 @@ class Session: Service() {
                     runCatching { db.completeMetadata(current) }
                     if(!current())return@execute
                 }
-                db.songs() to db.history().toMutableMap()
+                val items=db.songs()
+                val last=prefs.getString("last",null)
+                val initial=items.find{it.uri==last} ?: items.firstOrNull()
+                Triple(items, db.history().toMutableMap(), initial?.let{it to db.position(it)})
             }
             h.post {
                 if(disposed)return@post
                 if(!current())return@post
                 if(list.isSuccess){
-                    val (items,stats)=list.getOrThrow()
+                    val (items,stats,initial)=list.getOrThrow()
                     songs=items
                     history=stats
                     if(root!=null && selected!=null) {
                         val replacement=songs.find{it.uri==selected?.uri}
-                        if(replacement==null){pause();releasePlayer();snapshot.discard();counted=false;promote()}
+                        if(replacement==null){pause();releasePlayer();bookmark=0;length=0;snapshot.discard();counted=false;promote()}
                         selected=replacement
                     }
-                    if(selected==null)selected=songs.find { it.uri==prefs.getString("last",null) } ?: songs.firstOrNull()
+                    if(selected==null && initial!=null){
+                        selected=initial.first
+                        bookmark=initial.second
+                    }
                     val byUri=songs.associateBy{it.uri}
                     queue=queue.mapNotNull{byUri[it.uri]}
                     if(queue.isEmpty() || queue.none{it.uri==selected?.uri}){
@@ -164,8 +198,8 @@ class Session: Service() {
             }
         }
     }
-    fun toggleFavorite(){
-        val item=selected ?: return
+    fun toggleFavorite() { selected?.let(::toggleFavorite) }
+    fun toggleFavorite(item:Song){
         edit(item){setFavorite(item.uri,!item.favorite)}
     }
     internal fun correct(item:Song,tags:CatalogTags){
@@ -236,6 +270,7 @@ class Session: Service() {
     private fun save(ms:Int=position){
         val item=selected ?: return
         if(!ready)return
+        bookmark=ms
         lastSave=now()
         io.execute { db.save(item,ms) }
     }
@@ -301,6 +336,7 @@ class Session: Service() {
         if(remaining<=0){status="没有可播放的文件";promote();sync();return}
         recommending=radio
         queue=subset ?: songs.filter{it.category==item.category}
+        if(selected?.uri!=item.uri || !restore){bookmark=0;length=0}
         selected=item;status="";counted=false
         val p=MediaPlayer()
         player=p;autoPlay=true
@@ -317,7 +353,9 @@ class Session: Service() {
         p.setOnCompletionListener {
             if(player!==p)return@setOnCompletionListener
             save(0);ready=false
-            if(item.category==2 && prefs.getBoolean("storyInteraction",false) && !clock.expired(now()) && chat.isEmpty()){
+            if(repeatOne && !clock.expired(now())){
+                play(item,queue.size,false,queue,recommending)
+            }else if(item.category==2 && prefs.getBoolean("storyInteraction",false) && !clock.expired(now()) && chat.isEmpty()){
                 afterStory(item)
             }
             else if(item.category==2&&queue.lastOrNull()?.uri==item.uri){releasePlayer();promote();sync()}
@@ -327,7 +365,8 @@ class Session: Service() {
             if(player!==p)return@setOnPreparedListener
             ready=true
             prefs.edit().putString("last",item.uri).apply()
-            if(restore){val ms=db.position(item);if(ms in 1 until p.duration)p.seekTo(ms)}
+            length=p.duration.coerceAtLeast(0)
+            if(restore){val ms=if(bookmark>0)bookmark else db.position(item);if(ms in 1 until length)p.seekTo(ms)}
             if(autoPlay)resume() else sync()
         }
         runCatching{

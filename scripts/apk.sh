@@ -35,7 +35,7 @@ from pathlib import Path
 import json,sys,re
 questions=json.loads(Path('agent/tagging/questions.json').read_text())
 with open(sys.argv[1],'w') as f:
-    print("package net.appsvc.bud\ninternal val storyClips = linkedMapOf(",file=f)
+    print("package net.appsvc.bud.playback\n\nimport net.appsvc.bud.R\n\ninternal val storyClips = linkedMapOf(",file=f)
     for q in questions:
         clip=q['clip']
         assert re.fullmatch("[a-z]+",clip) and Path("android/res/raw/story_"+clip+".wav").is_file()

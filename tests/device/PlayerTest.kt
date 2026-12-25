@@ -2,7 +2,19 @@ package net.appsvc.bud.test
 import android.app.*
 import android.content.*
 import android.os.*
-import net.appsvc.bud.*
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import net.appsvc.bud.Home
+import net.appsvc.bud.Session
+import net.appsvc.bud.catalog.Library
+import net.appsvc.bud.catalog.completeMetadata
+import net.appsvc.bud.catalog.searchText
+import net.appsvc.bud.device.DeviceProfile
+import net.appsvc.bud.parent.ParentKey
+import net.appsvc.bud.ui.child.LauncherPage
+import net.appsvc.bud.ui.Viewport
+import net.appsvc.bud.voice.SpeechGate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.nio.ByteBuffer
@@ -135,13 +147,34 @@ class PlayerTest:Instrumentation() {
             }
             error(name+" "+session.status)
         }
-        fun capture(name:String) {
+        fun find(name:String, view:View=screen.window.decorView):View? {
+            if(view.visibility!=View.VISIBLE)return null
+            if(view.contentDescription?.toString()==name || (view as? TextView)?.text?.toString()==name)return view
+            if(view is ViewGroup) for(i in 0 until view.childCount)find(name,view.getChildAt(i))?.let{return it}
+            return null
+        }
+        fun click(vararg names:String) = runOnMainSync {
+            for(name in names){
+                var target=checkNotNull(find(name)){"missing $name"}
+                while(!target.isClickable)target=target.parent as? View ?: error("no action for $name")
+                check(target.performClick())
+            }
+        }
+        fun capture(name:String,dims:Pair<Int,Int>?=null) {
             waitForIdleSync()
             val usage=Debug.MemoryInfo()
             Debug.getMemoryInfo(usage)
             memory.append(name+"="+usage.totalPss+" ")
             runOnMainSync {
-                val v=screen.window.decorView
+                val v=if(dims==null)screen.window.decorView else {
+                    val (w,h)=dims
+                    val preview=LauncherPage(screen as Home,session,Viewport(w,h,1f)).build()
+                    preview.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+                    preview.layout(0,0,w,h)
+                    check((find("家长",preview)?.width?:0)>0)
+                    preview
+                }
                 check(v.width>0 && v.height>0)
                 val bitmap=android.graphics.Bitmap.createBitmap(v.width,v.height,android.graphics.Bitmap.Config.ARGB_8888)
                 v.draw(android.graphics.Canvas(bitmap))
@@ -149,6 +182,7 @@ class PlayerTest:Instrumentation() {
                 bitmap.recycle()
             }
         }
+        check(!session.prefs.contains("pin")){"requires fresh disposable emulator"}
         try{
             waitForIdleSync()
             awaitState("catalog"){session.songs.any{it.uri==uri}}
@@ -159,7 +193,25 @@ class PlayerTest:Instrumentation() {
                 session.setIdleMinutes(15)
                 check(runCatching{session.setIdleMinutes(0)}.isFailure)
             }
+            session.prefs.edit().putBoolean("reduceMotion",true).apply()
             capture("desktop")
+            click("家长")
+            capture("pin")
+            click("1","2","3","4","确定","1","2","3","4","确定")
+            awaitState("parent gate"){find("家长中心")!=null}
+            capture("parents")
+            check(!session.prefs.getBoolean("storyInteraction",false))
+            click("播放与休眠","30 分钟")
+            check(session.idleMinutes==30)
+            click("15 分钟","返回","首页与动效","自己选","锁定并返回首页")
+            capture("choose")
+            capture("phone",360 to 740)
+            capture("wide",742 to 396)
+            click("家长")
+            awaitState("relocked"){find("家长解锁")!=null && find("曲库管理")==null}
+            click("取消","儿歌")
+            capture("library")
+            click("返回")
             runOnMainSync{session.beginChat()}
             awaitState("mock"){session.chat.contains("亮面")}
             capture("dialog")
@@ -173,11 +225,14 @@ class PlayerTest:Instrumentation() {
                 check(db.history().getValue(uri).plays>0)
             }
             awaitState("play"){session.playing&&session.position>200}
-            runOnMainSync {
-                val view=screen.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
-                (0 until view.childCount).map{view.getChildAt(it)}.first{it.isClickable && it.top > 240 && it.width > 190}.performClick()
-            }
+            click("打开播放器")
             capture("player")
+            click("单曲循环")
+            check(session.repeatOne)
+            click("关闭单曲循环","暗屏听","点按恢复亮度")
+            check(!session.repeatOne)
+            runOnMainSync{session.seek(6000)}
+            awaitState("seek"){session.position>=5000}
             runOnMainSync{session.pause()}
             val db=Library(ctx)
             try{awaitState("progress"){!session.playing&&db.position(song)>0}} finally {db.close()}
@@ -232,6 +287,7 @@ class PlayerTest:Instrumentation() {
             runOnMainSync{session.sleep()}
             awaitState("sleep"){session.asleep&&!session.playing&&!session.listening}
         }finally{
+            session.prefs.edit().remove("pin").remove("baby").remove("reduceMotion").apply()
             ctx.unbindService(conn)
             runOnMainSync{screen.finish()}
             withLibrary(ctx){db->

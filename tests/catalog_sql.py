@@ -1,6 +1,6 @@
 import sqlite3, re
 db=sqlite3.connect(':memory:')
-s=open('android/src/net/appsvc/bud/Library.kt').read()
+s=open('android/src/net/appsvc/bud/catalog/Library.kt').read()
 for q in re.findall(r'db\.execSQL\("(CREATE TABLE (?:media|progress)[^"]+)"\)',s): db.execute(q)
 db.execute("insert into media values ('a','old',0)")
 db.execute("insert into progress values ('a',5321)")
