@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="net.appsvc.bud.test">
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
+    <instrumentation android:name=".PlayerTest" android:targetPackage="net.appsvc.bud"/>
+    <application android:label="BudOS emulator tests"/>
+</manifest>

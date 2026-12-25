@@ -1,0 +1,102 @@
+PASS SQLite v1→v2→v3→v4→v5 schema, empty AI cache, version switch, file changed, favorites, overrides, play/skip history, metadata, progress
+all modules verified
+?   	bud/baseline	[no test files]
+=== RUN   TestSelection
+--- PASS: TestSelection (0.01s)
+=== RUN   TestFetch
+--- PASS: TestFetch (0.05s)
+PASS
+ok  	bud/config	1.072s
+=== RUN   TestRegistryLeastPrivilege
+--- PASS: TestRegistryLeastPrivilege (0.00s)
+PASS
+ok  	bud/mcp	1.014s
+?   	bud/mcp/internal/bridge	[no test files]
+?   	bud/mcp/play_match	[no test files]
+?   	bud/mcp/player	[no test files]
+?   	bud/mcp/search_library	[no test files]
+=== RUN   TestBridge
+--- PASS: TestBridge (0.02s)
+=== RUN   TestCancelTimeoutAndHotSwap
+--- PASS: TestCancelTimeoutAndHotSwap (0.12s)
+=== RUN   TestSpeechMatrix
+=== RUN   TestSpeechMatrix/deepseek-asr_deepseek-tts
+    engine_test.go:303: listening=<nil>;final=月亮为什么弯弯的？;text=月亮绕着地球转，;text=我们看到的亮面会变化。;done=<nil>;
+=== RUN   TestSpeechMatrix/deepseek-asr_lan-tts
+    engine_test.go:303: listening=<nil>;final=月亮为什么弯弯的？;text=月亮绕着地球转，;text=我们看到的亮面会变化。;done=<nil>;
+=== RUN   TestSpeechMatrix/openai-transcription_deepseek-tts
+    engine_test.go:303: listening=<nil>;final=月亮为什么弯弯的？;text=月亮绕着地球转，;text=我们看到的亮面会变化。;done=<nil>;
+=== RUN   TestSpeechMatrix/openai-transcription_lan-tts
+    engine_test.go:303: listening=<nil>;final=月亮为什么弯弯的？;text=月亮绕着地球转，;text=我们看到的亮面会变化。;done=<nil>;
+=== RUN   TestSpeechMatrix/funasr-websocket_deepseek-tts
+    engine_test.go:303: listening=<nil>;partial=下一首;corrected=月亮为什么弯弯的？;final=月亮为什么弯弯的？;text=月亮绕着地球转，;text=我们看到的亮面会变化。;done=<nil>;
+=== RUN   TestSpeechMatrix/funasr-websocket_lan-tts
+    engine_test.go:303: listening=<nil>;partial=下一首;corrected=月亮为什么弯弯的？;final=月亮为什么弯弯的？;text=月亮绕着地球转，;text=我们看到的亮面会变化。;done=<nil>;
+--- PASS: TestSpeechMatrix (0.08s)
+    --- PASS: TestSpeechMatrix/deepseek-asr_deepseek-tts (0.02s)
+    --- PASS: TestSpeechMatrix/deepseek-asr_lan-tts (0.01s)
+    --- PASS: TestSpeechMatrix/openai-transcription_deepseek-tts (0.02s)
+    --- PASS: TestSpeechMatrix/openai-transcription_lan-tts (0.01s)
+    --- PASS: TestSpeechMatrix/funasr-websocket_deepseek-tts (0.01s)
+    --- PASS: TestSpeechMatrix/funasr-websocket_lan-tts (0.02s)
+=== RUN   TestSegments
+=== RUN   TestSegments/once
+    engine_test.go:303: listening=<nil>;partial=下一首;corrected=一首;corrected=下;final=下一首;command=map[command_id:7349be1ca8d8ae5c20967262-1-next op:next];receipt=ok;done=<nil>;
+=== RUN   TestSegments/negative
+    engine_test.go:303: listening=<nil>;partial=下一首;corrected=不要换下一首;final=不要换下一首;text=没有执行操作。;done=<nil>;
+=== RUN   TestSegments/missing
+    engine_test.go:303: listening=<nil>;partial=下一首;corrected=下一首;error=unavailable;
+=== RUN   TestSegments/drop
+    engine_test.go:303: listening=<nil>;partial=下一首;error=unavailable;
+=== RUN   TestSegments/timeout
+    engine_test.go:303: listening=<nil>;partial=下一首;error=timeout;
+--- PASS: TestSegments (0.37s)
+    --- PASS: TestSegments/once (0.01s)
+    --- PASS: TestSegments/negative (0.00s)
+    --- PASS: TestSegments/missing (0.00s)
+    --- PASS: TestSegments/drop (0.00s)
+    --- PASS: TestSegments/timeout (0.35s)
+=== RUN   TestSpeechFailure
+--- PASS: TestSpeechFailure (0.01s)
+=== RUN   TestLibraryTools
+--- PASS: TestLibraryTools (0.03s)
+PASS
+ok  	bud/mobile	1.652s
+=== RUN   TestFlashHTTP
+--- PASS: TestFlashHTTP (0.02s)
+=== RUN   TestCatalogCalls
+--- PASS: TestCatalogCalls (0.08s)
+PASS
+ok  	bud/providers	1.127s
+=== RUN   TestOfflineMock
+--- PASS: TestOfflineMock (0.00s)
+=== RUN   TestConsentAndLimits
+--- PASS: TestConsentAndLimits (0.00s)
+=== RUN   TestJSONContract
+--- PASS: TestJSONContract (0.00s)
+=== RUN   TestFlashMetadataHTTP
+--- PASS: TestFlashMetadataHTTP (0.01s)
+=== RUN   TestListeningTags
+--- PASS: TestListeningTags (0.00s)
+=== RUN   TestStorySelection
+--- PASS: TestStorySelection (0.00s)
+PASS
+ok  	bud/tagging	1.034s
+=== RUN   TestCatalogRules
+--- PASS: TestCatalogRules (0.00s)
+=== RUN   TestNoAmbiguousPlayback
+--- PASS: TestNoAmbiguousPlayback (0.00s)
+=== RUN   TestSelectors
+--- PASS: TestSelectors (0.00s)
+=== RUN   TestListeningRequests
+--- PASS: TestListeningRequests (0.00s)
+PASS
+ok  	bud/tools	1.015s
+=== RUN   TestWiFiGate
+--- PASS: TestWiFiGate (0.01s)
+PASS
+ok  	bud/transfer	1.029s
+PASS default and custom clock, energy scheduling, fade, expiry, resume, invalidation, natural sort
+PASS catalog folders, metadata precedence, manual edits, AI fill, natural order, incremental stamps
+PASS local matching, category, genre, title ties, exact-first ranking and order
+PASS recommendations 4:3:3, all-heard and new tracks, feedback, recency, album rotation, exploration and limits

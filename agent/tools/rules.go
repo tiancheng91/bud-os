@@ -1,0 +1,287 @@
+// Package tools is the actuator boundary. No shell, URL, or filesystem tools.
+package tools
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Action contains only logical selectors. Paths, content URIs and SQL are never
+// part of a model tool or a command receipt.
+type Action struct {
+	Language    string `json:"language,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Vocal       string `json:"vocal,omitempty"`
+	Tempo       string `json:"tempo,omitempty"`
+	Scene       string `json:"scene,omitempty"`
+
+	Favorite bool   `json:"favorite,omitempty"`
+	Op       string `json:"op"`
+	Category string `json:"category,omitempty"`
+	Title    string `json:"title,omitempty"`
+	Album    string `json:"album,omitempty"`
+	Artist   string `json:"artist,omitempty"`
+	Genre    string `json:"genre,omitempty"`
+}
+
+func (a Action) Valid() bool {
+	switch a.Category {
+	case "", "kids", "music", "story":
+	default:
+		return false
+	}
+	filtered := a.Favorite
+	for _, v := range []string{a.Title, a.Album, a.Artist, a.Genre, a.Language, a.ContentType, a.Vocal, a.Tempo, a.Scene} {
+		if v == "" {
+			continue
+		}
+		if !utf8.ValidString(v) || len(v) > 192 || strings.TrimSpace(v) != v || strings.IndexFunc(v, unicode.IsControl) >= 0 || strings.ContainsAny(v, "/\\") {
+			return false
+		}
+		filtered = true
+	}
+	switch a.Op {
+	case "search_library":
+		return true // Empty filters request a bounded summary.
+	case "play_match":
+		return filtered || a.Category != ""
+	case "play_category":
+		return a.Category != "" && !filtered
+	case "recommend", "next", "prev", "pause", "resume", "repeat", "quieter", "louder", "sleep":
+		return a.Category == "" && !filtered
+	}
+	return false
+}
+
+func Clean(s string) string {
+	return strings.TrimSpace(strings.TrimLeft(strings.TrimPrefix(strings.TrimSpace(s), "你好芽芽"), " ，,。！？!？"))
+}
+
+func containsAny(s string, words ...string) bool {
+	for _, w := range words {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func normalize(s string) string {
+	s = strings.Trim(Clean(s), " 。！!,，")
+	for _, prefix := range []string{"请", "帮我", "给我"} {
+		s = strings.TrimSpace(strings.TrimPrefix(s, prefix))
+	}
+	return s
+}
+
+func queryPrefix(s string) (rest string, ok bool) {
+	if strings.HasPrefix(s, "放学") || strings.HasPrefix(s, "放假") || strings.HasPrefix(s, "放风筝") || strings.HasPrefix(s, "放下") {
+		return "", false
+	}
+	for _, prefix := range []string{"播放", "我想听", "想听", "放一首", "放一张", "放一些", "放点", "放个", "放"} {
+		if v, found := strings.CutPrefix(s, prefix); found {
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", false
+}
+
+// A question about music does not authorize a model to operate the player.
+func PlaybackRequest(s string) bool {
+	s = normalize(s)
+	a, blocked := Rule(s)
+	return !blocked && a.Valid() && a.Op != "search_library"
+}
+
+func isQuestion(s string) bool {
+	return containsAny(s, "吗", "？", "?", "为什么", "怎么", "是什么", "如何", "什么意思", "能否", "有什么", "是谁", "哪里", "怎样", "哪个")
+}
+
+func Rule(s string) (a Action, blocked bool) {
+	s = normalize(s)
+	if s == "" {
+		return a, true
+	}
+	switch s {
+	case "下一首", "下一个", "换一首":
+		return Action{Op: "next"}, false
+	case "上一首", "上一个":
+		return Action{Op: "prev"}, false
+	case "播放", "继续", "继续播放":
+		return Action{Op: "resume"}, false
+	case "暂停", "暂停播放", "停止播放":
+		return Action{Op: "pause"}, false
+	case "再听一遍", "重播":
+		return Action{Op: "repeat"}, false
+	case "声音小一点", "小声一点":
+		return Action{Op: "quieter"}, false
+	case "声音大一点", "大声一点":
+		return Action{Op: "louder"}, false
+	case "晚安", "休眠":
+		return Action{Op: "sleep"}, false
+	case "播放我的收藏", "播放我喜欢的歌", "放我喜欢的歌", "播放收藏", "播放收藏的音乐", "我想听收藏的歌":
+		return Action{Op: "play_match", Favorite: true}, false
+	case "查看我的收藏", "我喜欢的歌有哪些":
+		return Action{Op: "search_library", Favorite: true}, false
+	case "猜你喜欢", "播放猜你喜欢", "推荐一些儿歌", "推荐儿歌":
+		return Action{Op: "recommend"}, false
+	case "讲故事":
+		return Action{Op: "play_category", Category: "story"}, false
+	case "换成音乐":
+		return Action{Op: "play_category", Category: "music"}, false
+	}
+	q := strings.TrimRight(s, "？?")
+	if q == "曲库里有什么" || q == "有哪些歌" || q == "有哪些专辑" || q == "查看曲库" {
+		return Action{Op: "search_library"}, false
+	}
+	if strings.HasPrefix(q, "有哪些") {
+		terms := strings.TrimPrefix(q, "有哪些")
+		if hit, ok := listening(terms); ok {
+			hit.Op = "search_library"
+			return hit, false
+		}
+		if cat := category(terms); cat != "" {
+			return Action{Op: "search_library", Category: cat}, false
+		}
+	}
+	if strings.HasSuffix(q, "有哪些歌") {
+		a = Action{Op: "search_library", Artist: strings.TrimSpace(strings.TrimSuffix(q, "有哪些歌"))}
+		if a.Valid() {
+			return a, false
+		}
+		return Action{}, true
+	}
+	if isQuestion(s) {
+		return Action{}, false
+	}
+	// Only apply negative / quoted / conflicting intent guards to control
+	// phrases. A question like "为什么月亮和太阳不一样" must reach the LLM.
+	rest, request := queryPrefix(s)
+	if !request && !containsAny(s, "不放", "别放", "不要放", "播放", "放点", "放一首", "放儿歌", "放音乐", "放故事", "想听", "下一首", "上一首", "下一个", "上一个", "暂停", "继续", "晚安", "音量", "再听", "换歌", "重播", "休眠", "小声", "大声", "声音小一点", "声音大一点") {
+		return a, false
+	}
+	if containsAny(s, "不要", "不用", "不能", "不想", "不许", "不放", "别放", "别播", "取消", "别换", "别切", "不换", "不播", "没让", "否定", "先", "再放", "然后", "还是", "或者", "、", "“", "”", "「", "」", "‘", "’", "\"", "'", "，", ",", "；", ";", "说") || strings.HasPrefix(s, "不") || strings.HasPrefix(s, "别") {
+		return a, true
+	}
+	if !request {
+		if containsAny(s, "和", "再", "又", "同时", "但", "并", "也") && containsAny(s, "暂停", "继续", "下一首", "上一首", "换歌", "晚安") {
+			return a, true
+		}
+		return a, false
+	}
+	if containsAny(rest, "不许", "不要", "别", "禁止", "同时", "播放", "下一首", "上一首", "暂停", "继续", "晚安", "休眠", "再听", "换歌", "停止", "音量", "再播", "并且", "以及") {
+		return a, true
+	}
+	if cat := category(rest); cat != "" {
+		return Action{Op: "play_category", Category: cat}, false
+	}
+	if a, ok := listening(rest); ok {
+		return a, false
+	}
+	return match(rest)
+}
+
+func category(s string) string {
+	switch s {
+	case "儿歌":
+		return "kids"
+	case "音乐":
+		return "music"
+	case "故事":
+		return "story"
+	}
+	return ""
+}
+
+func match(rest string) (Action, bool) {
+	a := Action{Op: "play_match"}
+	if strings.Contains(rest, "和") && !strings.Contains(rest, "《") {
+		return Action{}, true
+	}
+	// Treat Chinese book-title marks as a name only when the complete
+	// argument is one title, not a quoted command or an extra action.
+	field := &a.Title
+	switch {
+	case strings.HasPrefix(rest, "分组"):
+		field = &a.Album
+		rest = strings.TrimPrefix(rest, "分组")
+	case strings.HasPrefix(rest, "专辑"):
+		field = &a.Album
+		rest = strings.TrimPrefix(rest, "专辑")
+	case strings.HasPrefix(rest, "歌手"):
+		field = &a.Artist
+		rest = strings.TrimSuffix(strings.TrimPrefix(rest, "歌手"), "的歌")
+	case strings.HasSuffix(rest, "的歌"):
+		field = &a.Artist
+		rest = strings.TrimSuffix(rest, "的歌")
+	case strings.HasPrefix(rest, "风格"):
+		field = &a.Genre
+		rest = strings.TrimPrefix(rest, "风格")
+	case strings.HasSuffix(rest, "风格的音乐"):
+		field = &a.Genre
+		rest = strings.TrimSuffix(rest, "风格的音乐")
+	case strings.HasPrefix(rest, "歌曲"):
+		rest = strings.TrimPrefix(rest, "歌曲")
+	case rest == "轻音乐" || rest == "古典" || rest == "爵士" || rest == "摇滚" || rest == "民谣" || rest == "流行" || rest == "摇篮曲" || rest == "纯音乐":
+		field = &a.Genre
+	}
+	rest = strings.TrimSpace(rest)
+	if strings.HasPrefix(rest, "《") && strings.HasSuffix(rest, "》") {
+		rest = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(rest, "《"), "》"))
+	}
+	if strings.ContainsAny(rest, "《》") {
+		return Action{}, true
+	}
+	*field = rest
+	if !a.Valid() {
+		return Action{}, true
+	}
+	return a, false
+}
+
+// Parse an explicit combination of attributes. Unknown words stay part of
+// the song name instead of silently widening a constrained request.
+func listening(rest string) (Action, bool) {
+	a := Action{Op: "play_match"}
+	pick := func(slot *string, words ...string) {
+		for _, w := range words {
+			if strings.Contains(rest, w) {
+				*slot = w
+				rest = strings.Replace(rest, w, "", 1)
+				return
+			}
+		}
+	}
+	for _, keyword := range []string{"我喜欢的", "收藏的"} {
+		if strings.HasPrefix(rest, keyword) {
+			a.Favorite = true
+			rest = strings.TrimPrefix(rest, keyword)
+			break
+		}
+	}
+	pick(&a.Language, "双语", "中文", "英文", "英语")
+	if a.Language == "英语" {
+		a.Language = "英文"
+	}
+	pick(&a.Tempo, "舒缓", "欢快", "适中")
+	pick(&a.Scene, "磨耳朵", "睡前", "安抚", "游戏")
+	pick(&a.Genre, "摇篮曲", "轻音乐", "钢琴", "古典", "爵士", "自然白噪音")
+	pick(&a.Vocal, "纯音乐", "人声")
+	rest = strings.TrimLeft(rest, "的 ")
+	if rest == "儿歌" {
+		a.Category = "kids"
+		rest = ""
+	}
+	if rest == "童谣" || rest == "的童谣" {
+		a.ContentType = "童谣"
+		rest = ""
+	}
+	if a.Scene == "磨耳朵" && a.Category == "" {
+		a.Category = "kids"
+	}
+	if strings.Trim(rest, "的 ") != "" || !a.Valid() {
+		return Action{}, false
+	}
+	return a, true
+}

@@ -1,0 +1,11 @@
+Archive:  ../android/libs/agent.aar
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+      145  1980-00-00 00:00   AndroidManifest.xml
+       54  1980-00-00 00:00   proguard.txt
+    13750  1980-00-00 00:00   classes.jar
+ 18347500  1980-00-00 00:00   jni/armeabi-v7a/libgojni.so
+        0  1980-00-00 00:00   R.txt
+        0  1980-00-00 00:00   res/
+---------                     -------
+ 18361449                     6 files

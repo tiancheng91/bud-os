@@ -1,0 +1,9 @@
+schema: 1
+revision: 3
+locale: zh-CN
+deepseek: {key_ref: deepseek_home}
+chat: {provider: deepseek, model: deepseek-flash, thinking: false}
+asr: {provider: funasr, protocol: funasr-websocket, endpoint_ref: home_asr_ws, mode: 2pass, chunk_size: [5, 10, 5], fallback: none}
+tts: {provider: lan, protocol: lan-tts, endpoint_ref: home_tts, voice_id: Serena, fallback: none}
+wake: {engine: sherpa_onnx, phrase: 你好芽芽, enabled: false}
+timers: {screen_s: 30, idle_s: 900, followup_s: 8}

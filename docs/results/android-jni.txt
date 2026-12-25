@@ -1,0 +1,27 @@
+{"payload":null,"seq":1,"session_id":"e8aef1280a0481f518b83428","turn_id":1,"type":"listening"}
+{"payload":"月亮为什么弯弯的？","seq":2,"session_id":"e8aef1280a0481f518b83428","turn_id":1,"type":"final"}
+{"payload":"月亮绕着地球转，","seq":3,"session_id":"e8aef1280a0481f518b83428","turn_id":1,"type":"text"}
+{"payload":"我们看到的亮面会变化。","seq":4,"session_id":"e8aef1280a0481f518b83428","turn_id":1,"type":"text"}
+{"payload":null,"seq":5,"session_id":"e8aef1280a0481f518b83428","turn_id":1,"type":"done"}
+{"payload":null,"seq":1,"session_id":"e8aef1280a0481f518b83428","turn_id":2,"type":"listening"}
+{"payload":"测试切歌","seq":2,"session_id":"e8aef1280a0481f518b83428","turn_id":2,"type":"final"}
+{"payload":{"command_id":"e8aef1280a0481f518b83428-2-next","op":"next"},"seq":3,"session_id":"e8aef1280a0481f518b83428","turn_id":2,"type":"command"}
+{"payload":"ok","seq":4,"session_id":"e8aef1280a0481f518b83428","turn_id":2,"type":"receipt"}
+{"payload":"已收到播放器回执。","seq":5,"session_id":"e8aef1280a0481f518b83428","turn_id":2,"type":"text"}
+{"payload":null,"seq":6,"session_id":"e8aef1280a0481f518b83428","turn_id":2,"type":"done"}
+{"payload":null,"seq":1,"session_id":"e8aef1280a0481f518b83428","turn_id":3,"type":"listening"}
+{"payload":"测试异常","seq":2,"session_id":"e8aef1280a0481f518b83428","turn_id":3,"type":"final"}
+{"payload":"unavailable","seq":3,"session_id":"e8aef1280a0481f518b83428","turn_id":3,"type":"error"}
+{"payload":null,"seq":1,"session_id":"e8aef1280a0481f518b83428","turn_id":5,"type":"listening"}
+{"payload":"不要换下一首","seq":2,"session_id":"e8aef1280a0481f518b83428","turn_id":5,"type":"final"}
+{"payload":"没有执行操作。","seq":3,"session_id":"e8aef1280a0481f518b83428","turn_id":5,"type":"text"}
+{"payload":null,"seq":4,"session_id":"e8aef1280a0481f518b83428","turn_id":5,"type":"done"}
+{"payload":null,"seq":1,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"listening"}
+{"payload":"测试曲库查询","seq":2,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"final"}
+{"payload":{"command_id":"e8aef1280a0481f518b83428-6-search_library","op":"search_library","genre":"轻音乐"},"seq":3,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"command"}
+{"payload":"ok","seq":4,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"receipt"}
+{"payload":{"command_id":"e8aef1280a0481f518b83428-6-play_match","op":"play_match","genre":"轻音乐"},"seq":5,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"command"}
+{"payload":"ok","seq":6,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"receipt"}
+{"payload":"已收到播放器回执。","seq":7,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"text"}
+{"payload":null,"seq":8,"session_id":"e8aef1280a0481f518b83428","turn_id":6,"type":"done"}
+Kotlin JNI PASS

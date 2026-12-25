@@ -1,0 +1,7 @@
+out/load/./: 7 files pushed, 0 skipped. 23.1 MB/s (20059902 bytes in 0.827s)
+baseline.Baseline load_ms=171 pss_before_kib=7572 pss_after_kib=10530 delta_kib=2958
+mobile.Mobile load_ms=229 pss_before_kib=7580 pss_after_kib=15379 delta_kib=7799
+baseline.Baseline load_ms=221 pss_before_kib=7580 pss_after_kib=10538 delta_kib=2958
+mobile.Mobile load_ms=158 pss_before_kib=7580 pss_after_kib=15354 delta_kib=7774
+baseline.Baseline load_ms=143 pss_before_kib=7580 pss_after_kib=10554 delta_kib=2974
+mobile.Mobile load_ms=202 pss_before_kib=7584 pss_after_kib=15381 delta_kib=7797

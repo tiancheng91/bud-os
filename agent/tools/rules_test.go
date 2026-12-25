@@ -1,0 +1,79 @@
+package tools
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestCatalogRules(t *testing.T) {
+	for phrase, want := range map[string]Action{
+		"播放专辑小星星":        {Op: "play_match", Album: "小星星"},
+		"你好芽芽，播放专辑《小星星》": {Op: "play_match", Album: "小星星"},
+		"放点轻音乐":          {Op: "play_match", Genre: "轻音乐"},
+		"放爵士风格的音乐":       {Op: "play_match", Genre: "爵士"},
+		"播放周杰伦的歌":        {Op: "play_match", Artist: "周杰伦"},
+		"请播放歌曲小星星":       {Op: "play_match", Title: "小星星"},
+		"播放《小星星》":        {Op: "play_match", Title: "小星星"},
+		"查看曲库":           {Op: "search_library"},
+		"有哪些儿歌？":         {Op: "search_library", Category: "kids"},
+		"周杰伦有哪些歌？":       {Op: "search_library", Artist: "周杰伦"},
+		"下一首":            {Op: "next"},
+		"你好芽芽，放儿歌":       {Op: "play_category", Category: "kids"},
+		"声音小一点":          {Op: "quieter"},
+		"再听一遍":           {Op: "repeat"},
+		"晚安":             {Op: "sleep"},
+	} {
+		got, blocked := Rule(phrase)
+		if blocked || !got.Valid() || got != want {
+			t.Errorf("%q got %+v blocked=%v want %+v", phrase, got, blocked, want)
+		}
+	}
+}
+func TestNoAmbiguousPlayback(t *testing.T) {
+	for _, phrase := range []string{"不要切下一首", "别放轻音乐", "不要放轻音乐", "别播放《小星星》", "下一首然后暂停", "暂停和继续", "播放歌曲小星星，下一首", "播放《一》《二》", "“下一首”", "他说播放歌曲小星星", "放点轻音乐或者故事", "播放专辑", "播放http://example.com"} {
+		a, blocked := Rule(phrase)
+		if a.Valid() || !blocked {
+			t.Errorf("unsafe command %q got %+v blocked=%v", phrase, a, blocked)
+		}
+	}
+	for _, phrase := range []string{"为什么月亮和太阳不一样？", "音乐和儿歌有什么不同？", "放学了", "小朋友和小树", "播放音乐有什么好处？", "妈妈说为什么不能暂停？", "下一首是什么意思？", "月亮为什么弯弯的？"} {
+		a, blocked := Rule(phrase)
+		if blocked || a.Valid() || PlaybackRequest(phrase) {
+			t.Errorf("unexpected control %q got %+v blocked=%v", phrase, a, blocked)
+		}
+	}
+}
+func TestSelectors(t *testing.T) {
+	for _, a := range []Action{
+		{Op: "play_match"}, {Op: "search_library", Category: "../music"}, {Op: "open"},
+		{Op: "next", Genre: "轻音乐"}, {Op: "play_category", Artist: "孩子"},
+		{Op: "play_match", Title: "foo\nbar"}, {Op: "play_match", Artist: strings.Repeat("词", 65)},
+	} {
+		if a.Valid() {
+			t.Errorf("invalid selector %+v accepted", a)
+		}
+	}
+	if !(Action{Op: "play_match", Category: "music", Genre: "流行", Artist: "歌手", Album: "专辑", Title: "曲名"}).Valid() {
+		t.Fatal("compound selector rejected")
+	}
+}
+
+func TestListeningRequests(t *testing.T) {
+	for _, r := range []struct {
+		q string
+		a Action
+	}{
+		{"播放我喜欢的歌", Action{Op: "play_match", Favorite: true}},
+		{"猜你喜欢", Action{Op: "recommend"}},
+		{"放点我喜欢的儿歌", Action{Op: "play_match", Category: "kids", Favorite: true}},
+		{"播放收藏的英文儿歌", Action{Op: "play_match", Category: "kids", Favorite: true, Language: "英文"}},
+		{"有哪些英文儿歌？", Action{Op: "search_library", Category: "kids", Language: "英文"}},
+		{"放点舒缓的英文儿歌", Action{Op: "play_match", Language: "英文", Tempo: "舒缓", Category: "kids"}},
+		{"播放磨耳朵的儿歌", Action{Op: "play_match", Scene: "磨耳朵", Category: "kids"}},
+	} {
+		a, b := Rule(r.q)
+		if b || a != r.a {
+			t.Error(r.q, a, b)
+		}
+	}
+}

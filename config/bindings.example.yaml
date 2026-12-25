@@ -1,0 +1,3 @@
+home_asr_http: {url: https://voice.home.example/v1/audio/transcriptions, token_ref: home_device}
+home_asr_ws: {url: wss://voice.home.example/ws, token_ref: home_device}
+home_tts: {url: https://voice.home.example/v1/tools/tts, token_ref: home_device}

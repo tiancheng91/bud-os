@@ -1,0 +1,8 @@
+schema: 1
+revision: 1
+locale: zh-CN
+chat: {provider: mock, model: deepseek-flash, thinking: false}
+asr: {provider: mock, fallback: none}
+tts: {provider: mock, voice_id: stella, fallback: none}
+wake: {engine: sherpa_onnx, phrase: 你好芽芽, enabled: false}
+timers: {screen_s: 30, idle_s: 900, followup_s: 8}

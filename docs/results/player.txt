@@ -1,0 +1,3 @@
+INSTRUMENTATION_RESULT: result=PASS parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel
+INSTRUMENTATION_RESULT: pss_kib=desktop=20806 dialog=26028 player=30509 story=30414 timeout_observed_ms=8182
+INSTRUMENTATION_CODE: -1

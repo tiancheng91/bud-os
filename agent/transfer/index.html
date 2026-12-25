@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>芽芽 · 家长曲库</title>
+<style>
+*{box-sizing:border-box}body{margin:8vh auto;padding:0 22px;max-width:620px;background:#fff9e9;color:#163f35;font:16px/1.6 system-ui,sans-serif}
+h1{font-size:30px;margin:0 0 12px}small{color:#53776c}button,select,input{font:inherit;padding:11px 16px;border:1px solid #bfd6c6;background:white;border-radius:14px;max-width:100%;margin:6px 0}
+button{background:#194f42;color:white;cursor:pointer}section{margin:20px 0;padding:20px;background:#fff;border-radius:22px}li{padding:8px;overflow-wrap:anywhere;border-bottom:1px solid #dce9e0}ul{list-style:none;padding:0}#msg{font-weight:600}
+</style>
+<h1>🌱 芽芽的曲库</h1>
+<small>家长管理 · 仅在可信家庭 Wi-Fi 下使用。HTTP 明文传输，离开设备管理页会结束连接。</small>
+<section id="login"><label>请输入设备显示的临时码<br><input id="code" type="password" maxlength="8" inputmode="numeric" autocomplete="off"></label> <button id="connect">连接</button></section>
+<p id="msg" role="status"></p>
+<section hidden id="library"><label>放入 <select id="category"><option value="kids">儿歌</option><option value="music">音乐</option><option value="story">故事</option></select></label><br>
+<input type="file" multiple accept=".mp3,.wav,.flac,.m4a,.ogg" id="files"><button id="send">依次上传</button><br>
+<small>单个文件最多 128 MiB。遇重名停止，不会覆盖，上传后自动重扫。</small>
+<h2>本地目录</h2><button id="reload">刷新</button><ul id="rows"></ul></section>
+<script>
+const el=id=>document.getElementById(id)
+let key=''
+async function post(path,body,extra={}){
+ const res=await fetch(path,{method:'POST',headers:{'X-Bud-Code':key,...extra},body,cache:'no-store'})
+ if(!res.ok) throw Error(({403:'临时码无效',409:'重名、音频无效或目录不可写',413:'文件过大或为空',429:'设备正忙'})[res.status]||'请求失败')
+ return res
+}
+function message(e){el('msg').textContent=e instanceof TypeError?'连接已关闭，请重新开启管理页':e.message}
+async function refresh(){
+ const data=await (await post('/list')).json()
+ el('login').hidden=true;el('library').hidden=false
+ el('rows').replaceChildren()
+ for(const row of data){const item=document.createElement('li');item.textContent=row;el('rows').append(item)}
+}
+el('connect').onclick=async()=>{key=el('code').value;el('code').value='';el('msg').textContent='';try{await refresh()}catch(e){message(e)}}
+el('reload').onclick=()=>refresh().catch(message)
+el('send').onclick=async()=>{
+ const files=[...el('files').files],cat=el('category').value
+ if(!files.length)return
+ el('send').disabled=true
+ let n=0
+ try{for(const f of files){
+ el('msg').textContent='正在上传 '+f.name
+ await post('/upload',f,{'X-Bud-Name':encodeURIComponent(f.name),'X-Bud-Category':cat});n++
+ }
+ el('msg').textContent='已上传 '+n+' 个文件。请稍后刷新目录。';el('files').value=''
+ }catch(e){message(e)}finally{el('send').disabled=false}
+}
+</script></html>

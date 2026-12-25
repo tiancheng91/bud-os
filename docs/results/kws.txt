@@ -1,0 +1,4 @@
+KWS created
+KWS stream released
+KWS JNI PASS 50 frames 5 decodes after explicit release
+0

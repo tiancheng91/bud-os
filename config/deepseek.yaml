@@ -1,0 +1,9 @@
+schema: 1
+revision: 2
+locale: zh-CN
+deepseek: {key_ref: deepseek_home}
+chat: {provider: deepseek, model: deepseek-flash, thinking: false}
+asr: {provider: deepseek, protocol: deepseek-asr, fallback: none}
+tts: {provider: deepseek, protocol: deepseek-tts, voice_id: stella, fallback: none}
+wake: {engine: sherpa_onnx, phrase: 你好芽芽, enabled: false}
+timers: {screen_s: 30, idle_s: 900, followup_s: 8}

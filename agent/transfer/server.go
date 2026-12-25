@@ -1,0 +1,166 @@
+// Package transfer serves a short-lived, parent-enabled Wi-Fi upload page.
+// The client never supplies a filesystem path or an Android content URI.
+package transfer
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed index.html
+var page []byte
+
+type Store interface {
+	Catalog() string
+	ImportFile(temporary, category, name string) bool
+}
+type Server struct {
+	srv               *http.Server
+	code, host, cache string
+	store             Store
+	failures          atomic.Int32
+	closed            atomic.Bool
+	gate              chan struct{}
+	timer             *time.Timer
+	once              sync.Once
+}
+
+const maxSize = 128 << 20
+
+func Start(ip, cache string, store Store) (*Server, error) {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is4() || !a.IsPrivate() || store == nil {
+		return nil, errors.New("private Wi-Fi address required")
+	}
+	l, err := net.Listen("tcp4", net.JoinHostPort(ip, "0"))
+	if err != nil {
+		return nil, err
+	}
+	return start(l, cache, store)
+}
+func start(l net.Listener, cache string, store Store) (*Server, error) {
+	v, err := rand.Int(rand.Reader, big.NewInt(100000000))
+	if err != nil {
+		l.Close()
+		return nil, err
+	}
+	s := &Server{code: fmt.Sprintf("%08d", v), host: l.Addr().String(), cache: cache, store: store, gate: make(chan struct{}, 1)}
+	s.srv = &http.Server{Handler: s, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 150 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192}
+	s.timer = time.AfterFunc(5*time.Minute, s.Close)
+	go s.srv.Serve(l)
+	return s, nil
+}
+func (s *Server) Address() string { return "http://" + s.host }
+func (s *Server) Code() string    { return s.code }
+func (s *Server) Active() bool    { return !s.closed.Load() }
+func (s *Server) Close()          { s.once.Do(func() { s.closed.Store(true); s.timer.Stop(); s.srv.Close() }) }
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if s.closed.Load() || err != nil || (!peer.Addr().IsPrivate() && !peer.Addr().IsLoopback()) || r.Host != s.host || r.URL.RawQuery != "" {
+		w.WriteHeader(403)
+		return
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != s.Address() {
+		w.WriteHeader(403)
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(page)
+		return
+	}
+	if r.Method != "POST" {
+		w.WriteHeader(405)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Bud-Code")), []byte(s.code)) != 1 {
+		w.WriteHeader(403)
+		if s.failures.Add(1) == 5 {
+			// Revoke immediately but let net/http finish writing this 403.
+			s.closed.Store(true)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+				_ = s.srv.Shutdown(ctx)
+				s.Close()
+			}()
+		}
+		return
+	}
+	select {
+	case s.gate <- struct{}{}:
+		defer func() { <-s.gate }()
+	default:
+		w.WriteHeader(429)
+		return
+	}
+	switch r.URL.Path {
+	case "/list":
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		io.WriteString(w, s.store.Catalog())
+	case "/upload":
+		cat := r.Header.Get("X-Bud-Category")
+		name, e := url.PathUnescape(r.Header.Get("X-Bud-Name"))
+		if e != nil || !valid(name) || (cat != "kids" && cat != "music" && cat != "story") {
+			w.WriteHeader(400)
+			return
+		}
+		if r.ContentLength <= 0 || r.ContentLength > maxSize {
+			w.WriteHeader(413)
+			return
+		}
+		f, e := os.CreateTemp(s.cache, "bud-import-*")
+		if e != nil {
+			w.WriteHeader(507)
+			return
+		}
+		defer os.Remove(f.Name())
+		n, e := io.Copy(f, http.MaxBytesReader(w, r.Body, maxSize))
+		closed := f.Close()
+		if e != nil || closed != nil || n != r.ContentLength || s.closed.Load() || r.Context().Err() != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if !s.store.ImportFile(f.Name(), cat, name) {
+			w.WriteHeader(409)
+			return
+		}
+		w.WriteHeader(201)
+	default:
+		w.WriteHeader(404)
+	}
+}
+func valid(name string) bool {
+	if len(name) < 5 || len(name) > 180 || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name || strings.ContainsAny(name, "/\\:") || strings.Contains(name, "..") {
+		return false
+	}
+	for _, r := range name {
+		if r < 32 || r == 127 || r == '\u202e' || r == '\ufffd' {
+			return false
+		}
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mp3", ".flac", ".m4a", ".ogg", ".wav":
+		return true
+	}
+	return false
+}
