@@ -1,6 +1,7 @@
 schema: 1
 revision: 1
 locale: zh-CN
+background_summary: true
 chat: {provider: mock, model: deepseek-flash, thinking: false}
 asr: {provider: mock, fallback: none}
 tts: {provider: mock, voice_id: stella, fallback: none}

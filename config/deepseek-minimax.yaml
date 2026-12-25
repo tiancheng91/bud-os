@@ -1,0 +1,10 @@
+schema: 1
+revision: 5
+locale: zh-CN
+deepseek: {key_ref: deepseek_home}
+minimax: {key_ref: minimax_home}
+chat: {provider: deepseek, model: deepseek-flash, thinking: false}
+asr: {provider: deepseek, protocol: deepseek-asr, fallback: none}
+tts: {provider: minimax, protocol: minimax-t2a, model: speech-2.8-turbo, voice_id: "Chinese (Mandarin)_Warm_Girl", fallback: none}
+wake: {engine: sherpa_onnx, phrase: 你好芽芽, enabled: false}
+timers: {screen_s: 30, idle_s: 900, followup_s: 8}

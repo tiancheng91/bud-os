@@ -20,7 +20,8 @@ func TestConversationHistory(t *testing.T) {
 	history := func() []providers.Exchange {
 		engine.mu.Lock()
 		defer engine.mu.Unlock()
-		return append([]providers.Exchange(nil), engine.history...)
+		_, turns := engine.window.Snapshot()
+		return turns
 	}
 	for id := int64(1); id <= 7; id++ {
 		if got := run(id, fmt.Sprintf("月亮为什么弯弯的？%d", id)); !strings.Contains(got, "done") {
@@ -34,11 +35,11 @@ func TestConversationHistory(t *testing.T) {
 		t.Fatal(got)
 	}
 	kept := history()
-	if len(kept) != 6 {
-		t.Fatalf("got %d exchanges, want 6", len(kept))
+	if len(kept) != 7 {
+		t.Fatalf("got %d exchanges, want 7", len(kept))
 	}
 	for i, pair := range kept {
-		if pair.Question != fmt.Sprintf("月亮为什么弯弯的？%d", i+2) || pair.Answer == "" {
+		if pair.Question != fmt.Sprintf("月亮为什么弯弯的？%d", i+1) || pair.Answer == "" {
 			t.Fatalf("unexpected exchange at %d", i)
 		}
 	}

@@ -27,9 +27,10 @@ type Service struct {
 	Thinking                                  bool
 }
 type Config struct {
-	Schema, Revision int
-	Locale           string
-	DeepSeek         struct {
+	Schema, Revision  int
+	BackgroundSummary bool `yaml:"background_summary"`
+	Locale            string
+	DeepSeek, MiniMax struct {
 		Key string `yaml:"key_ref"`
 	}
 	Chat, ASR, TTS Service
@@ -57,8 +58,9 @@ type Target struct {
 	URL, Token string
 }
 type Plan struct {
-	Chat, ASR, TTS Target
-	Revision       int
+	BackgroundSummary bool
+	Chat, ASR, TTS    Target
+	Revision          int
 }
 
 func decode(raw []byte, dst any) error {
@@ -120,6 +122,12 @@ func Parse(raw []byte) (Config, error) {
 			if i == 2 && s.Voice != "stella" && s.Voice != "tide" || i != 0 && s.Model != "" {
 				return Config{}, invalid
 			}
+		case "minimax":
+			if i != 2 || s.Protocol != "minimax-t2a" || s.Endpoint != "" ||
+				c.MiniMax.Key == "" || c.MiniMax.Key == c.DeepSeek.Key ||
+				!strings.HasPrefix(s.Model, "speech-") || strings.TrimSpace(s.Voice) == "" {
+				return Config{}, invalid
+			}
 		case "funasr":
 			if i != 1 || s.Endpoint == "" {
 				return Config{}, invalid
@@ -158,13 +166,22 @@ func Parse(raw []byte) (Config, error) {
 
 // Resolve is called once per candidate. Never forward the cloud credential to a paired endpoint.
 func (c Config) Resolve(p Policy) (Plan, error) {
-	plan := Plan{Revision: c.Revision}
+	plan := Plan{Revision: c.Revision, BackgroundSummary: c.BackgroundSummary}
 	for i, t := range []*Target{&plan.Chat, &plan.ASR, &plan.TTS} {
 		t.Service = []Service{c.Chat, c.ASR, c.TTS}[i]
 		if t.Provider == "mock" {
 			continue
 		}
-		if t.Provider == "deepseek" {
+		if t.Provider == "minimax" {
+			if i != 2 || !p.Text {
+				return Plan{}, invalid
+			}
+			t.URL = "https://api.minimax.cn/v1/t2a_v2"
+			t.Token = p.Secrets[c.MiniMax.Key]
+			if t.Token == p.Secrets[c.DeepSeek.Key] {
+				return Plan{}, invalid
+			}
+		} else if t.Provider == "deepseek" {
 			if (i == 1 && !p.Audio) || (i != 1 && !p.Text) {
 				return Plan{}, invalid
 			}
@@ -177,12 +194,12 @@ func (c Config) Resolve(p Policy) (Plan, error) {
 			if t.Protocol == "funasr-websocket" {
 				scheme = "wss"
 			}
-			if !p.Private || !ok || err != nil || u.Scheme != scheme || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || b.Token == "" || b.Token == c.DeepSeek.Key {
+			if !p.Private || !ok || err != nil || u.Scheme != scheme || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || b.Token == "" || b.Token == c.DeepSeek.Key || b.Token == c.MiniMax.Key {
 				return Plan{}, invalid
 			}
 			t.URL = b.URL
 			t.Token = p.Secrets[b.Token]
-			if t.Token == p.Secrets[c.DeepSeek.Key] {
+			if t.Token == p.Secrets[c.DeepSeek.Key] || t.Token == p.Secrets[c.MiniMax.Key] {
 				return Plan{}, invalid
 			}
 		}

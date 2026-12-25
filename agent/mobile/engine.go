@@ -3,6 +3,7 @@ package mobile
 
 import (
 	"bud/config"
+	"bud/dialog"
 	"bud/providers"
 	"bud/tools"
 	"bytes"
@@ -28,7 +29,7 @@ type Engine struct {
 	next    config.Plan
 	current *turn
 	last    int64
-	history []providers.Exchange
+	window  dialog.Window
 	closed  bool
 	timeout time.Duration
 }
@@ -51,6 +52,7 @@ type turn struct {
 	size    int
 	seq     int64
 	history []providers.Exchange
+	summary string
 }
 
 var stale = errors.New("inactive or already submitted")
@@ -96,7 +98,7 @@ func (e *Engine) Configure(raw, bindings, credentialsJSON string, audio, text, p
 		return stale
 	}
 	e.next = plan
-	e.history = nil
+	e.window.Reset()
 	return nil
 }
 func (e *Engine) StartTurn(id int64) error {
@@ -107,7 +109,8 @@ func (e *Engine) StartTurn(id int64) error {
 	}
 	e.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
-	t := &turn{Engine: e, id: id, ctx: ctx, cancel: cancel, plan: e.next, inputs: make(chan input, 24), events: make(chan providers.ASREvent, 32), ack: make(chan string, 1), history: append([]providers.Exchange(nil), e.history...)}
+	t := &turn{Engine: e, id: id, ctx: ctx, cancel: cancel, plan: e.next, inputs: make(chan input, 24), events: make(chan providers.ASREvent, 32), ack: make(chan string, 1)}
+	t.summary, t.history = e.window.Snapshot()
 	e.last = id
 	e.current = t
 	go t.run()
@@ -131,7 +134,7 @@ func (e *Engine) Close() {
 	defer e.mu.Unlock()
 	e.closed = true
 	e.stop()
-	e.history = nil
+	e.window.Reset()
 	e.next = config.Plan{}
 }
 func (e *Engine) SubmitWav(id int64, wav []byte) error {
@@ -342,7 +345,8 @@ func (t *turn) answer(text string) error {
 		_, err := execute("rule", action)
 		return err
 	}
-	var llm providers.LLM = providers.Flash{Target: t.plan.Chat}
+	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary}
+	var responder dialog.Agent = dialog.Local{Model: model, History: t.history, Execute: execute}
 	var answer, sentence strings.Builder
 	count := 0
 	speak := func() error {
@@ -364,7 +368,7 @@ func (t *turn) answer(text string) error {
 			return nil
 		})
 	}
-	err := llm.Stream(t.ctx, t.history, text, func(delta string) error {
+	err := responder.Stream(t.ctx, dialog.Request{SessionID: t.session, TurnID: t.id, Text: text}, func(delta string) error {
 		if !t.active() {
 			return stale
 		}
@@ -382,7 +386,7 @@ func (t *turn) answer(text string) error {
 			}
 		}
 		return nil
-	}, execute)
+	})
 	if err != nil {
 		return err
 	}
@@ -392,10 +396,11 @@ func (t *turn) answer(text string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.current == t && t.ctx.Err() == nil && t.plan.Revision == t.next.Revision {
-		t.Engine.history = append(t.Engine.history, providers.Exchange{Question: text, Answer: answer.String()})
-		if len(t.Engine.history) > 6 {
-			t.Engine.history = t.Engine.history[1:]
+		var summarize dialog.Summarize
+		if t.plan.BackgroundSummary {
+			summarize = model.Summarize
 		}
+		t.window.Add(providers.Exchange{Question: text, Answer: answer.String()}, summarize)
 	}
 	return nil
 }

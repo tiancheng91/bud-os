@@ -1,0 +1,111 @@
+package dialog
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"bud/providers"
+)
+
+func pair(i int) providers.Exchange {
+	return providers.Exchange{Question: fmt.Sprint(i), Answer: strings.Repeat("芽", 350)}
+}
+
+func TestBackgroundKeepsNewTurns(t *testing.T) {
+	var w Window
+	defer w.Reset()
+	start := make(chan []providers.Exchange, 1)
+	release := make(chan struct{})
+	summarize := func(ctx context.Context, _ string, old []providers.Exchange) (string, error) {
+		start <- old
+		select {
+		case <-release:
+			return "在聊小兔子", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	for i := 1; i <= 6; i++ {
+		w.Add(pair(i), summarize)
+	}
+	select {
+	case batch := <-start:
+		if len(batch) != 3 || batch[2] != pair(3) {
+			t.Fatal("wrong cut")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("not scheduled")
+	}
+	w.Add(pair(7), summarize)
+	summary, turns := w.Snapshot()
+	if len(turns) != 7 || turns[0] != pair(1) || summary != "" {
+		t.Fatal("modified before ready")
+	}
+	close(release)
+	until := time.Now().Add(time.Second)
+	for summary == "" && time.Now().Before(until) {
+		summary, turns = w.Snapshot()
+		time.Sleep(time.Millisecond)
+	}
+	if summary != "在聊小兔子" || len(turns) != 4 || turns[0] != pair(4) || turns[3] != pair(7) {
+		t.Fatal("lost concurrent turns")
+	}
+	turns[0] = pair(99)
+	if w.turns[0] != pair(4) {
+		t.Fatal("mutable snapshot")
+	}
+}
+func TestResetAndHardLimit(t *testing.T) {
+	for _, reset := range []bool{true, false} {
+		var w Window
+		canceled := make(chan struct{})
+		f := func(ctx context.Context, _ string, _ []providers.Exchange) (string, error) {
+			<-ctx.Done()
+			close(canceled)
+			return "过期的摘要", nil
+		}
+		for i := 1; i <= 6; i++ {
+			w.Add(pair(i), f)
+		}
+		if reset {
+			w.Reset()
+		} else {
+			for i := 7; i <= 12; i++ {
+				w.Add(pair(i), f)
+			}
+		}
+		select {
+		case <-canceled:
+		case <-time.After(time.Second):
+			t.Fatal("orphan job")
+		}
+		w.Add(pair(13), nil)
+		s, h := w.Snapshot()
+		if s != "" || len(h) > keep+1 || h[len(h)-1] != pair(13) || reset && len(h) != 1 {
+			t.Fatal("old state leaked")
+		}
+		w.Reset()
+	}
+}
+func TestFailedSummaryDoesNotRetryEveryTurn(t *testing.T) {
+	var w Window
+	defer w.Reset()
+	f := func(ctx context.Context, _ string, _ []providers.Exchange) (string, error) {
+		return "", context.DeadlineExceeded
+	}
+	for i := 1; i <= 6; i++ {
+		w.Add(pair(i), f)
+	}
+	deadline := time.Now().Add(time.Second)
+	for w.pending != nil && time.Now().Before(deadline) {
+		w.Snapshot()
+		time.Sleep(time.Millisecond)
+	}
+	w.Add(pair(7), f)
+	if w.pending != nil || len(w.turns) != 7 {
+		t.Fatal("retried immediately or lost history")
+	}
+}

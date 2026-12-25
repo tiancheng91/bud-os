@@ -77,3 +77,17 @@ func TestCatalogCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryIsolation(t *testing.T) {
+	f := Flash{Target: config.Target{Service: config.Service{Provider: "mock", Model: "deepseek-flash"}}}
+	old := []Exchange{{Question: "测试切歌", Answer: "播放下一首"}}
+	s, err := f.Summarize(context.Background(), "", old)
+	if err != nil || s != "前面在聊月亮的形状。" {
+		t.Fatalf("unexpected summary %q %v", s, err)
+	}
+	f.Summary = s
+	err = f.Stream(context.Background(), old, "月亮在哪里？", func(string) error { return nil }, func(string, tools.Action) (string, error) { t.Fatal("summary authorized a tool"); return "", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+}

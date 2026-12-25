@@ -1,0 +1,123 @@
+package dialog
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"bud/providers"
+)
+
+// State belongs to one Engine. The owner serializes Snapshot, Add and Reset.
+// Only immutable copies go to the worker. It never acquires the engine lock.
+type Window struct {
+	turns      []providers.Exchange
+	summary    string
+	pending    *job
+	retryAfter int
+}
+
+type Summarize func(context.Context, string, []providers.Exchange) (string, error)
+type job struct {
+	cut    int
+	cancel context.CancelFunc
+	ready  chan string
+}
+
+const (
+	// Conversation text only. Keep room for system instructions, tools and output.
+	trigger   = 2048
+	hardLimit = 4096
+	keep      = 3
+	maxTurns  = 64
+)
+
+func (w *Window) Reset() {
+	if w.pending != nil {
+		w.pending.cancel()
+	}
+	*w = Window{}
+}
+
+func (w *Window) Snapshot() (string, []providers.Exchange) {
+	w.collect()
+	return w.summary, append([]providers.Exchange(nil), w.turns...)
+}
+
+func (w *Window) collect() {
+	j := w.pending
+	if j == nil {
+		return
+	}
+	select {
+	case s := <-j.ready:
+		w.pending = nil
+		if s == "" {
+			w.retryAfter = len(w.turns) + 3
+			return
+		}
+		// Turns completed while the summary was in flight must survive.
+		w.summary = s
+		w.turns = append([]providers.Exchange(nil), w.turns[j.cut:]...)
+		w.retryAfter = 0
+	default:
+	}
+}
+
+// Conservative estimate for short Chinese dialogue. No tokenizer on the device.
+func cost(v []providers.Exchange) int {
+	total := 0
+	for _, t := range v {
+		total += 12 + utf8.RuneCountInString(t.Question) + utf8.RuneCountInString(t.Answer)
+	}
+	return total
+}
+
+func (w *Window) Add(pair providers.Exchange, summarize Summarize) {
+	if pair.Question == "" || pair.Answer == "" {
+		return
+	}
+	w.collect()
+	w.turns = append(w.turns, pair)
+	n := len(w.turns)
+	units := cost(w.turns) + utf8.RuneCountInString(w.summary)
+	if units > hardLimit || n > maxTurns {
+		// A slow, disabled or failing summary must never stall the next request.
+		// Drop an entire block rather than shifting the prefix on every turn.
+		if w.pending != nil {
+			w.pending.cancel()
+			w.pending = nil
+		}
+		start := n
+		used := 0
+		for start > 0 && n-start < keep {
+			size := cost(w.turns[start-1 : start])
+			if used+size > trigger {
+				break
+			}
+			start--
+			used += size
+		}
+		w.turns = append([]providers.Exchange(nil), w.turns[start:]...)
+		w.retryAfter = 0
+		return
+	}
+	if summarize == nil || w.pending != nil || n < keep+2 || n < w.retryAfter || units < trigger {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	j := &job{cut: n - keep, cancel: cancel, ready: make(chan string, 1)}
+	w.pending = j
+	prev := w.summary
+	batch := append([]providers.Exchange(nil), w.turns[:j.cut]...)
+	go func() {
+		defer cancel()
+		s, err := summarize(ctx, prev, batch)
+		s = strings.TrimSpace(s)
+		if err != nil || ctx.Err() != nil || !utf8.ValidString(s) || utf8.RuneCountInString(s) > 240 {
+			s = ""
+		}
+		j.ready <- s
+	}()
+}

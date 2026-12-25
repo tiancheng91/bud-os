@@ -107,6 +107,9 @@ func (s Speech) Transcribe(ctx context.Context, wav []byte) (string, error) {
 	return v.Text, ctx.Err()
 }
 func (s Speech) Synthesize(ctx context.Context, text, voice string, emit func([]byte) error) error {
+	if s.Protocol == "minimax-t2a" {
+		return s.miniMax(ctx, text, voice, emit)
+	}
 	if s.Protocol != "deepseek-tts" && s.Protocol != "lan-tts" {
 		return ErrProtocol
 	}
