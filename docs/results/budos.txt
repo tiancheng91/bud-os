@@ -1,0 +1,43 @@
+BudOS fd33e2f · Android API 24 / ARMv7 AVD
+scripts/test.sh
+PASS SQLite v1→v2→v3→v4→v5 schema, empty AI cache, version switch, file changed, favorites, overrides, play/skip history, metadata, progress
+PASS profiles, overlay, privacy boundary and invalid settings
+all modules verified
+ok  	bud/config	1.081s
+ok  	bud/mcp	1.016s
+ok  	bud/mobile	1.723s
+ok  	bud/providers	1.145s
+ok  	bud/tagging	1.048s
+ok  	bud/tools	1.027s
+ok  	bud/transfer	1.036s
+PASS default and custom clock, energy scheduling, fade, expiry, resume, invalidation, natural sort
+PASS catalog folders, metadata precedence, manual edits, AI fill, natural order, incremental stamps
+PASS local matching, category, genre, title ties, exact-first ranking and order
+PASS recommendations 4:3:3, all-heard and new tracks, feedback, recency, album rotation, exploration and limits
+go test -race -count=60 ./transfer
+ok  	bud/transfer	1.958s
+scripts/jvm.sh
+Kotlin JNI PASS
+generic QUICK=1
+INSTRUMENTATION_RESULT: device=PASS generic profile, Keystore replace/reopen/clear, TEN VAD 0/0/1
+INSTRUMENTATION_RESULT: result=PASS device checks
+INSTRUMENTATION_CODE: -1
+d10
+INSTRUMENTATION_RESULT: device=PASS d10 profile, Keystore replace/reopen/clear, TEN VAD 0/0/1
+INSTRUMENTATION_RESULT: result=PASS parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel
+INSTRUMENTATION_RESULT: pss_kib=desktop=31168 dialog=35609 player=39513 story=38305 timeout_observed_ms=8193
+INSTRUMENTATION_CODE: -1
+Local debug build SHA-256 (CI generates its own signing key)
+49987a21faac9542bc05df0959973c1994bf0d181deb0d6da7a6e4f73f2bb4dd  BudOS-0.4-d10-debug.apk
+8583b61bb8d54b2f3a2fff390c8dd3bd510d43245c09abdad69563de3ada9b41  BudOS-0.4-debug.apk
+46b1abb6fb4bdf25ea835fd4b98b003d582639b855fffe0d03b040ba989c3246  BudOS-0.4-d10-agent.aar
+scripts/vad-compare.sh
+ten silent segments=0 ms=5290
+ten click segments=0 ms=4683
+segment 7936 48640
+ten speech segments=1 ms=5349
+silero silent segments=0 ms=16411
+silero click segments=0 ms=16927
+segment 7680 48128
+silero speech segments=1 ms=17415
+PASS
