@@ -69,7 +69,7 @@ internal class VoiceAgent(
                 val agent = VoiceProfile.openStory(context, this)
                 narrator = agent
                 if (current(id)) agent.startStory(id, topic)
-            }.onFailure { report(id, "云故事暂时不可用，请家长检查密钥") }
+            }.onFailure { report(id, "芽芽讲故事暂时不可用，请家长检查密钥") }
         }
     }
 

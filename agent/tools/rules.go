@@ -38,6 +38,21 @@ type Action struct {
 	Genre    string `json:"genre,omitempty"`
 }
 
+// Story topics are short creative briefs, never paths, contact details or system text.
+var privateTopic = regexp.MustCompile(`[0-9０-９]{5}|https?[:：]|www[.]|手机号|身份证|家庭住址|密码|密钥`)
+
+func ValidStoryTopic(s string) bool {
+	if s == "" || !utf8.ValidString(s) || strings.TrimSpace(s) != s || utf8.RuneCountInString(s) > 64 || privateTopic.MatchString(strings.ToLower(s)) {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) && !strings.ContainsRune(" ，。！？、：；,.!?‘’“”《》-—", r) {
+			return false
+		}
+	}
+	return strings.IndexFunc(s, unicode.IsLetter) >= 0
+}
+
 func (a Action) Valid() bool {
 	switch a.Category {
 	case "", "kids", "music", "story":
@@ -62,7 +77,7 @@ func (a Action) Valid() bool {
 			return a.Seconds >= 10 && a.Seconds <= 86400 && a.At == "" || a.Seconds == 0 && alarmTime.MatchString(a.At)
 		}
 		if a.Op == "cloud_story" {
-			return a.Seconds == 0 && a.At == "" && (a.Note == "月亮" || a.Note == "森林" || a.Note == "大海")
+			return a.Seconds == 0 && a.At == "" && ValidStoryTopic(a.Note)
 		}
 		return a.Seconds == 0 && a.At == "" && (a.Note == "" || a.Op == "reminder_cancel")
 	}

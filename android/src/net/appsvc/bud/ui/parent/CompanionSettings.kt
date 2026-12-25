@@ -39,7 +39,7 @@ internal class CompanionSettings(home: Home, private val s: Session, private val
             toggle(Skill.SPEAK,R.drawable.u_mic)
             toggle(Skill.ENGLISH,R.drawable.u_headphones)
             val cloud = prefs.getBoolean(VoiceProfile.CLOUD,false)
-            item(R.drawable.u_book,"云故事书",checked = cloud) {
+            item(R.drawable.u_book,"芽芽讲故事",checked = cloud) {
                 if (!cloud && ParentKey(home).fingerprint == null) message("请在 AI 语音与对话里先保存密钥")
                 else {
                     prefs.edit().putBoolean(VoiceProfile.CLOUD,!cloud).apply()
@@ -48,7 +48,7 @@ internal class CompanionSettings(home: Home, private val s: Session, private val
                 }
             }
         }
-        note("关闭专项引导仍可普通聊天。云故事书与「允许云故事」共用授权，由 DeepSeek 生成和朗读，可能收费。")
+        note("关闭专项引导仍可普通聊天。芽芽讲故事可能占用较多 AI 语音生成额度。")
         note("生活小工具")
         card {
             toggle(Skill.CLOCK,R.drawable.u_sun)
@@ -61,7 +61,7 @@ internal class CompanionSettings(home: Home, private val s: Session, private val
     fun birthday(body: LinearLayout, back: () -> Unit) = with(body) {
         home.window.addFlags(FLAG_SECURE)
         val date = prefs.getString(ChildAge.KEY,null)
-        note("只保存在这台设备，在线对话和云故事只使用大致阶段。")
+        note("只保存在这台设备，在线对话和芽芽讲故事只使用大致阶段。")
         val picker = DatePicker(home, null, 0, R.style.BirthdayPicker).apply {
             maxDate = System.currentTimeMillis()
             minDate = Calendar.getInstance().apply { add(Calendar.YEAR,-18) }.timeInMillis

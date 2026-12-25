@@ -50,6 +50,7 @@ func client(rt http.RoundTripper) *http.Client {
 }
 
 type Speech struct {
+	Meter Meter
 	config.Target
 	Transport http.RoundTripper
 }
@@ -104,6 +105,13 @@ func (s Speech) Transcribe(ctx context.Context, wav []byte) (string, error) {
 	if e != nil || len(b) > 16384 || json.Unmarshal(b, &v) != nil {
 		return "", ErrProtocol
 	}
+	if s.Protocol == "deepseek-asr" {
+		ms := v.Duration
+		if ms <= 0 || ms > 15000 {
+			ms = int64(len(wav)-44+31) / 32
+		}
+		s.Meter.Count("asr", (ms+999)/1000)
+	}
 	return v.Text, ctx.Err()
 }
 func (s Speech) Synthesize(ctx context.Context, text, voice string, emit func([]byte) error) error {
@@ -125,6 +133,9 @@ func (s Speech) synthesize(ctx context.Context, text, voice string, emit func([]
 		return e
 	}
 	defer r.Close()
+	if s.Protocol == "deepseek-tts" {
+		s.Meter.Count("tts", speechUnits(text))
+	}
 	// HTTP chunks can split an int16 sample. Carry one byte, never pad it.
 	buf := make([]byte, 4096)
 	carry, total := 0, 0

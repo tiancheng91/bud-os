@@ -1,3 +1,4 @@
+import net.appsvc.bud.voice.Usage
 import net.appsvc.bud.catalog.natural
 import net.appsvc.bud.playback.Clock
 import net.appsvc.bud.playback.Snapshot
@@ -6,6 +7,10 @@ import net.appsvc.bud.voice.ChildAge
 import java.util.GregorianCalendar
 
 fun main() {
+    check(Usage(seconds=3600, characters=10000).estimate()=="¥1.8900")
+    check(Usage(uncached=1000000,cached=1000000,output=1000000).estimate()=="¥5.0200 ～ ¥10.0400")
+    check(Usage(missing=1).estimate()=="暂无估价")
+    println("PASS daily usage cost and missing receipts")
     val today = GregorianCalendar(2025,1,28,12,0)
     check(ChildAge.months(null,today)==null)
     check(ChildAge.months("2024-02-29",today)==12)

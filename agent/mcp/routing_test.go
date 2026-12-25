@@ -43,6 +43,8 @@ func TestSkillDispatch(t *testing.T) {
 		{"还有哪些提醒", "", "", "reminder_list"},
 		{"取消提醒", "", "", "reminder_cancel"},
 		{"现在几点", "", "", "time_now"},
+		{"给我讲个故事", "storybook", `{"topic":"自动"}`, "cloud_story"},
+		{"我想听一个小鸭子第一次坐火车的睡前故事", "storybook", `{"topic":"小鸭子第一次坐火车，睡前"}`, "cloud_story"},
 		{"讲个森林故事", "storybook", `{"topic":"森林"}`, "cloud_story"},
 		{"三只小鸭又来两只一共几只", "calculator", `{"expression":"3+2"}`, ""},
 	} {
@@ -63,7 +65,7 @@ func TestSkillDispatch(t *testing.T) {
 			}
 		})
 	}
-	for _, q := range []string{"播放本地故事书", "为什么天气会变冷", "调一下音量还剩多少", "放儿歌"} {
+	for _, q := range []string{"播放本地故事书", "播放故事", "播放小鸭子讲故事", "放个故事", "为什么天气会变冷", "调一下音量还剩多少", "放儿歌"} {
 		if _, matched, _ := Utilities(context.Background(), enabled, q, nil, nil); matched {
 			t.Errorf("unexpected skill for %s", q)
 		}

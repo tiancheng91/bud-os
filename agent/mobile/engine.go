@@ -27,6 +27,7 @@ type Callback interface {
 	OnPCM(turnID int64, pcm []byte)
 }
 type Engine struct {
+	meter              providers.Meter
 	gate               PlaybackGate
 	cheerful, varied   bool
 	lastWake, lastPlay int32
@@ -260,7 +261,7 @@ func (t *turn) listen() (string, error) {
 			if a.Provider == "mock" {
 				return "月亮为什么是弯的？", nil
 			}
-			var asr providers.ASR = providers.Speech{Target: a}
+			var asr providers.ASR = providers.Speech{Target: a, Meter: t.meter}
 			return asr.Transcribe(t.ctx, in.data)
 		}
 	}
@@ -320,6 +321,7 @@ func (t *turn) answer(text string) error {
 		return nil
 	}
 	t.emit("final", text)
+	t.meter.Count("turn", 1)
 	// Only one physical action per turn, even if the model changes call IDs.
 	fired, queried := false, false
 	execute := func(id string, a tools.Action) (string, error) {
@@ -352,7 +354,7 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 	}
-	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
+	model := providers.Flash{Target: t.plan.Chat, Meter: t.meter, Summary: t.summary, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
 	if line, matched, err := mcp.Utilities(t.ctx, t.profile, text, model.Choose, execute); matched {
 		if err == nil && t.active() {
 			t.utilityReply(line)
@@ -402,7 +404,7 @@ func (t *turn) answer(text string) error {
 	lines := make(chan string, 12)
 	spoken := make(chan error, 1)
 	go func() {
-		voice := providers.Speech{Target: t.plan.TTS}
+		voice := providers.Speech{Target: t.plan.TTS, Meter: t.meter}
 		firstSpoken := true
 		for line := range lines {
 			if t.plan.TTS.Provider == "mock" {

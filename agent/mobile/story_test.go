@@ -36,6 +36,12 @@ func TestCloudStory(t *testing.T) {
 			s := &sink{make(chan event, 32), make(chan []byte, 32)}
 			e, err := OpenVoice(string(raw), []byte("test"), stage, s)
 			check(t, err)
+			usage := new(testUsage)
+			check(t, e.SetUsageSink(usage))
+			topic := map[string]string{"listen": "自动", "speak": "小鸭坐火车，睡前"}[stage]
+			if topic == "" {
+				topic = "月亮"
+			}
 			var chat, synth atomic.Int32
 			first := make(chan struct{})
 			stopped := make(chan struct{})
@@ -52,7 +58,7 @@ func TestCloudStory(t *testing.T) {
 						Thinking struct{ Type string }
 					}
 					hint := map[string]string{"listen": "听声音", "speak": "学说话", "explore": "侧重探索"}[stage]
-					if json.Unmarshal(body, &req) != nil || len(req.Messages) != 2 || len(req.Tools) != 0 || req.Thinking.Type != "disabled" || !strings.Contains(req.Messages[0].Content, "儿童安全规则") || !strings.Contains(req.Messages[0].Content, hint) || req.Messages[1].Content != "月亮" {
+					if json.Unmarshal(body, &req) != nil || len(req.Messages) != 2 || len(req.Tools) != 0 || req.Thinking.Type != "disabled" || !strings.Contains(req.Messages[0].Content, "儿童安全规则") || !strings.Contains(req.Messages[0].Content, hint) || req.Messages[1].Content != topic {
 						t.Error("story must be isolated and use the chosen stage")
 					}
 					if mode == "offline" {
@@ -110,14 +116,14 @@ data: [DONE]
 			e.next.ASR.URL = srv.URL + "/asr"
 			e.next.Chat.URL = srv.URL
 			e.next.TTS.URL = srv.URL + "/voice"
-			if e.StartStory(1, "任意输入") == nil {
-				t.Fatal("freeform request accepted")
+			if e.StartStory(1, "非法\n输入") == nil {
+				t.Fatal("invalid request accepted")
 			}
 			gate := &blockedPlayback{make(chan struct{}), make(chan struct{})}
 			if mode == "queued" {
 				check(t, e.SetPlaybackGate(gate))
 			}
-			check(t, e.StartStory(1, "月亮"))
+			check(t, e.StartStory(1, topic))
 			if mode == "queued" {
 				select {
 				case <-gate.waiting:
@@ -161,7 +167,7 @@ data: [DONE]
 				if synth.Load() != 0 || !strings.Contains(log, "error=") {
 					t.Fatal(log)
 				}
-			} else if synth.Load() != 2 || len(s.pcm) != 2 || log != "story_line="+start+";story_line="+rest+";done=<nil>;" {
+			} else if usage.stories.Load() != 1 || usage.turns.Load() != 0 || synth.Load() != 2 || len(s.pcm) != 2 || log != "story_line="+start+";story_line="+rest+";done=<nil>;" {
 				t.Fatal(log)
 			}
 		})

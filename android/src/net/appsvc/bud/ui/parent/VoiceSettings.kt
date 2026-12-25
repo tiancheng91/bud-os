@@ -115,7 +115,7 @@ internal class VoiceSettings(
             note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读。长对话会在后台生成摘要，可能产生费用。")
         }
         card {
-            item(R.drawable.u_book, "允许云故事", checked = flag(VoiceProfile.CLOUD)) {
+            item(R.drawable.u_book, "允许芽芽讲故事", checked = flag(VoiceProfile.CLOUD)) {
                 if (!flag(VoiceProfile.CLOUD) && !saved) toast("请先保存 DeepSeek 密钥")
                 else {
                     set(VoiceProfile.CLOUD, !flag(VoiceProfile.CLOUD))
@@ -123,7 +123,7 @@ internal class VoiceSettings(
                     panel.refreshSettings()
                 }
             }
-            note("在「故事」选主题，DeepSeek 会现编并朗读一篇，可能收费。不需要开麦。内容由 AI 生成，建议家长陪听。")
+            note("每次联网现编一篇，无需开麦。可能占用较多 AI 语音生成额度。")
         }
         card {
             item(R.drawable.u_book, "对话记录", if (s.conversations.enabled) "保存中" else "未开启") {
@@ -136,7 +136,7 @@ internal class VoiceSettings(
         home.window.addFlags(FLAG_SECURE)
         val key = ParentKey(home.applicationContext)
         note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
-        note("密钥只加密保存在本机。更新后需重新开启在线对话或云故事。")
+        note("密钥只加密保存在本机。更新后需重新开启在线对话或芽芽讲故事。")
         val input = field("输入新密钥", limit = 1025).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO

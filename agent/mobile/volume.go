@@ -22,7 +22,7 @@ func (t *turn) volumeReply(receipt string) {
 	ctx, cancel := context.WithTimeout(t.ctx, 4*time.Second)
 	defer cancel()
 	// Spell out the unit rather than relying on speech normalization of '%'.
-	_ = (providers.Speech{Target: t.plan.TTS}).Synthesize(ctx, "已调到百分之"+raw+"。", t.plan.TTS.Voice, func(pcm []byte) error {
+	_ = (providers.Speech{Target: t.plan.TTS, Meter: t.meter}).Synthesize(ctx, "已调到百分之"+raw+"。", t.plan.TTS.Voice, func(pcm []byte) error {
 		if !t.active() {
 			return stale
 		}

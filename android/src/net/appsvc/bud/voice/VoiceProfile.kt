@@ -47,6 +47,7 @@ internal object VoiceProfile {
         return ParentKey(context).withKey { Mobile.openVoice(profile, it, stage.id, callback) }.also {
             try {
                 if (callback is mobile.PlaybackGate) it.setPlaybackGate(callback)
+                it.setUsageSink(UsageLog.get(context))
                 it.setSkills(band(prefs), enabled.joinToString(","))
                 it.setReplyStyle(prefs.getBoolean(CHEERFUL,true),true)
             }

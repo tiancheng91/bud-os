@@ -21,6 +21,6 @@ func (f Flash) Choose(ctx context.Context, prompt string, tool fantasy.AgentTool
 	}
 	a := fantasy.NewAgent(model, fantasy.WithSystemPrompt(safety+decision),
 		fantasy.WithTools(tool), fantasy.WithMaxRetries(0), fantasy.WithProviderOptions(quickReply()), fantasy.WithMaxOutputTokens(128), fantasy.WithStopConditions(fantasy.StepCountIs(1)))
-	_, err = a.Stream(ctx, fantasy.AgentStreamCall{Prompt: prompt})
+	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: prompt})
 	return err
 }

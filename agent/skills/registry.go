@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-//go:embed */prompt.txt
+//go:embed */prompt.txt storybook/styles.txt
 var prompts embed.FS
 
 type Profile struct {
@@ -47,15 +47,28 @@ func (p Profile) Enabled(id string) bool {
 	return p.on[id]
 }
 func read(name string) string { b, _ := prompts.ReadFile(name + "/prompt.txt"); return string(b) }
-func (p Profile) Story() string {
-	length := "约一百五十到一百八十个字。"
-	switch p.band {
-	case "baby":
-		length = "约六十到九十个字。"
-	case "words", "phrases":
-		length = "约一百到一百三十个字。"
+
+// Story uses only a coarse band. A manual stage fills in when no birthday is set.
+func (p Profile) Story(stage string) string {
+	band := p.band
+	if band == "" {
+		switch stage {
+		case "speak":
+			band = "phrases"
+		case "explore":
+			band = "curious"
+		default:
+			band = "baby"
+		}
 	}
-	return read("storybook") + hints[p.band] + length
+	styles, _ := prompts.ReadFile("storybook/styles.txt")
+	for _, line := range strings.Split(string(styles), "\n") {
+		key, style, ok := strings.Cut(line, "|")
+		if ok && key == band {
+			return read("storybook") + hints[band] + "【篇幅与风格】" + style
+		}
+	}
+	return read("storybook") + hints[band]
 }
 func (p Profile) Hint(q string) string {
 	hint := hints[p.band]

@@ -11,6 +11,13 @@ fun main() {
         override fun onEvent(value: String) { events.add(value) }
         override fun onPCM(id: Long, data: ByteArray) { error("mock should be silent") }
     })
+    check(Mobile.validStoryTopic("小鸭坐火车") && !Mobile.validStoryTopic("123456789"))
+    val turns = java.util.concurrent.atomic.AtomicLong()
+    engine.setUsageSink(object : UsageSink {
+        override fun onUsage(kind:String, units:Long, cached:Long, output:Long) {
+            if (kind == "turn") turns.addAndGet(units)
+        }
+    })
     fun ask(id: Long, question: String, receipt:String="ok"): List<String> {
         if(receipt=="ok")engine.startTurn(id)
         else engine.startVoiceTurn(id,System.getProperty("java.io.tmpdir"))
@@ -31,6 +38,7 @@ fun main() {
     }
     try {
         check(ask(1,"月亮为什么弯弯的？").count { it.contains("\"type\":\"text\"") } == 2)
+        check(turns.get() == 1L)
         val tool = ask(2,"测试切歌")
         check(tool.count { it.contains("\"op\":\"next\"") } == 1 && tool.any { it.contains("已收到播放器回执") })
         check(ask(3,"测试异常").last().contains("error"))

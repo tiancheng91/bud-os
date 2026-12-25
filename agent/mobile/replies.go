@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"bud/config"
+	"bud/providers"
 	"context"
 	"math/rand/v2"
 	"os"
@@ -103,13 +104,20 @@ func (b *ReplyBank) Cached(index int32) bool {
 	return phrase != "" && b.ctx.Err() == nil && readReply(replyPath(b.target, b.dir, phrase)) != nil
 }
 func (b *ReplyBank) Prepare(index int32) ([]byte, error) {
+	return b.PrepareMetered(index, nil)
+}
+func (b *ReplyBank) PrepareMetered(index int32, s UsageSink) ([]byte, error) {
+	var meter providers.Meter
+	if s != nil {
+		meter = s.OnUsage
+	}
 	phrase := ReplyText(index, b.cheerful)
 	if phrase == "" || b.ctx.Err() != nil {
 		return nil, invalid
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 8*time.Second)
 	defer cancel()
-	pcm := synthesizeReply(ctx, b.target, b.dir, phrase, func() bool { return ctx.Err() == nil })
+	pcm := synthesizeReply(ctx, b.target, b.dir, phrase, func() bool { return ctx.Err() == nil }, meter)
 	if ctx.Err() != nil || len(pcm) == 0 {
 		return nil, invalid
 	}

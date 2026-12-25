@@ -1,5 +1,6 @@
 package net.appsvc.bud.ui.child
 
+import mobile.Mobile
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
@@ -60,6 +61,7 @@ internal class LibraryPage(
     private var searchJob: Future<*>? = null
     private var serial = 0
     private var searchField: EditText? = null
+    private var storyField: EditText? = null
     private var keyword = ""
     private var category = 0
     private var albumsOnly = false
@@ -80,6 +82,7 @@ internal class LibraryPage(
         root.addView(header, match, square)
         root.addView(tabs, match, square)
         list.addHeaderView(intro, null, false)
+        list.itemsCanFocus = true
         list.adapter = rows
         list.divider = null
         list.isVerticalScrollBarEnabled = true
@@ -113,7 +116,7 @@ internal class LibraryPage(
     }
 
     private fun hideKeyboard() {
-        val input = searchField ?: return
+        val input = storyField?.takeIf { it.hasFocus() } ?: searchField ?: return
         home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
         input.clearFocus()
     }
@@ -132,6 +135,8 @@ internal class LibraryPage(
     }
 
     private fun reload() {
+        if (storyField != null) hideKeyboard()
+        storyField = null
         header.removeAllViews()
         tabs.removeAllViews()
         header.addView(button(R.drawable.u_left, "返回", ::navigateBack), square, square)
@@ -231,30 +236,60 @@ internal class LibraryPage(
             background = box("#e8e3fa", 18)
             pad(dp(10),dp(5))
         }
-        val topics = panel().apply { visibility=View.GONE }
-        val title = text("云故事  ·  选个主题",16,"#534180").apply {
-            gravity=Gravity.CENTER
-            tap("云故事") {
-                val expand=topics.visibility!=View.VISIBLE
-                topics.visibility=if(expand)View.VISIBLE else View.GONE
-                text=if(expand)"点一个，讲一篇  ·  收起" else "云故事  ·  选个主题"
+        val actions = panel().apply { visibility = View.GONE }
+        val custom = panel(true).apply { visibility = View.GONE }
+        val title = chip(R.drawable.u_book, "芽芽讲故事", "#534180", size = 16) {
+            hideKeyboard()
+            custom.visibility = View.GONE
+            actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        card.addView(title, match, square)
+        actions.addView(chip(R.drawable.u_play, "讲一个", cream, "#645392") {
+            home.tellStory("自动")
+        }, flex(square))
+        actions.space(dp(6))
+        actions.addView(chip(R.drawable.u_book, "指定主题", "#534180", "#fffbf1") {
+            actions.visibility = View.GONE
+            custom.visibility = View.VISIBLE
+            val field = storyField ?: EditText(home).apply {
+                isFocusableInTouchMode = true
+                hint = "比如，小鸭坐火车"
+                contentDescription = "故事主题"
+                isSaveEnabled = false
+                setSingleLine()
+                filters = arrayOf(InputFilter.LengthFilter(64))
+                imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                setTextColor(color(ink))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 15f * viewport.unit)
+            }.also { input ->
+                storyField = input
+                custom.addView(input, match, square)
+                custom.addView(label("主题会联网发送，请勿填写隐私", 12, muted, false, 2), match, wrap)
+                custom.space(dp(6))
+                custom.addView(chip(R.drawable.u_play, "开始讲", cream, "#645392") {
+                    val brief = input.text.toString().trim()
+                    if (!Mobile.validStoryTopic(brief)) {
+                        input.error = "请写一个简短主题，不含联系方式或特殊符号"
+                    } else {
+                        hideKeyboard()
+                        home.tellStory(brief)
+                    }
+                }, match, square)
             }
-        }
-        card.addView(title,match,square)
-        for (topic in listOf("月亮","森林","大海")) {
-            if (topics.childCount>0) topics.space(dp(6))
-            topics.addView(text(topic,15,"#534180").apply {
-                gravity=Gravity.CENTER
-                background=box("#fffbf1",18)
-                tap("听${topic}的故事"){ home.tellStory(topic) }
-            },flex(square))
-        }
-        card.addView(topics,match,square)
+            field.post {
+                if (field.isAttachedToWindow && field.requestFocus())
+                    home.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+            }
+        }, flex(square))
+        card.addView(actions, match, square)
+        card.addView(custom, match, wrap)
         intro.addView(card,match,wrap)
         intro.space(dp(8))
     }
 
     private fun show(tracks: List<Song>, emptyHint: String) {
+        if (storyField != null) hideKeyboard()
+        storyField = null
         intro.removeAllViews()
         val browsing = searchField == null && category in 0..2
         val selectedAlbum = if (browsing) album else null

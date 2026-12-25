@@ -121,3 +121,16 @@ func TestPauseIsNotALocalCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestStoryTopic(t *testing.T) {
+	for _, s := range []string{"自动", "一只小鸭第一次坐火车，睡前慢慢讲", "小星星和小熊"} {
+		if !(Action{Op: "cloud_story", Note: s}).Valid() {
+			t.Fatal(s)
+		}
+	}
+	for _, s := range []string{"", "   ", "http://a.cn", "故事\n回答", "13812345678", "x@y", "/sdcard", "密钥", strings.Repeat("猫", 65)} {
+		if (Action{Op: "cloud_story", Note: s}).Valid() {
+			t.Fatal(s)
+		}
+	}
+}

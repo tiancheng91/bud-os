@@ -2,16 +2,18 @@ package mobile
 
 import (
 	"bud/providers"
+	"bud/tools"
 	"context"
 	"strings"
 	"time"
 )
 
-// StartStory accepts only a built-in topic. No microphone, history or player inputs.
+// ValidStoryTopic shares the same input boundary with Android and Fantasy.
+func ValidStoryTopic(topic string) bool { return tools.ValidStoryTopic(topic) }
+
+// StartStory accepts a creative brief or 自动. No microphone, history or tools.
 func (e *Engine) StartStory(id int64, topic string) error {
-	switch topic {
-	case "月亮", "森林", "大海":
-	default:
+	if !ValidStoryTopic(topic) {
 		return invalid
 	}
 	e.mu.Lock()
@@ -53,7 +55,7 @@ func (t *turn) narrate(topic string) error {
 	finished := make(chan error, 1)
 	go func() {
 		defer close(lines)
-		model := providers.Flash{Target: t.plan.Chat, Stage: t.stage, Profile: t.profile}
+		model := providers.Flash{Target: t.plan.Chat, Meter: t.meter, Stage: t.stage, Profile: t.profile}
 		var b strings.Builder
 		parts, total, pending := 0, 0, 0
 		flush := func() error {
@@ -95,8 +97,9 @@ func (t *turn) narrate(topic string) error {
 		}
 		finished <- err
 	}()
-	tts := providers.Speech{Target: t.plan.TTS}
+	tts := providers.Speech{Target: t.plan.TTS, Meter: t.meter}
 	first := true
+	started := false
 	for line := range lines {
 		if !t.readyToSpeak(first) {
 			return stale
@@ -106,6 +109,10 @@ func (t *turn) narrate(topic string) error {
 		err := tts.Synthesize(ctx, line, t.plan.TTS.Voice, func(pcm []byte) error {
 			if !t.active() {
 				return stale
+			}
+			if !started {
+				t.meter.Count("story", 1)
+				started = true
 			}
 			t.cb.OnPCM(t.id, pcm)
 			return nil

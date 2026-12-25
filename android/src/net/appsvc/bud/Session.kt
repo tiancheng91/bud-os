@@ -703,7 +703,7 @@ class Session: Service() {
         openHome=false
         cloudStory=true
         phase=Phase.PROCESSING
-        chat="芽芽在想一个关于${topic}的故事…"
+        chat="芽芽正在编故事…"
         updateWakePolicy()
         voiceOutput.start(id,voiceGain())
         if (runCatching { promote() }.isFailure) {
@@ -821,7 +821,7 @@ class Session: Service() {
 
     internal fun startRequestedStory(topic: String): Boolean {
         if (!visible || inParentPanel || !prefs.getBoolean(VoiceProfile.CLOUD,false) ||
-            topic !in listOf("月亮","森林","大海")) return false
+            !mobile.Mobile.validStoryTopic(topic)) return false
         endChat()
         tellStory(topic)
         return true

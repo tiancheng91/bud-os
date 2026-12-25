@@ -7,15 +7,15 @@ import (
 	"context"
 	_ "embed"
 	"regexp"
-	"strings"
 )
 
 const Name = "storybook"
 
-var request = regexp.MustCompile("(云故事|故事书|编.{0,6}故事|讲.{0,10}(月亮|森林|大海).{0,4}故事|听.{0,10}(月亮|森林|大海).{0,4}故事)")
+var request = regexp.MustCompile(`(讲|编|创作|写|说|想听|听个|听一个|来个|来一个).{0,80}故事|故事.{0,40}(讲给我听|给我讲|编一个)|云故事`)
+var local = regexp.MustCompile(`本地|曲库|播放|放个|放一个|放首|放故事|放点|听专辑`)
 
 func Match(q string) bool {
-	return !strings.Contains(q, "本地") && request.MatchString(q)
+	return !local.MatchString(q) && request.MatchString(q)
 }
 
 type input struct {

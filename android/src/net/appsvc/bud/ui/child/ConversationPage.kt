@@ -72,7 +72,7 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
         } else if (prompt?.waiting == true) {
             mascot.display(BudMotion.Mood.LISTEN)
         }
-        val title=if(session.cloudStory)"云故事" else if(chat)"和芽芽聊聊" else "亲子故事时间"
+        val title=if(session.cloudStory)"芽芽讲故事" else if(chat)"和芽芽聊聊" else "亲子故事时间"
         return line().apply{
             background=wash(if(chat)"#c6edfb" else "#e2dcfe",cream)
             put(header(title,home::back),MATCH_PARENT,viewport.header)

@@ -104,7 +104,7 @@ func (t *turn) brief(phrase string) {
 }
 
 func (t *turn) shortAudio(ctx context.Context, dir, phrase string) []byte {
-	return synthesizeReply(ctx, t.plan.TTS, dir, phrase, t.active)
+	return synthesizeReply(ctx, t.plan.TTS, dir, phrase, t.active, t.meter)
 }
 func replyPath(v config.Target, dir, phrase string) string {
 	// Only app-private storage. Credentials and voice input are never persisted.
@@ -121,7 +121,7 @@ func readReply(path string) []byte {
 	}
 	return nil
 }
-func synthesizeReply(ctx context.Context, v config.Target, dir, phrase string, active func() bool) []byte {
+func synthesizeReply(ctx context.Context, v config.Target, dir, phrase string, active func() bool, meter providers.Meter) []byte {
 	if v.Provider == "mock" || ctx.Err() != nil || !active() {
 		return nil
 	}
@@ -130,7 +130,7 @@ func synthesizeReply(ctx context.Context, v config.Target, dir, phrase string, a
 		return pcm
 	}
 	var pcm []byte
-	speech := providers.Speech{Target: v}
+	speech := providers.Speech{Target: v, Meter: meter}
 	err := speech.Synthesize(ctx, phrase, v.Voice, func(chunk []byte) error {
 		if len(pcm)+len(chunk) > maxWakeBytes || !active() {
 			return invalid

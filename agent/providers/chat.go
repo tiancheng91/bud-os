@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/fantasy"
+	"charm.land/fantasy/providers/openai"
 	compat "charm.land/fantasy/providers/openaicompat"
 	"github.com/charmbracelet/openai-go/option"
 )
@@ -29,6 +30,7 @@ type LLM interface {
 	Stream(context.Context, []Exchange, string, func(string) error, Execute) error
 }
 type Flash struct {
+	Meter   Meter
 	Profile skills.Profile
 	config.Target
 	Summary   string
@@ -62,7 +64,7 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	for _, h := range history {
 		msgs = append(msgs, fantasy.NewUserMessage(h.Question), fantasy.Message{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{fantasy.TextPart{Text: h.Answer}}})
 	}
-	_, err = a.Stream(ctx, fantasy.AgentStreamCall{Prompt: prompt, Messages: msgs, OnTextDelta: func(_, s string) error { return delta(s) }})
+	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: prompt, Messages: msgs, OnTextDelta: func(_, s string) error { return delta(s) }})
 	return err
 }
 
@@ -71,7 +73,7 @@ func (f Flash) languageModel(ctx context.Context) (fantasy.LanguageModel, error)
 		f.URL = "https://mock.invalid"
 		f.Transport = fixture{}
 	}
-	p, err := compat.New(compat.WithBaseURL(f.URL), compat.WithAPIKey(f.Token), compat.WithHTTPClient(client(f.Transport)), compat.WithSDKOptions(option.WithMaxRetries(0)))
+	p, err := compat.New(compat.WithLanguageModelOptions(openai.WithLanguageModelStreamUsageFunc(streamUsage)), compat.WithBaseURL(f.URL), compat.WithAPIKey(f.Token), compat.WithHTTPClient(client(f.Transport)), compat.WithSDKOptions(option.WithMaxRetries(0)))
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +105,7 @@ func (f Flash) Summarize(ctx context.Context, previous string, old []Exchange) (
 		fantasy.WithStopConditions(fantasy.StepCountIs(1)),
 	)
 	var out strings.Builder
-	_, err = a.Stream(ctx, fantasy.AgentStreamCall{Prompt: string(data), OnTextDelta: func(_, s string) error {
+	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: string(data), OnTextDelta: func(_, s string) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

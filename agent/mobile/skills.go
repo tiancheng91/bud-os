@@ -29,7 +29,7 @@ type ReminderSink interface{ AppendAudio(pcm []byte) bool }
 
 func (e *Engine) ReminderAudio(note string, sink ReminderSink) error {
 	e.mu.Lock()
-	target := e.next.TTS
+	target, meter := e.next.TTS, e.meter
 	ok := !e.closed && e.profile.Enabled("reminder") && target.Provider == "deepseek"
 	e.mu.Unlock()
 	if !ok || sink == nil || strings.IndexFunc(note, unicode.IsControl) >= 0 {
@@ -45,7 +45,7 @@ func (e *Engine) ReminderAudio(note string, sink ReminderSink) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	return (providers.Speech{Target: target}).StreamReminder(ctx, line, target.Voice, func(pcm []byte) error {
+	return (providers.Speech{Target: target, Meter: meter}).StreamReminder(ctx, line, target.Voice, func(pcm []byte) error {
 		if !sink.AppendAudio(pcm) {
 			return invalid
 		}
@@ -64,7 +64,7 @@ func (t *turn) utilityReply(line string) {
 		return
 	}
 	// A failed spoken confirmation must never replay an already committed task.
-	_ = (providers.Speech{Target: t.plan.TTS}).Synthesize(t.ctx, line, t.plan.TTS.Voice, func(b []byte) error {
+	_ = (providers.Speech{Target: t.plan.TTS, Meter: t.meter}).Synthesize(t.ctx, line, t.plan.TTS.Voice, func(b []byte) error {
 		if !t.active() {
 			return stale
 		}

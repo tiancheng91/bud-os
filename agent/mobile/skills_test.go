@@ -14,7 +14,7 @@ func TestSkills(t *testing.T) {
 		}
 	}
 	check(t, a.SetSkills("baby", "calculator,clock,reminder,why"))
-	for i, c := range [][2]string{{"十分钟后提醒我，喝水。", "seconds:600"}, {"提醒我明天下午三点半看书", "tomorrow/15:30"}, {"倒计时三分钟", "seconds:180"}, {"还有哪些提醒", "reminder_list"}, {"取消喝水提醒", "reminder_cancel"}, {"现在几点了", "time_now"}, {"今天星期几", "date_now"}, {"一加二乘三等于几", "等于7"}, {"三点五乘以二", "等于7"}, {"1/0", "算不了"}, {"讲个月亮的故事", "开启云故事"}, {"今天天气怎么样", "暂时查不到天气"}} {
+	for i, c := range [][2]string{{"十分钟后提醒我，喝水。", "seconds:600"}, {"提醒我明天下午三点半看书", "tomorrow/15:30"}, {"倒计时三分钟", "seconds:180"}, {"还有哪些提醒", "reminder_list"}, {"取消喝水提醒", "reminder_cancel"}, {"现在几点了", "time_now"}, {"今天星期几", "date_now"}, {"一加二乘三等于几", "等于7"}, {"三点五乘以二", "等于7"}, {"1/0", "算不了"}, {"讲个月亮的故事", "开启芽芽讲故事"}, {"今天天气怎么样", "暂时查不到天气"}} {
 		id := int64(i + 1)
 		check(t, a.StartTurn(id))
 		check(t, a.SubmitText(id, c[0]))

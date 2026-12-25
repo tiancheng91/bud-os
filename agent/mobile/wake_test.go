@@ -14,6 +14,20 @@ import (
 	"bud/config"
 )
 
+type testUsage struct{ chars, turns, seconds, stories atomic.Int64 }
+
+func (u *testUsage) OnUsage(k string, n, _, _ int64) {
+	switch k {
+	case "tts":
+		u.chars.Add(n)
+	case "turn":
+		u.turns.Add(n)
+	case "asr":
+		u.seconds.Add(n)
+	case "story":
+		u.stories.Add(n)
+	}
+}
 func TestWakeKeepsVoiceAndSkipsHistory(t *testing.T) {
 	dir := t.TempDir()
 	var requests atomic.Int32
@@ -39,6 +53,8 @@ func TestWakeKeepsVoiceAndSkipsHistory(t *testing.T) {
 	}))
 	defer srv.Close()
 	e, events := setup(t)
+	usage := new(testUsage)
+	check(t, e.SetUsageSink(usage))
 	for i, x := range []struct {
 		voice    string
 		pcm      byte
@@ -72,6 +88,9 @@ func TestWakeKeepsVoiceAndSkipsHistory(t *testing.T) {
 	}
 	e.mu.Lock()
 	_, h := e.window.Snapshot()
+	if usage.chars.Load() != 10 || usage.turns.Load() != 0 {
+		t.Error("cache or wake counted twice")
+	}
 	e.mu.Unlock()
 	files, err := filepath.Glob(filepath.Join(dir, "*.pcm"))
 	if len(h) != 0 || err != nil || len(files) != 2 {

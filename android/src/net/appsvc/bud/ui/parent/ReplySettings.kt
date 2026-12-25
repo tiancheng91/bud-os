@@ -9,6 +9,7 @@ import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.parent.ParentKey
+import net.appsvc.bud.voice.UsageLog
 import net.appsvc.bud.voice.VoiceOutput
 import net.appsvc.bud.voice.VoiceProfile
 import java.util.concurrent.Executors
@@ -106,11 +107,11 @@ internal class ReplySettings(home: Home, private val session: Session) : ParentV
                         if (closed) return@execute
                         if (cached[i]) continue
                         home.runOnUiThread { if (!closed) status.text = "生成中 · ${i+1} / $count" }
-                        source.prepare(i)
+                        source.prepareMetered(i, UsageLog.get(home))
                         cached[i] = true
                     }
                 } else {
-                    val pcm = source.prepare(index)
+                    val pcm = source.prepareMetered(index, UsageLog.get(home))
                     cached[index] = true
                     if (closed) return@execute
                     home.runOnUiThread {

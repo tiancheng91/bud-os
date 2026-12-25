@@ -331,6 +331,20 @@ class PlayerTest:Instrumentation() {
                 check(session.chat.isEmpty())
             }
             capture("parents")
+            val usage = net.appsvc.bud.voice.UsageLog.get(ctx)
+            usage.onUsage("turn",1,0,0)
+            usage.onUsage("story",1,0,0)
+            usage.onUsage("tts",100,0,0)
+            usage.onUsage("llm",40,60,12)
+            click("AI 用量与费用")
+            awaitState("usage loaded"){find("对话 1 轮    讲故事 1 篇") != null}
+            check(!session.conversations.enabled)
+            capture("usage")
+            click("前一天")
+            runOnMainSync { check(find("对话 0 轮    讲故事 0 篇") != null) }
+            click("今天")
+            runOnMainSync { check(find("语音生成    100 个计费字符") != null) }
+            click("返回")
             val settingsBefore = session.prefs.all
             click("使用帮助", "什么时候能直接说话？")
             runOnMainSync { check(find("按你现在的设置") != null && find("什么时候能直接说话？收起") != null) }
@@ -397,7 +411,7 @@ class PlayerTest:Instrumentation() {
             click("欢快","返回")
             check(!session.prefs.getBoolean(VoiceProfile.ONLINE,false))
             check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
-            click("允许云故事")
+            click("允许芽芽讲故事")
             check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
             for((label,id) in listOf("学说话" to "speak","爱探索" to "explore","听儿歌" to "listen")){
                 click(label)
@@ -519,20 +533,24 @@ class PlayerTest:Instrumentation() {
             click("取消","儿歌")
             capture("library")
             click("故事")
-            awaitState("cloud hidden until authorized"){find("请家人添加内容")!=null && find("云故事")==null}
+            awaitState("cloud hidden until authorized"){find("请家人添加内容")!=null && find("芽芽讲故事")==null}
             click("返回")
             // Missing key exercises failure with no network, no ASR and no local story file.
             session.prefs.edit().putBoolean(VoiceProfile.CLOUD,true).apply()
             click("故事")
-            awaitState("cloud shelf attached"){find("云故事")!=null}
-            click("云故事")
-            awaitState("topic choices visible"){find("听月亮的故事")!=null}
+            awaitState("cloud shelf attached"){find("芽芽讲故事")!=null}
+            click("芽芽讲故事")
+            awaitState("topic choices visible"){find("讲一个")!=null && find("指定主题")!=null}
             capture("topics")
             check(!session.cloudStory && !session.listening)
-            click("听月亮的故事")
+            click("指定主题")
+            awaitState("story topic input"){find("故事主题")!=null}
+            runOnMainSync { (find("故事主题") as TextView).text="小鸭第一次坐火车" }
+            check(!session.cloudStory && !session.listening)
+            click("开始讲")
             awaitState("cloud story failure"){session.cloudStory && !session.capturing && session.chat.contains("检查密钥")}
             click("结束故事")
-            awaitState("story shelf restored"){!session.cloudStory && !session.listening && find("云故事")!=null}
+            awaitState("story shelf restored"){!session.cloudStory && !session.listening && find("芽芽讲故事")!=null}
             session.prefs.edit().remove(VoiceProfile.CLOUD).apply()
             click("返回")
             runOnMainSync{session.beginChat()}

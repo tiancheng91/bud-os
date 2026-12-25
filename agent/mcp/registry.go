@@ -83,7 +83,7 @@ func Utilities(ctx context.Context, p skills.Profile, q string, decide choose, e
 		return run(clock.Name, tools.Action{Op: clockOp})
 	case storybook.Match(q):
 		if !p.Enabled(storybook.Name) {
-			return "请家长先开启云故事。", true, nil
+			return "请家长先开启芽芽讲故事。", true, nil
 		}
 		tool = storybook.New(d.stage)
 	case calculator.Requested(q):

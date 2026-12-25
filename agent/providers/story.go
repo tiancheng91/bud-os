@@ -14,10 +14,10 @@ func (f Flash) StreamStory(ctx context.Context, topic string, delta func(string)
 	}
 	a := fantasy.NewAgent(model,
 		fantasy.WithMaxRetries(0), fantasy.WithProviderOptions(quickReply()),
-		fantasy.WithMaxOutputTokens(320), fantasy.WithStopConditions(fantasy.StepCountIs(1)),
-		fantasy.WithSystemPrompt(safety+f.Profile.Story()+stageHint(f.Stage)),
+		fantasy.WithMaxOutputTokens(480), fantasy.WithStopConditions(fantasy.StepCountIs(1)),
+		fantasy.WithSystemPrompt(safety+stageHint(f.Stage)+"\n"+f.Profile.Story(f.Stage)),
 	)
-	_, err = a.Stream(ctx, fantasy.AgentStreamCall{Prompt: topic, OnTextDelta: func(_ string, s string) error { return delta(s) }})
+	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: topic, OnTextDelta: func(_ string, s string) error { return delta(s) }})
 	return err
 }
 

@@ -27,7 +27,7 @@ import android.widget.*
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     enum class Page(val title: String) {
         REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
-        MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
+        USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
         SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
         TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
@@ -185,6 +185,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                             Uri.parse("package:${home.packageName}")),46)
                     }) toast("请在系统设置中允许闹钟和提醒")
                 }
+                Page.USAGE -> UsagePage(home).render(this)
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power.render(this)
                 Page.SCREEN -> power.display(this)
@@ -247,6 +248,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
             item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
+            item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
         }
         note("内容与设备")
         card {

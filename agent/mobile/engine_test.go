@@ -275,6 +275,8 @@ func runSpeech(t *testing.T, asr, voice, scenario string) {
 		fmt.Fprint(w, `{"text":"月亮为什么弯弯的？","duration_ms":20}`)
 	}))
 	defer server.Close()
+	usage := new(testUsage)
+	check(t, a.SetUsageSink(usage))
 	a.next.ASR = config.Target{Service: config.Service{Protocol: asr, Model: "sensevoice", Chunk: []int{5, 10, 5}}, URL: server.URL + path, Token: asr}
 	if path == "/ws" {
 		a.next.ASR.URL = "ws" + a.next.ASR.URL[4:]
@@ -302,6 +304,9 @@ func runSpeech(t *testing.T, asr, voice, scenario string) {
 	got := collect(t, a, s, 1)
 	t.Log(got)
 	if scenario == "normal" {
+		if usage.turns.Load() != 1 || (asr == "deepseek-asr" && usage.seconds.Load() != 1) {
+			t.Fatal("unexpected metered ASR or turns")
+		}
 		var pcm []byte
 		for len(s.pcm) > 0 {
 			pcm = append(pcm, (<-s.pcm)...)
