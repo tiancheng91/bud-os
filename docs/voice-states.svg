@@ -26,21 +26,23 @@
 </g>
 <text x="186" y="471" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#187567" text-anchor="start">听新指令</text>
 <text x="138" y="510" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">可以一口气说“你好芽芽，放儿歌”</text>
-<path d="M343 534 V621" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
-<path transform="translate(343 621) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
-<text x="362" y="584" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">有完整人声且已授权</text>
-<rect x="114" y="624" width="458" height="108" rx="22" fill="#E5EDFD" stroke="none" stroke-width="2"/>
-<g transform="translate(136 643) scale(1.45)">
+<path d="M343 534 V593" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<path transform="translate(343 593) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
+<text x="362" y="572" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">完整语音 · 已授权</text>
+<rect x="114" y="596" width="458" height="188" rx="22" fill="#E5EDFD" stroke="none" stroke-width="2"/>
+<g transform="translate(136 614) scale(1.45)">
 <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
 <path d="M20 2v4" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
 <path d="M22 4h-4" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
 <path d="M2 20a2,2 0,1 0 4,0a2,2 0,1 0 -4,0Z" stroke="#49609B" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
 </g>
-<text x="186" y="669" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#49609B" text-anchor="start">识别与处理</text>
-<text x="138" y="708" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">最终结果交给助手，按需调用工具</text>
-<path d="M343 732 V818" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
+<text x="186" y="641" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="26" fill="#49609B" text-anchor="start">Go Agent · 首句与接话共用</text>
+<text x="138" y="681" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">DeepSeek ASR 转写，拿到最终文本</text>
+<path d="M138 697 H548" stroke="#BDCEEA" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.5"/>
+<text x="138" y="730" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="500" font-size="21" fill="#163F3C" text-anchor="start">明确控制  →  本地工具</text>
+<text x="138" y="765" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="500" font-size="20" fill="#163F3C" text-anchor="start">日常问答  →  Fantasy  →  DeepSeek Flash</text>
+<path d="M343 784 V818" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
 <path transform="translate(343 818) rotate(0)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
-<text x="362" y="782" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">按需求回答或执行</text>
 <rect x="114" y="821" width="458" height="108" rx="22" fill="#EDE8F7" stroke="none" stroke-width="2"/>
 <g transform="translate(136 840) scale(1.45)">
 <path d="M3 9H7L12 5V19L7 15H3Z M16 9Q19 12 16 15 M19 6Q24.5 12 19 18" stroke="#705693" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.9"/>
@@ -61,13 +63,13 @@
 <path d="M114 1072 H63 V480 H111" stroke="#608982" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
 <path transform="translate(111 480) rotate(-90)" fill="#608982" d="M-8 -11 L0 2 L8 -11 Z"/>
 <rect x="22" y="688" width="82" height="108" rx="18" fill="#FBFAF4" stroke="none" stroke-width="2"/>
-<text x="63" y="731" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="21" fill="#187567" text-anchor="middle">直接</text>
+<text x="63" y="731" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="21" fill="#187567" text-anchor="middle">免唤醒</text>
 <text x="63" y="763" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="21" fill="#187567" text-anchor="middle">接话</text>
 <rect x="654" y="229" width="414" height="214" rx="24" fill="#FFF0D9" stroke="none" stroke-width="2"/>
 <text x="680" y="277" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="700" font-size="27" fill="#865214" text-anchor="start">只喊了名字？</text>
 <text x="680" y="322" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">约 0.9 秒没听到后续指令，</text>
 <text x="680" y="358" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="21" fill="#163F3C" text-anchor="start">芽芽先应一声，再等 8 秒。</text>
-<text x="680" y="404" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">没有人声就不发起语音识别。</text>
+<text x="680" y="404" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="400" font-size="20" fill="#476462" text-anchor="start">已开在线对话时生效，静音不转写。</text>
 <path d="M572 459 H605 Q615 459 615 449 V344 Q615 334 625 334 H651" stroke="#B18145" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="3"/>
 <path transform="translate(651 334) rotate(-90)" fill="#B18145" d="M-8 -11 L0 2 L8 -11 Z"/>
 <rect x="654" y="541" width="414" height="389" rx="26" fill="#FCE4D9" stroke="none" stroke-width="2"/>

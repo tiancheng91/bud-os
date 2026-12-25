@@ -8,6 +8,21 @@ BudOS 0.15.0 · 2026-12-26 · 通用版与创维 D10 共用
 
 [查看大图](voice-states.svg) · [语音接口与取消约定](contracts.md) · [电源策略与测量方法](power.md) · [验证记录](validation.md)
 
+## 首句与连续接话共用同一个 Go Agent
+
+**连续对话只省去再次唤醒。** 接话窗口内，TEN VAD 收到完整语句后，Android 仍通过 `VoiceAgent.submit` 把 WAV 交给 Go 引擎。每次开新轮次，复用当前聊天引擎。Go 先调用 DeepSeek ASR 转文字，再对最终结果做意图判断。手机端没有一条直接把追问送给 Flash 的路径。
+
+| 连续说的下一句 | Go 收到最终文本后如何处理 | 需要调用 Flash 吗 |
+| --- | --- | --- |
+| “下一首” | 明确规则命中，直接让本地播放器切歌 | 无需调用 |
+| “关闭儿歌” | 有可暂停的媒体时，由模型决定是否调用暂停工具，Android 复核媒体状态 | 需要 |
+| “它为什么会发光？” | Fantasy 携带可用的历史对话和摘要，调用 DeepSeek Flash 流式回答 | 需要 |
+| 什么也没说 | 窗口超时回待机，不调用 ASR | 无需调用 |
+
+本地快捷指令也会先用在线 ASR 识别语音。快捷执行结果不写入模型聊天历史。问答沿用已有上下文，关闭聊天引擎会清空内存中的历史。独立的故事引擎与对话历史分开。
+
+代码入口可查 [Android 录音与会话](../android/src/net/appsvc/bud/Session.kt)、[Go 桥接](../android/src/net/appsvc/bud/voice/VoiceAgent.kt)、[识别和指令分流](../agent/mobile/engine.go) 与 [Fantasy 对话](../agent/providers/chat.go)。
+
 ## 看到什么、可以做什么
 
 首页、聊天页和播放页共用同一个语音会话。切页面不授予录音权限，也不自动打开连续对话。
