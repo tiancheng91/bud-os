@@ -14,22 +14,33 @@ import android.widget.*
 
 internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
     private val message=label("",if(small)16 else 20,lines=4)
-    fun update(){ message.text=session.chat }
+    private val wave = ListeningWave(home,motion){session.micLevel}
+    fun update(){
+        message.text=session.chat
+        wave.visibility=if(session.capturing)View.VISIBLE else View.GONE
+    }
     fun build():View {
         val prompt=session.story
         val chat=prompt==null
         val art=icon(R.drawable.art_bud)
-        val title=if(chat)"芽芽 · 模拟对话" else "亲子故事时间"
+        val title=if(chat)"和芽芽聊聊" else "亲子故事时间"
         return line().apply{
             background=wash(if(chat)"#c6edfb" else "#e2dcfe",cream)
             put(header(title,home::back),MATCH_PARENT,viewport.header)
             fill(line(wide).apply {
                 pad(gap,dp(4))
-                fill(art,if(wide).78f else .92f)
+                if(chat && !wide && !small){
+                    // Keep controls in the same group as the prompt on tall phones.
+                    setPadding(gap,dp(6),gap,(viewport.height*.14f).toInt())
+                }
+                fill(art,if(wide).78f else if(chat && !small)1.38f else .92f)
                 fill(line().apply{
                     if(prompt==null) {
                         update()
+                        if(!wide && !small)space(dp(10))
+                        put(wave,MATCH_PARENT,dp(if(small)22 else 34))
                         fill(message)
+                        if(!small)space(dp(12))
                         put(line(true).apply{
                             fill(chip(R.drawable.u_search,"文字点歌",ink,"#d5f0e6"){entry()})
                             space(dp(8))
@@ -53,14 +64,14 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                         put(label("暂停播放",14).tap("暂停播放"){session.pause()},MATCH_PARENT,touch)
                     }
                     space(dp(8))
-                },if(wide)1.2f else 1f)
+                },if(wide)1.2f else if(chat && small)1.28f else 1f)
             })
             if(chat)art.pop()
         }
     }
 
     private fun entry() {
-        // Stop the previous mock turn before the keyboard is opened. Discard
+        // Stop the previous turn before the keyboard is opened. Discard
         // delayed results so they cannot replace the text field.
         session.endChat()
         home.requestSong()

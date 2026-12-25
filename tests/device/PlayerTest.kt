@@ -18,6 +18,9 @@ import net.appsvc.bud.ui.parent.TransferCard
 import net.appsvc.bud.ui.child.LauncherPage
 import net.appsvc.bud.ui.Viewport
 import net.appsvc.bud.voice.SpeechGate
+import net.appsvc.bud.voice.VoiceProfile
+import net.appsvc.bud.voice.VoiceOutput
+import net.appsvc.bud.ui.child.ListeningWave
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.nio.ByteBuffer
@@ -55,10 +58,50 @@ class PlayerTest:Instrumentation() {
             key.replace((marker+"-2").toByteArray())
             check(reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
             check(mini.withKey{it.contentEquals((marker+"-voice").toByteArray())})
-            mini.clear()
+            // Construct both packaged profiles via JNI without starting a request.
+            val callback=object:mobile.Callback {
+                override fun onPCM(id:Long,pcm:ByteArray)=error("unexpected PCM")
+                override fun onEvent(value:String)=error("unexpected request")
+            }
+            val prefs=ctx.getSharedPreferences("bud",0)
+            check(runCatching{VoiceProfile.open(ctx,callback)}.isFailure)
+            try {
+                for(useMini in listOf(false,true)){
+                    prefs.edit().putBoolean(VoiceProfile.ONLINE,true).putBoolean(VoiceProfile.MINIMAX,useMini).apply()
+                    VoiceProfile.open(ctx,callback).close()
+                }
+                mini.clear()
+                check(runCatching{VoiceProfile.open(ctx,callback)}.isFailure)
+            } finally {
+                prefs.edit().remove(VoiceProfile.ONLINE).remove(VoiceProfile.MINIMAX).apply()
+            }
             check(mini.fingerprint==null && reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
         }finally{key.clear();mini.clear()}
         check(key.fingerprint==null && runCatching{key.withKey{true}}.isFailure)
+        val output=VoiceOutput()
+        try {
+            output.start(2L,0f)
+            output.write(1L,ByteArray(4096))
+            check(output.finish(1L)==0L)
+            output.write(2L,ByteArray(4096))
+            check(output.finish(2L)>=180L)
+        } finally { output.stop() }
+        runOnMainSync {
+            var input=0f
+            val bars=ListeningWave(ctx,true){input}
+            bars.visibility=View.VISIBLE
+            bars.layout(0,0,240,48)
+            fun pixels():Int {
+                val bitmap=android.graphics.Bitmap.createBitmap(240,48,android.graphics.Bitmap.Config.ARGB_8888)
+                bars.draw(android.graphics.Canvas(bitmap))
+                val count=(0 until 240).sumOf{x-> (0 until 48).count{y-> bitmap.getPixel(x,y)!=0}}
+                bitmap.recycle()
+                return count
+            }
+            val quiet=pixels()
+            input=1f
+            check(quiet>0 && pixels()>quiet)
+        }
         val gate=SpeechGate(ctx.assets,profile.vadThreshold)
         try{
             val samples=FloatArray(80000)
@@ -95,7 +138,7 @@ class PlayerTest:Instrumentation() {
         val report=Bundle()
         try {
             verifyLocal()
-            report.putString("device","PASS $expected profile, Keystore replace/reopen/clear, TEN VAD 0/0/1")
+            report.putString("device","PASS $expected profile, Keystore, voice profiles, AudioTrack, level meter, TEN VAD 0/0/1")
             if(quick){
                 report.putString("result","PASS device checks")
                 finish(Activity.RESULT_OK,report)
@@ -148,7 +191,7 @@ class PlayerTest:Instrumentation() {
         check(ctx.bindService(Intent(ctx,Session::class.java),conn,Context.BIND_AUTO_CREATE))
         check(latch.await(25,TimeUnit.SECONDS))
         fun awaitState(name:String,ready:()->Boolean){
-            repeat(200){
+            repeat(if(name=="parent gate") 500 else 200){
                 var ok=false
                 runOnMainSync { ok=ready() }
                 if(ok)return
@@ -181,7 +224,7 @@ class PlayerTest:Instrumentation() {
                     preview.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
                     preview.layout(0,0,w,h)
-                    check((find("家长",preview)?.width?:0)>0)
+                    check((find("展开家长入口",preview)?.width?:0)>0)
                     preview
                 }
                 check(v.width>0 && v.height>0)
@@ -204,7 +247,9 @@ class PlayerTest:Instrumentation() {
             }
             session.prefs.edit().putBoolean("reduceMotion",true).apply()
             capture("desktop")
-            click("家长")
+            click("展开家长入口")
+            runOnMainSync { check(find("进入家长中心") != null && find("家长解锁")==null) }
+            click("进入家长中心")
             capture("pin")
             click("1","2","3","4","确定","1","2","3","4","确定")
             awaitState("parent gate"){find("家长中心")!=null}
@@ -212,6 +257,8 @@ class PlayerTest:Instrumentation() {
             check(!session.prefs.getBoolean("storyInteraction",false))
             click("语音与对话")
             capture("voice-settings")
+            click("允许在线对话")
+            check(!session.prefs.getBoolean("onlineVoice",false))
             click("MiniMax 密钥")
             check(find("输入新密钥") != null)
             click("返回","DeepSeek 密钥","返回","返回")
@@ -261,14 +308,33 @@ class PlayerTest:Instrumentation() {
             capture("choose")
             capture("phone",360 to 740)
             capture("wide",742 to 396)
-            click("家长")
+            click("展开家长入口")
+            runOnMainSync { check(find("进入家长中心") != null && find("家长解锁")==null) }
+            click("进入家长中心")
             awaitState("relocked"){find("家长解锁")!=null && find("曲库管理")==null}
             click("取消","儿歌")
             capture("library")
             click("返回")
             runOnMainSync{session.beginChat()}
-            awaitState("mock"){session.chat.contains("亮面")}
+            awaitState("offline"){session.chat.contains("在线对话未开启") && !session.capturing}
             capture("dialog")
+            runOnMainSync {
+                for ((w,h) in listOf(240 to 320,360 to 800,740 to 360)) {
+                    val preview = net.appsvc.bud.ui.child.ConversationPage(screen as Home, session,Viewport(w,h,1f)).build()
+                    preview.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+                    preview.layout(0,0,w,h)
+                    val button=checkNotNull(find("结束对话",preview))
+                    check(button.width>0 && button.height>=40 && find("文字点歌",preview)!=null)
+                    check(find("正在聆听",preview)==null)
+                    if (h==800) {
+                        val bounds=android.graphics.Rect()
+                        button.getDrawingRect(bounds)
+                        (preview as ViewGroup).offsetDescendantRectToMyCoords(button,bounds)
+                        check(bounds.bottom <= h-100)
+                    }
+                }
+            }
             runOnMainSync{session.endChat()}
             runOnMainSync{session.askLibrary("猜你喜欢")}
             awaitState("recommend"){session.selected?.uri==uri&&session.playing&&session.chat.isEmpty()}

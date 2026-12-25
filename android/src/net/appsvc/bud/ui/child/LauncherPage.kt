@@ -21,7 +21,36 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
     private val heroHeight = viewport.heroHeight
     private val lowerHeight = if(wide) viewport.height-viewport.header else viewport.height-heroHeight
 
-    fun build() = FrameLayout(home).apply {
+    private lateinit var lockButton: FrameLayout
+    private val collapse = Runnable { showLock(false) }
+    private var expanded = false
+
+    private fun showLock(open: Boolean) {
+        expanded = open
+        lockButton.removeCallbacks(collapse)
+        lockButton.getChildAt(0).visibility = if(open) View.VISIBLE else View.GONE
+        lockButton.contentDescription = if(open) "进入家长中心" else "展开家长入口"
+        if(open) lockButton.postDelayed(collapse, 3500)
+    }
+
+    fun build():FrameLayout = object : FrameLayout(home) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (expanded && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                val bounds = android.graphics.Rect()
+                lockButton.getGlobalVisibleRect(bounds)
+                if (!bounds.contains(event.rawX.toInt(),event.rawY.toInt())) showLock(false)
+            }
+            return super.dispatchTouchEvent(event)
+        }
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            if (!hasWindowFocus && expanded) showLock(false)
+        }
+        override fun onDetachedFromWindow() {
+            lockButton.removeCallbacks(collapse)
+            super.onDetachedFromWindow()
+        }
+    }.apply {
         setBackgroundColor(color(cream))
         layer(line(wide).apply {
             put(scene(),viewport.heroWidth,heroHeight)
@@ -59,15 +88,25 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         }
         if(session.listening)status(R.drawable.u_mic,"本地聆听中")
         space()
-        val gate=chip(R.drawable.u_lock,"家长",bg=if(wide)"#e0efdf" else "#e9ffffff",action=home::parents)
-        val w=dp(if(small)78 else 88)
-        put(FrameLayout(home).apply{
-            layer(gate,w,dp(if(small)34 else 41))
-            // Keep the whole header slice tappable even when the visible pill is compact.
-            gate.isClickable=false;gate.isFocusable=false
-            gate.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            tap("家长",home::parents)
-        },w,MATCH_PARENT)
+        lockButton=FrameLayout(home).apply {
+            val pill = line(true).apply {
+                background=box("#f4fffdf5",50)
+                pad(dp(10),0)
+                put(label(if(small)"家长" else "家长中心",if(small)13 else 15),WRAP_CONTENT,MATCH_PARENT)
+                space(dp(24))
+                visibility=View.GONE
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            layer(pill,WRAP_CONTENT,dp(if(small)34 else 40), Gravity.END or Gravity.CENTER_VERTICAL)
+            val size=dp(if(small)34 else 40)
+            layer(icon(R.drawable.u_lock,ink).apply {
+                pad(dp(7))
+                background=box("#dcfffdf5",50)
+            },size,size,Gravity.END or Gravity.CENTER_VERTICAL)
+            minimumWidth=touch
+            tap("展开家长入口") { if(expanded){showLock(false);home.parents()} else showLock(true) }
+        }
+        put(lockButton,WRAP_CONTENT,MATCH_PARENT)
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package net.appsvc.bud.ui.parent
 
+import net.appsvc.bud.voice.VoiceProfile
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
@@ -342,7 +343,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 show(page)
             }
         }
-        note("播放时仅按键唤醒可以减少误触。当前为模拟对话，语音不会上传。")
+        note("唤醒和说话检测在本机完成。播放时仅按键唤醒可以减少误触。")
         note("服务密钥 · 仅保存在这台设备")
         card {
             for (kind in Credential.entries) {
@@ -353,7 +354,33 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 }
             }
         }
-        note("DeepSeek 用于识别和对话，MiniMax 用于语音合成。当前为模拟版，保存后不会启用在线服务。")
+        note("在线对话 · 默认关闭")
+        note("开启后，唤醒或点按说话时的有效语音会发送给 DeepSeek 识别和对话。回复文字交给所选服务朗读，可能产生费用。")
+        card {
+            val online = flag(VoiceProfile.ONLINE)
+            val mini = flag(VoiceProfile.MINIMAX)
+            item(R.drawable.u_mic, "允许在线对话", checked = online) {
+                if (!online && ParentKey(home).fingerprint == null) toast("请先保存 DeepSeek 密钥")
+                else if (!online && mini && ParentKey(home,Credential.MINIMAX).fingerprint == null)
+                    toast("请先保存 MiniMax 密钥")
+                else {
+                    set(VoiceProfile.ONLINE, !online)
+                    s.resetVoice()
+                    show(page)
+                }
+            }
+            item(R.drawable.u_headphones, "MiniMax 朗读", checked = mini) {
+                if (!mini && ParentKey(home,Credential.MINIMAX).fingerprint == null)
+                    toast("请先保存 MiniMax 密钥")
+                else {
+                    set(VoiceProfile.MINIMAX, !mini)
+                    s.resetVoice()
+                    show(page)
+                }
+            }
+        }
+        note(if (flag(VoiceProfile.MINIMAX)) "当前音色 · MiniMax 温暖少女" else "当前音色 · DeepSeek 海星")
+        note("语音聊天还需开启本地语音唤醒。文字点歌始终在本机处理。")
     }
 
     private fun LinearLayout.theme() {
@@ -462,7 +489,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         home.window.addFlags(FLAG_SECURE)
         val key = ParentKey(home.applicationContext,credential)
         note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
-        note("模拟版不会调用付费接口，请仅用测试值。密钥只加密保存在本机。")
+        note("密钥只加密保存在本机。更新后请重新开启在线对话。")
         val input = field("输入新密钥", limit = 1025).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -470,10 +497,12 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         password = input
         fun update(bytes: ByteArray?) {
             input.text.clear()
+            set(VoiceProfile.ONLINE, false)
+            s.resetVoice()
             keyWorker.execute {
                 val message = try {
                     if (bytes == null) { key.clear(); "已清除本机密钥" }
-                    else { key.replace(bytes); "已加密保存，仍为模拟模式" }
+                    else { key.replace(bytes); "已加密保存" }
                 } catch (_: IllegalArgumentException) { "密钥长度或格式不正确" }
                 catch (_: Exception) { "密钥操作失败，请检查设备密钥库" }
                 finally { bytes?.fill(0) }

@@ -13,6 +13,8 @@ import net.appsvc.bud.playback.Clock
 import net.appsvc.bud.playback.Snapshot
 import net.appsvc.bud.playback.StoryInteraction
 import net.appsvc.bud.voice.Ear
+import net.appsvc.bud.voice.VoiceProfile
+import net.appsvc.bud.voice.VoiceOutput
 
 import android.app.*
 import android.content.*
@@ -55,9 +57,8 @@ class Session: Service() {
     private var generation=0L
     private var engine: Engine?=null
     private var ear: Ear?=null
-    private var turn=0L
+    @Volatile private var turn=0L
     private var acknowledged=""
-    private var submittedText=false
     private var version=0L
     private var player:MediaPlayer?=null
     var story:StoryInteraction?=null;private set
@@ -258,7 +259,7 @@ class Session: Service() {
             Notification.Builder(this,"bud")
         }else Notification.Builder(this)
         val note=builder.setSmallIcon(R.drawable.ic_music).setContentTitle("芽芽")
-            .setContentText(if(ear!=null)"本地聆听中 · 不上传" else "本地播放器")
+            .setContentText(if(ear!=null)"本地唤醒已开启" else "本地播放器")
             .setOngoing(true).setContentIntent(PendingIntent.getActivity(this,0,Intent(this,Home::class.java),PendingIntent.FLAG_IMMUTABLE)).build()
         if(Build.VERSION.SDK_INT>=29){
             var types=ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
@@ -429,8 +430,9 @@ class Session: Service() {
         }
         if(ear!=null||asleep)return
         val tag=++generation
-        val source=Ear(assets,device){name,data->h.post{
+        val source=Ear(assets,device){name,data,captureId->h.post{
             if(tag!=generation||disposed||asleep||clock.expired(now()))return@post
+            if(captureId!=null && (captureId!=turn || !capturing))return@post
             when(name){
                 "ready"->{listening=true;refresh?.invoke()}
                 "wake"->if(story==null && chat.isEmpty()){
@@ -439,12 +441,16 @@ class Session: Service() {
                     val current=turn
                     // Let the local loudspeaker tail decay after the player has paused.
                     h.postDelayed({
-                        if(tag==generation && current==turn && chat.isNotEmpty() && !asleep && !disposed)ear?.listen()
+                        if(tag==generation && current==turn && chat.isNotEmpty() && !asleep && !disposed)capture()
                     },if(wasPlaying)160L else 0L)
                 }
-                "wav"->{if(chat.isNotEmpty())submit(data)}
+                "wav"->{if(chat.isNotEmpty() && data!=null)submit(data)}
                 "quiet"->endChat()
-                "failed"->{microphone(false);status="录音不可用";refresh?.invoke()}
+                "failed"->{
+                    val active=chat.isNotEmpty()
+                    microphone(false);status="录音不可用"
+                    if(active)notice(status) else refresh?.invoke()
+                }
             }
         }}
         ear=source
@@ -453,36 +459,100 @@ class Session: Service() {
             ear=null;status="无法启动麦克风";promote()
         }
     }
+    private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false)
+    private val voiceOutput=VoiceOutput()
+    var capturing=false;private set
+    val micLevel get()=if(capturing)ear?.level ?: 0f else 0f
+
+    fun resetVoice(){
+        if(chat.isNotEmpty())endChat()
+        worker.execute{engine?.close();engine=null}
+    }
+    private fun capture(follow:Boolean=false){
+        if(!listening || !online || asleep || disposed)return
+        capturing=true
+        ear?.listen(turn,follow)
+        refresh?.invoke()
+    }
     fun beginChat(manual:Boolean=true){
         if(asleep)return
         if(chat.isNotEmpty()){endChat();return}
+        if(!online || !listening){
+            if(!manual){ear?.reset();return}
+            notice(when{
+                !online -> "在线对话未开启，可以文字点歌"
+                ear!=null -> "麦克风正在准备，请稍后再试"
+                else -> "麦克风未开启，可以文字点歌"
+            })
+            return
+        }
         snapshot.remember(version,playing)
         pause(true)
         chat="我在听，你想听什么？"
-        if(manual){
-            if(listening)ear?.listen() else submit(null)
-        }
+        if(manual)capture()
         refresh?.invoke()
+    }
+    private fun notice(text:String){
+        capturing=false
+        voiceOutput.stop()
+        val id=++turn
+        worker.execute{engine?.cancel(id-1)}
+        chat=text
+        refresh?.invoke()
+        h.postDelayed({if(!disposed && id==turn)endChat()},8000)
     }
     fun askLibrary(question:String){
         if(asleep || question.isBlank())return
         if(chat.isEmpty()){snapshot.remember(version,playing);pause(true)}
-        submit(null,question.trim())
-    }
-    private fun submit(wav:ByteArray?,question:String="月亮为什么弯弯的？"){
         val id=++turn
-        submittedText=wav==null
-        chat="正在处理…";refresh?.invoke()
-        worker.execute {
-            runCatching{
-                val agent=engine ?: Mobile.init(assets.open("mock.yaml").bufferedReader().use{it.readText()},callback).also{engine=it}
-                agent.startTurn(id)
-                if(wav==null)agent.submitText(id,question) else agent.submitWav(id,wav)
-            }.onFailure{h.post{if(id==turn&&!disposed){status="语音模块不可用";endChat()}}}
+        chat="正在找歌…";refresh?.invoke()
+        worker.execute{
+            val data=runCatching{JSONObject(Mobile.libraryCommand(question.trim()))}.getOrNull()
+            h.post{
+                if(disposed||asleep||turn!=id||clock.expired(now()))return@post
+                val result=data?.let{control(it)}
+                if(id!=turn)return@post
+                if(playing||autoPlay)endChat()
+                else notice(if(result==null)"请试试歌名或专辑名" else receipt(result))
+            }
         }
     }
+    private fun submit(wav:ByteArray){
+        if(!online || !capturing)return
+        capturing=false
+        val id=++turn
+        voiceOutput.start(id,prefs.getInt("cap",device.volumeCap)/100f)
+        chat="正在识别…";refresh?.invoke()
+        worker.execute {
+            runCatching{
+                if(id!=turn || !online)return@execute
+                val agent=engine ?: VoiceProfile.open(this,callback).also{engine=it}
+                if(id!=turn || !online)return@execute
+                agent.startTurn(id)
+                agent.submitWav(id,wav)
+            }.onFailure{h.post{if(id==turn&&!disposed)notice("请家长检查语音设置和密钥")}}
+            wav.fill(0)
+        }
+    }
+    private fun receipt(result:String):String {
+        if(result.startsWith("{")){
+            val r=JSONObject(result)
+            return when(r.optString("status")){
+                "empty"->"曲库里还没有找到"
+                "ambiguous"->"有多个匹配，请指定歌手或专辑"
+                "matches"->"找到 "+r.optInt("count")+" 首："+(r.optJSONArray("items")?.optString(0) ?: "")
+                else->"正在打开本地音频"
+            }
+        }
+        return when(result){"empty"->"曲库里还没有找到";"pending"->"正在打开本地音频";"playing"->"正在播放";else->"已停止"}
+    }
     private val callback=object:Callback {
-        override fun onPCM(id:Long,pcm:ByteArray) { /* Offline fixture has no audio. */ }
+        override fun onPCM(id:Long,pcm:ByteArray) {
+            if(id!=turn)return
+            runCatching { voiceOutput.write(id,pcm) }.onFailure {
+                h.post { if(!disposed && id==turn)notice("暂时无法播放语音") }
+            }
+        }
         override fun onEvent(value:String){
             val obj=JSONObject(value)
             val id=obj.getLong("turn_id")
@@ -490,15 +560,22 @@ class Session: Service() {
                 if(disposed||asleep||turn!=id||clock.expired(now()))return@post
                 when(obj.getString("type")){
                     "final"->{
-                        // The bundled ASR returns a fixture, never extend idle from ambient noise.
-                        if(submittedText){clock.validSpeech(now());schedule();if(foreground)hold()}
+                        clock.validSpeech(now());schedule();if(foreground)hold()
                         chat="回答中…"
                     }
+                    "empty"->chat="没听清，请再说一次"
                     "text"->chat=(if(chat=="回答中…")"" else chat)+obj.getString("payload")
-                    "error"->{status="当前服务不可用";endChat()}
+                    "error"->notice(if(obj.optString("payload")=="timeout")"连接超时，请再试一次"
+                        else "语音服务不可用，请检查网络和密钥")
                     "done"->{
-                        if(playing || autoPlay){endChat()} else if(listening) ear?.follow()
-                        else h.postDelayed({if(!disposed&&id==turn)endChat()},8000)
+                        if(playing || autoPlay){endChat();return@post}
+                        val delay=runCatching{voiceOutput.finish(id)}.getOrDefault(0L)
+                        h.postDelayed({
+                            if(!disposed && id==turn && !asleep){
+                                voiceOutput.stop()
+                                if(listening && online)capture(true) else endChat()
+                            }
+                        },delay)
                     }
                     "command"->{
                         val data=obj.getJSONObject("payload")
@@ -506,15 +583,8 @@ class Session: Service() {
                         if(acknowledged==key)return@post
                         acknowledged=key
                         val result=control(data)
-                        if(result.startsWith("{")){
-                            val r=JSONObject(result)
-                            chat=when(r.optString("status")){
-                                "empty"->"曲库里还没有找到"
-                                "ambiguous"->"有多个匹配，请指定歌手或专辑"
-                                "matches"->"找到 "+r.optInt("count")+" 首："+(r.optJSONArray("items")?.optString(0) ?: "")
-                                else->"正在打开本地音频"
-                            }
-                        }else chat=when(result){"empty"->"曲库里还没有找到";"pending"->"正在打开本地音频";"playing"->"正在播放";else->"已停止"}
+                        if(id!=turn)return@post
+                        chat=receipt(result)
                         worker.execute{runCatching{engine?.submitToolResult(id,key,result)}}
                     }
                 }
@@ -547,6 +617,7 @@ class Session: Service() {
     }
     fun endChat(){
         val previous=turn++
+        capturing=false;voiceOutput.stop()
         chat="";ear?.reset()
         worker.execute{engine?.cancel(previous)}
         if(snapshot.restore(version)&&!asleep)resume()

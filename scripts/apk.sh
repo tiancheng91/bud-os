@@ -16,7 +16,7 @@ rm -rf "$o"
 mkdir -p "$o"/{gen,classes,assets}
 abis=$(python3 devices/profile.py "$device" prepare "$o")
 cp -R android/assets/kws "$o/assets/"
-cp config/mock.yaml "$o/assets/"
+cp config/deepseek.yaml config/deepseek-minimax.yaml "$o/assets/"
 for name in agent sherpa; do
     unzip -p android/libs/$name.aar classes.jar > "$o/$name.jar"
 done

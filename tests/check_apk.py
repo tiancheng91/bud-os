@@ -32,7 +32,9 @@ device = resolve(sys.argv[1])
 with ZipFile(Path('out') / filename(device)) as apk:
     assert apk.testzip() is None
     assert json.loads(apk.read("assets/device.json")) == device
-    assert apk.read("assets/mock.yaml") == Path("config/mock.yaml").read_bytes()
+    for profile in ("deepseek.yaml", "deepseek-minimax.yaml"):
+        assert apk.read("assets/" + profile) == (Path("config") / profile).read_bytes()
+        assert b"provider: mock" not in apk.read("assets/" + profile)
     files = set(apk.namelist())
     # Old launchers load the complete bitmap. API 26+ uses the adaptive pair.
     for folder, name in (("mipmap-xxxhdpi", "bud.png"),
@@ -51,9 +53,9 @@ with ZipFile(Path('out') / filename(device)) as apk:
             except AssertionError as error:
                 raise AssertionError(f"{path}: wrong ABI or invalid segment alignment") from error
     assert {f for f in files if f.startswith("assets/")} == {
-        "assets/device.json", "assets/mock.yaml", "assets/kws/tokens.txt",
+        "assets/device.json", "assets/deepseek.yaml", "assets/deepseek-minimax.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",
         *{f"assets/kws/{part}-epoch-13-avg-2-chunk-8-left-64{suffix}.onnx"
           for part,suffix in (("encoder",".int8"),("decoder",""),("joiner",".int8"))}}
     assert not any(f.endswith((".jks", ".keystore", ".pem", ".key")) for f in files)
-print("PASS APK", device["id"], device["abis"], "Mock only")
+print("PASS APK", device["id"], device["abis"], "opt-in voice profiles")

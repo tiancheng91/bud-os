@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /** One recorder. No standby samples cross the JNI agent boundary or reach disk. */
-internal class Ear(private val assets: AssetManager, private val device: DeviceProfile, private val signal: (String, ByteArray?) -> Unit) {
+internal class Ear(private val assets: AssetManager, private val device: DeviceProfile, private val signal: (String, ByteArray?, Long?) -> Unit) {
     private val alive = AtomicBoolean(true)
     @Volatile private var mode = "wake"
     @Volatile private var record: AudioRecord? = null
@@ -23,14 +23,20 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         runCatching{effect.release()}
         return null
     }
-    fun listen() { mode = "start" }
+    @Volatile var level = 0f
+        private set
+    @Volatile private var captureId = 0L
+    fun listen(id: Long, follow: Boolean) {
+        level = 0f
+        captureId = id
+        mode = if (follow) "follow" else "start"
+    }
     @Volatile private var storyReply: (() -> Unit)? = null
     fun reset() { storyReply=null; mode = "wake" }
     fun duringStory(callback: (() -> Unit)?) {
         storyReply=callback
         mode=if(callback==null) "busy" else "reply"
     }
-    fun follow() { mode = "follow" }
     fun close() {
         alive.set(false)
         runCatching { record?.stop() }
@@ -72,10 +78,11 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             ns=attach{if(NoiseSuppressor.isAvailable())NoiseSuppressor.create(r.audioSessionId) else null}
             r.startRecording()
             check(r.recordingState==AudioRecord.RECORDSTATE_RECORDING)
-            signal("ready",null)
+            signal("ready",null,null)
             val frame=ShortArray(320)
             val samples=FloatArray(320)
             var muted=false
+            var activeId=0L
             var responseFrames=0
             while(alive.get()) {
                 var offset=0
@@ -112,28 +119,36 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             if(kws.getResult(stream).keyword.isNotEmpty()){
                                 kws.reset(stream)
                                 mode="busy"
-                                signal("wake",null)
+                                signal("wake",null,null)
                                 break
                             }
                         }
                     }
                     "start","follow","capture" -> {
                         if(state!="capture"){
+                            activeId=captureId
                             gate.start(state=="follow")
+                            if(mode!=state || activeId!=captureId)continue
                             mode="capture"
                         }
-                        for(i in frame.indices)samples[i]=frame[i]/32768f
+                        var energy = 0
+                        for (i in frame.indices) {
+                            samples[i] = frame[i]/32768f
+                            energy += abs(frame[i].toInt())
+                        }
+                        val loudness = (energy / (320f * 2400f)).coerceAtMost(1f)
+                        level = maxOf(loudness, level * .84f)
                         val speech=gate.accept(samples)
                         if(gate.finished && mode=="capture" && alive.get()){
                             mode="busy"
                             kws.reset(stream)
-                            if(speech==null)signal("quiet",null) else signal("wav",speech)
+                            if(speech==null)signal("quiet",null,activeId) else signal("wav",speech,activeId)
                         }
                     }
                 }
             }
         } catch (_: Throwable) {
-            if(alive.get()) signal("failed",null)
+            if(alive.get()) signal("failed",null,null)
         } finally {
             runCatching { record?.stop() }
             runCatching{aec?.release()}

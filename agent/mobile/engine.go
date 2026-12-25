@@ -58,13 +58,17 @@ type turn struct {
 var stale = errors.New("inactive or already submitted")
 var invalid = errors.New("invalid input")
 
+func newEngine(cb Callback) *Engine {
+	var nonce [12]byte
+	rand.Read(nonce[:])
+	return &Engine{cb: cb, session: hex.EncodeToString(nonce[:]), timeout: 35 * time.Second}
+}
+
 func Init(raw string, cb Callback) (*Engine, error) {
 	if cb == nil {
 		return nil, invalid
 	}
-	var nonce [12]byte
-	rand.Read(nonce[:])
-	e := &Engine{cb: cb, session: hex.EncodeToString(nonce[:]), timeout: 35 * time.Second}
+	e := newEngine(cb)
 	if err := e.Configure(raw, "", "{}", false, false, false); err != nil {
 		return nil, err
 	}

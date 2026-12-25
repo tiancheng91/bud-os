@@ -8,7 +8,7 @@ sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 kotlin=$(cd "$(dirname "$(command -v kotlinc)")/.." && pwd)
 b="$ANDROID_HOME/build-tools/36.1.0"
 kotlinc -Xfriend-paths=out/apk/bud.jar -jvm-target 1.8 -cp "$sdk:out/apk/bud.jar:out/apk/agent.jar" tests/device/PlayerTest.kt -d "$work/test.jar"
-"$b/d8" --min-api 23 --lib "$sdk" --classpath out/apk/bud.jar --classpath "$kotlin/lib/kotlin-stdlib.jar" --output "$work" "$work/test.jar"
+"$b/d8" --min-api 23 --lib "$sdk" --classpath out/apk/bud.jar --classpath out/apk/agent.jar --classpath "$kotlin/lib/kotlin-stdlib.jar" --output "$work" "$work/test.jar"
 "$b/aapt2" link --manifest tests/device/AndroidManifest.xml -I "$sdk" -o "$work/base.apk"
 zip -jq "$work/base.apk" "$work/classes.dex"
 "$b/apksigner" sign --ks out/debug.jks --ks-pass pass:android --out "$work/test.apk" "$work/base.apk"
