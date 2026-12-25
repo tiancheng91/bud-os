@@ -1,0 +1,172 @@
+package net.appsvc.bud.ui.parent
+
+import android.os.Build
+import android.text.InputType
+import android.view.View
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
+import android.widget.EditText
+import android.widget.LinearLayout
+import java.util.concurrent.Executors
+import net.appsvc.bud.Home
+import net.appsvc.bud.R
+import net.appsvc.bud.Session
+import net.appsvc.bud.parent.ParentKey
+import net.appsvc.bud.ui.parent.ParentPanel.Page
+import net.appsvc.bud.voice.Stage
+import net.appsvc.bud.voice.VoiceProfile
+
+internal class VoiceSettings(
+    home: Home,
+    private val s: Session,
+    private val panel: ParentPanel
+) : ParentViews(home) {
+    private val prefs = s.prefs
+
+    private var password: EditText? = null
+
+    fun clearInput() {
+        password?.text?.clear()
+        password = null
+    }
+
+    fun history(body: LinearLayout) = with(body) {
+        home.window.addFlags(FLAG_SECURE)
+        val log = s.conversations
+        card {
+            item(R.drawable.u_book, "保存对话文字", checked = log.enabled) {
+                log.enable(!log.enabled)
+                panel.refreshSettings()
+            }
+        }
+        note("仅在本机加密保留最近 50 轮。只存识别文字、回答或操作结果，不保存录音。关闭后停止新增，已保存的记录可手动清空。")
+        val entries = line()
+        put(entries)
+        entries.note("正在读取…")
+        log.recent { turns ->
+            if (!panel.isCurrent(Page.HISTORY) || !entries.isAttachedToWindow) return@recent
+            entries.removeAllViews()
+            if (turns == null || log.failed) entries.note("部分记录未能保存或读取，请检查设备存储和安全设置。")
+            if (turns != null && turns.isEmpty()) entries.note("还没有对话记录")
+            if (turns == null || turns.isNotEmpty()) {
+                val clear = line()
+                entries.put(clear)
+                clear.action("清空记录") {
+                    clear.removeAllViews()
+                    clear.note("清空后无法恢复。")
+                    clear.action("确认清空") {
+                        clear.removeAllViews()
+                        log.clear { ok ->
+                            if (panel.isCurrent(Page.HISTORY) && entries.isAttachedToWindow) {
+                                if (!ok) toast("清空失败，请重试")
+                                panel.refreshSettings()
+                            }
+                        }
+                    }
+                    clear.action("取消") { panel.refreshSettings() }
+                }
+            }
+            val format = java.text.SimpleDateFormat("MM月dd日 HH:mm", java.util.Locale.CHINA)
+            turns?.forEach { turn ->
+                entries.card {
+                    note(format.format(java.util.Date(turn.at)))
+                    put(label(turn.question, bold = true).apply { pad(5, 4) })
+                    put(label("芽芽  " + turn.response, font - 1, green).apply { pad(5, 10) })
+                }
+            }
+        }
+    }
+
+    fun render(body: LinearLayout) = with(body) {
+        val stage = Stage.read(prefs)
+        note("陪伴阶段 · 不会自动开麦或联网")
+        card {
+            gap(8)
+            choices(Stage.entries.map { it.title }, stage.ordinal) { index ->
+                prefs.edit().putString(Stage.KEY, Stage.entries[index].id).apply()
+                s.resetVoice()
+                panel.refreshSettings()
+            }
+            note(stage.hint)
+        }
+        note("设置期间暂停唤醒，退出后恢复。")
+        card {
+            panel.microphoneSwitch(this)
+            item(R.drawable.u_moon, "唤醒与休眠", "调整接话时间") { panel.show(Page.POWER) }
+        }
+        note("本地唤醒只在设备上听“你好芽芽”。语音点歌和问答还需联网。")
+        note("在线对话 · DeepSeek")
+        val saved = ParentKey(home).fingerprint != null
+        card {
+            item(R.drawable.u_key, "DeepSeek 密钥", if (saved) "已保存" else "未设置") {
+                panel.show(Page.KEY)
+            }
+            item(R.drawable.u_headphones, "常用应答", if (prefs.getBoolean(VoiceProfile.CHEERFUL, true)) "欢快" else "轻柔") {
+                panel.show(Page.REPLIES)
+            }
+            val online = flag(VoiceProfile.ONLINE)
+            item(R.drawable.u_mic, "允许在线对话", checked = online) {
+                if (!online && !saved) toast("请先保存 DeepSeek 密钥")
+                else {
+                    set(VoiceProfile.ONLINE, !online)
+                    s.resetVoice()
+                    panel.refreshSettings()
+                }
+            }
+            note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读。长对话会在后台生成摘要，可能产生费用。")
+        }
+        card {
+            item(R.drawable.u_book, "允许云故事", checked = flag(VoiceProfile.CLOUD)) {
+                if (!flag(VoiceProfile.CLOUD) && !saved) toast("请先保存 DeepSeek 密钥")
+                else {
+                    set(VoiceProfile.CLOUD, !flag(VoiceProfile.CLOUD))
+                    s.resetVoice()
+                    panel.refreshSettings()
+                }
+            }
+            note("在「故事」选主题，DeepSeek 会现编并朗读一篇，可能收费。不需要开麦。内容由 AI 生成，建议家长陪听。")
+        }
+        card {
+            item(R.drawable.u_book, "对话记录", if (s.conversations.enabled) "保存中" else "未开启") {
+                panel.show(Page.HISTORY)
+            }
+        }
+    }
+
+    fun key(body: LinearLayout) = with(body) {
+        home.window.addFlags(FLAG_SECURE)
+        val key = ParentKey(home.applicationContext)
+        note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
+        note("密钥只加密保存在本机。更新后需重新开启在线对话或云故事。")
+        val input = field("输入新密钥", limit = 1025).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        password = input
+        fun update(bytes: ByteArray?) {
+            input.text.clear()
+            set(VoiceProfile.ONLINE, false)
+            set(VoiceProfile.CLOUD, false)
+            s.resetVoice()
+            keyWorker.execute {
+                val message = try {
+                    if (bytes == null) { key.clear(); "已清除本机密钥" }
+                    else { key.replace(bytes); "已保存，可在常用应答中提前生成和试听" }
+                } catch (_: IllegalArgumentException) { "密钥长度或格式不正确" }
+                catch (_: Exception) { "密钥操作失败，请检查设备密钥库" }
+                finally { bytes?.fill(0) }
+                home.runOnUiThread {
+                    if (panel.isCurrent(Page.KEY) && password === input) {
+                        toast(message)
+                        panel.show(Page.KEY)
+                    }
+                }
+            }
+        }
+        action("保存", true) { update(input.text.toString().trim().toByteArray()) }
+        if (key.fingerprint != null) action("清除本机密钥") { update(null) }
+    }
+
+    private companion object {
+        val keyWorker = Executors.newSingleThreadExecutor()
+    }
+}

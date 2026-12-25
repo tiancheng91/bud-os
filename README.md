@@ -4,7 +4,7 @@
 
 基于 Kotlin 原生 Views 和 Go Fantasy 的轻量 Android 桌面。包名为 `net.appsvc.bud`，可直接作为普通应用打开。运行不依赖电脑、私有服务器或 API Key。首次构建需要下载依赖。
 
-[版本记录](CHANGELOG.md) · **0.13.0 实机测试版**。本地播放、收藏、推荐和本地故事互动无需联网。在线对话与云故事默认关闭，分别授权。点右上角的小锁，展开后再点一次进入家长中心。
+[版本记录](CHANGELOG.md) · **0.13.1 实机测试版**。本地播放、收藏、推荐和本地故事互动无需联网。在线对话与云故事默认关闭，分别授权。点右上角的小锁，展开后再点一次进入家长中心。
 
 ## 手绘主题
 
@@ -16,8 +16,8 @@
 
 | 构建命令 | 输出 | 设备配置 |
 | --- | --- | --- |
-| `make apk` | out/BudOS-0.13.0-debug.apk | 通用版支持 ARMv7 和 ARM64，显示系统栏，按屏幕安全区域排版 |
-| `make apk DEVICE=d10` | out/BudOS-0.13.0-d10-debug.apk | 创维 D10 候选配置，仅 ARMv7，竖屏全屏、麦克风及按键覆盖，待真机确认 |
+| `make apk` | out/BudOS-0.13.1-debug.apk | 通用版支持 ARMv7 和 ARM64，显示系统栏，按屏幕安全区域排版 |
+| `make apk DEVICE=d10` | out/BudOS-0.13.1-d10-debug.apk | 创维 D10 候选配置，仅 ARMv7，竖屏全屏、麦克风及按键覆盖，待真机确认 |
 
 64 位 ARM 设备请选择通用版。通用 APK 包含 `arm64-v8a` 与 `armeabi-v7a` 两套 Go、ONNX Runtime 和 sherpa-onnx JNI 库。CI 校验 ELF 架构和 ARM64 加载段的 16 KB 对齐。当前运行测试使用 ARMv7 模拟器，ARM64 和 16 KB 页设备仍需实测。
 
@@ -197,4 +197,4 @@ APK 仅内置不含密钥的 deepseek.yaml。不要把 secrets.yaml、密钥、�
 
 <img src="docs/screens/phone.png" width="216" alt="手机竖屏"> <img src="docs/screens/wide.png" width="520" alt="横屏">
 
-模块职责、已修复的边界问题和后续拆分顺序见[架构审查](docs/architecture.md)。
+模块职责、工具扩展步骤和已知限制见[架构审查](docs/architecture.md)。

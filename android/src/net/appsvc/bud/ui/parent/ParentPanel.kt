@@ -1,20 +1,11 @@
 @file:Suppress("DEPRECATION")
 package net.appsvc.bud.ui.parent
 
-import net.appsvc.bud.voice.VoiceProfile
-import net.appsvc.bud.voice.Stage
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
-import net.appsvc.bud.catalog.CatalogTags
-import net.appsvc.bud.parent.ParentKey
-import net.appsvc.bud.parent.ParentTransfer
-import net.appsvc.bud.playback.storyClips
-import net.appsvc.bud.power.BudAdmin
 
 import android.Manifest
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -24,7 +15,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -32,11 +22,10 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
-import java.util.concurrent.Executors
 
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
-    private enum class Page(val title: String) {
+    enum class Page(val title: String) {
         REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
         MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
         SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
@@ -52,14 +41,15 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var pin: ParentPin? = null
     private var authorized = false
     private var closed = false
-    private var transfer: ParentTransfer? = null
-    private var password: EditText? = null
+    private val power = PowerSettings(home, s, this)
+    private val voice = VoiceSettings(home, s, this)
+    private val library = LibrarySettings(home, s, this)
     private var requestCode = -1
     private var deadline = 0L
     val waitingForSystem get() = authorized && !closed && requestCode >= 0 &&
         android.os.SystemClock.elapsedRealtime() < deadline
 
-    private fun systemRequest(code: Int, launch: () -> Unit): Boolean {
+    fun systemRequest(code: Int, launch: () -> Unit): Boolean {
         if (!authorized || closed || waitingForSystem) return false
         requestCode = code
         deadline = android.os.SystemClock.elapsedRealtime() + 60_000
@@ -72,14 +62,11 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         val valid = waitingForSystem
         requestCode = -1
         if (!valid) leave()
-        else if (code == REQUEST_LOCK) {
-            val enabled = adminActive()
-            set("lockScreen", enabled)
-            if (!enabled) toast("未启用锁屏，仍按系统设置熄屏")
-        }
+        else if (code == PowerSettings.REQUEST_LOCK) power.lockRequestReturned()
         return valid
     }
 
+    fun isCurrent(dest: Page) = authorized && !closed && dest == page
     fun refreshSettings() = show(page)
     private val secureBefore = home.window.attributes.flags and FLAG_SECURE != 0
     private var scroll: ScrollView? = null
@@ -120,15 +107,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     fun refreshVolume() = volumes?.refresh()
     private fun reset() {
         replies?.close()
-        replies=null
-        volumes=null
+        replies = null
+        volumes = null
         root.windowToken?.let { home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it, 0) }
         pin?.close()
         pin = null
-        transfer?.close()
-        transfer = null
-        password?.text?.clear()
-        password = null
+        library.stopTransfer()
+        voice.clearInput()
         if (!secureBefore) home.window.clearFlags(FLAG_SECURE)
         scroll?.let { positions[page] = it.scrollY }
         scroll = null
@@ -160,9 +145,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         root.addView(keypad.view())
     }
 
-    private fun toast(text: String) = Toast.makeText(home, text, Toast.LENGTH_SHORT).show()
-
-    private fun show(dest: Page) {
+    fun show(dest: Page) {
         if (!authorized || closed) return
         if (dest == Page.POWER && (page == Page.VOICE || page == Page.MAIN)) powerOrigin = page
         reset()
@@ -192,7 +175,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             pad(margin, 2)
             when (page) {
                 Page.MAIN -> overview()
-                Page.REPLIES -> ReplySettings(home,s).also { replies=it }.render(this) { show(Page.REPLIES) }
+                Page.REPLIES -> ReplySettings(home, s).also { replies = it }.render(this) { show(Page.REPLIES) }
                 Page.SKILLS -> CompanionSettings(home,s) { show(page) }.show(this,
                     { show(Page.BIRTHDAY) }, { show(Page.REMINDERS) })
                 Page.BIRTHDAY -> CompanionSettings(home,s) { show(page) }.birthday(this,::back)
@@ -203,19 +186,19 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                     }) toast("请在系统设置中允许闹钟和提醒")
                 }
                 Page.HELP -> ParentHelp(home, s).render(this)
-                Page.POWER -> power()
-                Page.SCREEN -> display()
-                Page.TIMER -> timer()
-                Page.VOLUME -> ParentVolumes(home,s).also { volumes=it }.render(this)
-                Page.MINUTES -> minutes()
-                Page.VOICE -> voice()
+                Page.POWER -> power.render(this)
+                Page.SCREEN -> power.display(this)
+                Page.TIMER -> power.timer(this)
+                Page.VOLUME -> ParentVolumes(home, s).also { volumes = it }.render(this)
+                Page.MINUTES -> power.minutes(this)
+                Page.VOICE -> voice.render(this)
                 Page.THEME -> theme()
                 Page.SYSTEM -> systemSettings()
-                Page.LIBRARY -> library()
-                Page.TAGS -> tags()
-                Page.TRANSFER -> transfer()
-                Page.KEY -> key()
-                Page.HISTORY -> history()
+                Page.LIBRARY -> library.render(this)
+                Page.TAGS -> library.tags(this)
+                Page.TRANSFER -> library.transfer(this)
+                Page.KEY -> voice.key(this)
+                Page.HISTORY -> voice.history(this)
             }
             gap(16)
         }
@@ -235,11 +218,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         }
     }
 
-    private fun flag(key: String) = prefs.getBoolean(key, false)
-    private fun set(key: String, on: Boolean) = prefs.edit().putBoolean(key, on).apply()
     private val baby get() = prefs.getBoolean("baby", true)
     private val mode get() = if (baby) "宝宝听" else "自己选"
-
 
     private fun LinearLayout.overview() {
         if (!small) put(line(true).apply {
@@ -283,7 +263,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         action("锁定并返回首页", onClick = ::leave)
     }
 
-    private fun external(vararg actions: String) {
+    fun external(vararg actions: String) {
         for (action in actions) {
             if (systemRequest(43) { home.startActivityForResult(Intent(action), 43) }) return
         }
@@ -296,181 +276,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         else -> "空闲 ${s.idleMinutes} 分钟"
     }
 
-    private enum class Preset(val key: String, val title: String, val dim: Int, val follow: Int, val idle: Int) {
-        ECO("eco", "节能", 15, 5, 10),
-        NORMAL("normal", "日常陪伴", 30, 8, 15),
-        ALWAYS("always", "常驻陪伴", 30, 10, 15)
-    }
-
-    private fun usePreset(preset: Preset) {
-        // A preset never grants microphone, online, lock-screen or system audio access.
-        prefs.edit().putString("powerMode", preset.key)
-            .putInt("dimSeconds", preset.dim)
-            .putInt("followSeconds", preset.follow)
-            .putBoolean("screenMicOnly", preset == Preset.ECO)
-            .putBoolean("buttonDuringPlayback", preset == Preset.ECO)
-            .putBoolean("stayCharging", preset == Preset.ALWAYS)
-            .apply()
-        s.setIdleMinutes(preset.idle)
-        policyChanged()
-    }
-
-    private fun policyChanged() {
-        s.applyPowerPolicy()
-        show(page)
-    }
-
-    private fun togglePolicy(key: String, value: Boolean = !flag(key)) {
-        set(key, value)
-        policyChanged()
-    }
-
-    private fun LinearLayout.power() {
-        val preset = Preset.entries.firstOrNull { it.key == prefs.getString("powerMode", "normal") }
-            ?: Preset.NORMAL
-        val follow = prefs.getInt("followSeconds", 8)
-        val dim = prefs.getInt("dimSeconds", 30)
-        val mic = flag("mic")
-        note("先选模式，再微调。切换模式会重设下方的唤醒和时间选项。")
-        card {
-            gap(8)
-            choices(Preset.entries.map { it.title }, preset.ordinal) { usePreset(Preset.entries[it]) }
-            note(when (preset) {
-                Preset.ECO -> "默认减少动效，暗屏关麦，播放时用按键说话。"
-                Preset.NORMAL -> "默认 30 秒暗屏，15 分钟无有效交互后休眠。"
-                Preset.ALWAYS -> "默认充电时保持待机，拔电后恢复空闲休眠。"
-            })
-        }
-        note("播放与休眠")
-        card {
-            item(R.drawable.u_moon, "睡眠定时器",
-                if (s.sleepRemainingMinutes > 0) "剩余 ${s.sleepRemainingMinutes} 分钟" else "固定时间停播") {
-                show(Page.TIMER)
-            }
-            item(R.drawable.u_sun, "暗屏与锁屏", "${dim} 秒") { show(Page.SCREEN) }
-            item(R.drawable.u_home, "充电时保持待机", checked = flag("stayCharging")) {
-                togglePolicy("stayCharging")
-            }
-        }
-        card {
-            put(label("空闲休眠　${s.idleMinutes} 分钟", bold = true).apply { pad(4, 12) })
-            val minutes = listOf(5, 15, 30, 0)
-            choices(listOf("5 分钟", "15 分钟", "30 分钟", "自定义"),
-                minutes.indexOf(s.idleMinutes).let { if (it < 0) 3 else it }) { i ->
-                if (minutes[i] == 0) show(Page.MINUTES) else {
-                    s.setIdleMinutes(minutes[i])
-                    show(page)
-                }
-            }
-            note("有人操作会重新计时，自动换歌不会。到时停播并关麦，需按键或亮屏点按唤醒。")
-        }
-        note("唤醒与对话")
-        card {
-            microphoneSwitch()
-            item(R.drawable.u_mic, "暗屏后仍可唤醒", checked = mic && !s.screenMicOnly, enabled = mic) {
-                togglePolicy("screenMicOnly", !s.screenMicOnly)
-            }
-            item(R.drawable.u_headphones, "播放时仅按键唤醒", checked = flag("buttonDuringPlayback"), enabled = mic) {
-                togglePolicy("buttonDuringPlayback")
-            }
-            val lights = prefs.getBoolean("wakeLights", true)
-            item(R.drawable.u_sun, "唤醒时亮屏", checked = lights, enabled = mic && !s.screenMicOnly) {
-                togglePolicy("wakeLights", !lights)
-            }
-            note("暗屏唤醒需持续使用麦克风。系统锁屏后，能否自动亮屏由设备决定。")
-        }
-        card {
-            put(label("连续对话", bold = true).apply { pad(4, 12) })
-            val seconds = listOf(0, 5, 8, 10)
-            choices(listOf("关闭", "5 秒", "8 秒", "10 秒"), seconds.indexOf(follow)) {
-                prefs.edit().putInt("followSeconds", seconds[it]).apply()
-                policyChanged()
-            }
-            note("关闭后每次都要重新唤醒。开启后可直接接话，点歌最多等 5 秒，播放控制最多等 4 秒。超时请再说“你好芽芽”。周围有人说话时可能误收音。")
-        }
-    }
-
-    private fun LinearLayout.timer() {
-        val left = s.sleepRemainingMinutes
-        note(if (left > 0) "距离休眠还剩约 $left 分钟" else "尚未定时")
-        card {
-            put(label(if (left > 0) "重新开始计时" else "多久后停止播放？", bold = true).apply { pad(4, 12) })
-            val minutes = listOf(15, 30, 45, 60)
-            choices(minutes.map { "$it 分钟" }, -1) {
-                s.setSleepTimer(minutes[it])
-                toast("${minutes[it]} 分钟后停播并休眠")
-                show(page)
-            }
-            note("点选后立即计时，优先于空闲休眠和充电待机。期间操作不会延长时间。")
-            item(R.drawable.u_mic, "定时期间关麦", checked = flag("timerMuteMic")) {
-                togglePolicy("timerMuteMic")
-            }
-        }
-        if (left > 0) action("取消定时器") {
-            s.setSleepTimer(0)
-            show(page)
-        }
-    }
-
-    private val admin get() = ComponentName(home, BudAdmin::class.java)
-    private fun adminActive() = runCatching {
-        home.getSystemService(DevicePolicyManager::class.java)?.isAdminActive(admin) == true
-    }.getOrDefault(false)
-
-    private fun requestLock() {
-        val enable = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "仅用于空闲时锁屏。请在卸载前到系统安全设置中取消设备管理权限。")
-        if (!systemRequest(REQUEST_LOCK) { home.startActivityForResult(enable, REQUEST_LOCK) })
-            toast("此设备未提供锁屏授权，请使用系统熄屏设置")
-    }
-
-    private fun LinearLayout.display() {
-        val active = adminActive()
-        val enabled = active && flag("lockScreen")
-        val timeout = Settings.System.getInt(home.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 0) / 1000
-        note("芽芽空闲多久后暗屏")
-        card {
-            val seconds = listOf(15, 30, 60, 120)
-            gap(8)
-            choices(seconds.map { "$it 秒" }, seconds.indexOf(prefs.getInt("dimSeconds", 30))) {
-                prefs.edit().putInt("dimSeconds", seconds[it]).apply()
-                policyChanged()
-            }
-            note("默认只调暗芽芽窗口，屏幕仍会耗电。建议同时把系统熄屏时间设为相同或更短。")
-            item(R.drawable.u_sun, "系统熄屏时间", if (timeout > 0) "$timeout 秒" else "去设置") {
-                external(Settings.ACTION_DISPLAY_SETTINGS)
-            }
-        }
-        note("可选 · 到时锁定设备")
-        card {
-            note("需要系统设备管理权限。锁屏后可能需要手动解锁，卸载前请先取消此权限。")
-            item(R.drawable.u_lock, "到时自动锁屏", checked = enabled) {
-                if (active) togglePolicy("lockScreen", !enabled) else requestLock()
-            }
-            if (active) {
-                item(R.drawable.u_shield, "管理锁屏权限", "系统安全设置") {
-                    external(Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS)
-                }
-                note("关闭开关只停用自动锁屏。如需撤销权限，请在系统的「设备管理应用」中取消芽芽。")
-            }
-        }
-    }
-
-    private fun LinearLayout.minutes() {
-        val input = field("空闲休眠（1 至 120 分钟）", s.idleMinutes.toString(), 3)
-        input.inputType = InputType.TYPE_CLASS_NUMBER
-        input.selectAll()
-        action("保存", true) {
-            val minutes = input.text.toString().toIntOrNull()
-            if (minutes == null || minutes !in 1..120) toast("请输入 1 至 120 分钟")
-            else { s.setIdleMinutes(minutes); back() }
-        }
-        action("恢复默认 ${s.device.idleMinutes} 分钟") { s.setIdleMinutes(s.device.idleMinutes); back() }
-    }
-
-    private fun LinearLayout.microphoneSwitch() {
+    fun microphoneSwitch(body: LinearLayout) = with(body) {
         val enabled = flag("mic")
         item(R.drawable.u_mic, "本地语音唤醒", checked = enabled) {
             if (!enabled && home.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -479,110 +285,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             } else {
                 set("mic", !enabled)
                 s.microphone(!enabled)
-                policyChanged()
-            }
-        }
-    }
-
-    private fun LinearLayout.history() {
-        home.window.addFlags(FLAG_SECURE)
-        val log=s.conversations
-        card {
-            item(R.drawable.u_book, "保存对话文字", checked=log.enabled) {
-                log.enable(!log.enabled)
-                show(Page.HISTORY)
-            }
-        }
-        note("仅在本机加密保留最近 50 轮。只存识别文字、回答或操作结果，不保存录音。关闭后停止新增，已保存的记录可手动清空。")
-        val entries=line()
-        put(entries)
-        entries.note("正在读取…")
-        log.recent { turns ->
-            if(closed || !authorized || page!=Page.HISTORY || !entries.isAttachedToWindow)return@recent
-            entries.removeAllViews()
-            if(turns==null || log.failed)entries.note("部分记录未能保存或读取，请检查设备存储和安全设置。")
-            if(turns!=null && turns.isEmpty())entries.note("还没有对话记录")
-            if(turns==null || turns.isNotEmpty()){
-                val clear=line()
-                entries.put(clear)
-                clear.action("清空记录"){
-                    clear.removeAllViews()
-                    clear.note("清空后无法恢复。")
-                    clear.action("确认清空"){
-                        clear.removeAllViews()
-                        log.clear { ok ->
-                            if(!closed && authorized && page==Page.HISTORY){
-                                if(!ok)toast("清空失败，请重试")
-                                show(page)
-                            }
-                        }
-                    }
-                    clear.action("取消"){ show(page) }
-                }
-            }
-            val format=java.text.SimpleDateFormat("MM月dd日 HH:mm",java.util.Locale.CHINA)
-            turns?.forEach { turn ->
-                entries.card {
-                    note(format.format(java.util.Date(turn.at)))
-                    put(label(turn.question,bold=true).apply{pad(5,4)})
-                    put(label("芽芽  "+turn.response,font-1,green).apply{pad(5,10)})
-                }
-            }
-        }
-    }
-
-    private fun LinearLayout.voice() {
-        val stage = Stage.read(prefs)
-        note("陪伴阶段 · 不会自动开麦或联网")
-        card {
-            gap(8)
-            choices(Stage.entries.map { it.title }, stage.ordinal) { index ->
-                prefs.edit().putString(Stage.KEY,Stage.entries[index].id).apply()
-                s.resetVoice()
-                show(page)
-            }
-            note(stage.hint)
-        }
-        note("设置期间暂停唤醒，退出后恢复。")
-        card {
-            microphoneSwitch()
-            item(R.drawable.u_moon, "唤醒与休眠", "调整接话时间") { show(Page.POWER) }
-        }
-        note("本地唤醒只在设备上听“你好芽芽”。语音点歌和问答还需联网。")
-        note("在线对话 · DeepSeek")
-        val saved = ParentKey(home).fingerprint != null
-        card {
-            item(R.drawable.u_key, "DeepSeek 密钥", if (saved) "已保存" else "未设置") {
-                show(Page.KEY)
-            }
-            item(R.drawable.u_headphones,"常用应答",if (prefs.getBoolean(VoiceProfile.CHEERFUL,true)) "欢快" else "轻柔") {
-                show(Page.REPLIES)
-            }
-            val online = flag(VoiceProfile.ONLINE)
-            item(R.drawable.u_mic, "允许在线对话", checked = online) {
-                if (!online && !saved) toast("请先保存 DeepSeek 密钥")
-                else {
-                    set(VoiceProfile.ONLINE, !online)
-                    s.resetVoice()
-                    show(page)
-                }
-            }
-            note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读。长对话会在后台生成摘要，可能产生费用。")
-        }
-        card {
-            item(R.drawable.u_book, "允许云故事", checked = flag(VoiceProfile.CLOUD)) {
-                if (!flag(VoiceProfile.CLOUD) && !saved) toast("请先保存 DeepSeek 密钥")
-                else {
-                    set(VoiceProfile.CLOUD, !flag(VoiceProfile.CLOUD))
-                    s.resetVoice()
-                    show(page)
-                }
-            }
-            note("在「故事」选主题，DeepSeek 会现编并朗读一篇，可能收费。不需要开麦。内容由 AI 生成，建议家长陪听。")
-        }
-        card {
-            item(R.drawable.u_book, "对话记录", if (s.conversations.enabled) "保存中" else "未开启") {
-                show(Page.HISTORY)
+                s.applyPowerPolicy()
+                refreshSettings()
             }
         }
     }
@@ -621,112 +325,5 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             leave()
             s.sleep()
         }
-    }
-
-    private fun LinearLayout.library() {
-        note("本地曲库 · 共 ${s.songs.size} 首")
-        card {
-            item(R.drawable.u_folder, "授权芽芽总目录") { directory(9) }
-            item(R.drawable.u_upload, "Wi-Fi 传歌") {
-                val tree = prefs.getString("root", null)
-                if (tree == null) toast("请先授权芽芽总目录")
-                else if (home.contentResolver.persistedUriPermissions.none { it.uri.toString() == tree && it.isWritePermission })
-                    toast("请重新授权可写目录")
-                else show(Page.TRANSFER)
-            }
-            item(R.drawable.u_list, "重扫曲库") {
-                val rootUri = prefs.getString("root", null)
-                if (rootUri != null) s.scan(Uri.parse(rootUri), -1)
-                else for (i in 0..2) prefs.getString("dir$i", null)?.let { s.scan(Uri.parse(it), i) }
-                toast(if (s.status == "正在扫描…") s.status else "请先授权音频目录")
-            }
-            item(R.drawable.u_settings, "修正当前曲目标签") {
-                if (s.selected == null) toast("请先选择一首音频") else show(Page.TAGS)
-            }
-        }
-        note("也可按分类单独授权。切换到单独授权会停用总目录传歌。")
-        card {
-            listOf("儿歌", "音乐", "故事").forEachIndexed { index, title ->
-                item(R.drawable.u_music, "添加$title") { directory(index) }
-            }
-        }
-    }
-
-    private fun directory(index: Int) {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        if (index == 9) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        if (!systemRequest(10 + index) { home.startActivityForResult(intent, 10 + index) })
-            toast("系统没有目录选择器")
-    }
-
-    private fun LinearLayout.tags() {
-        val song = s.selected ?: return
-        note(song.title)
-        val names = listOf("专辑", "歌手", "风格", "语言", "类型", "人声", "节奏", "场景")
-        val values = listOf(song.album, song.artist, song.genre, song.language, song.contentType, song.vocal, song.tempo, song.scene)
-        val fields = names.mapIndexed { i, name -> field(name, values[i]) }
-        val question = if (song.category == 2) {
-            note("故事结束提问")
-            val options = listOf("自动选择") + storyClips.keys
-            Spinner(home).also {
-                it.adapter = ArrayAdapter(home, android.R.layout.simple_spinner_dropdown_item, options)
-                if (song.customQuestion) it.setSelection(options.indexOf(song.question).coerceAtLeast(0))
-                put(it)
-            }
-        } else null
-        action("保存", true) {
-            val v = fields.map { it.text.toString().trim() }
-            s.correct(song, CatalogTags(album = v[0], artist = v[1], genre = v[2], language = v[3],
-                contentType = v[4], vocal = v[5], tempo = v[6], scene = v[7],
-                question = question?.takeIf { it.selectedItemPosition > 0 }?.selectedItem?.toString().orEmpty()))
-            back()
-        }
-        action("重置标签") { s.correct(song, CatalogTags()); back() }
-    }
-
-    private fun LinearLayout.transfer() {
-        val uri = prefs.getString("root", null) ?: return
-        val view = TransferCard(home, this, ::back) { show(Page.TRANSFER) }
-        transfer = ParentTransfer(home, s, Uri.parse(uri)).also { it.open(view::render) }
-    }
-
-    private fun LinearLayout.key() {
-        home.window.addFlags(FLAG_SECURE)
-        val key = ParentKey(home.applicationContext)
-        note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
-        note("密钥只加密保存在本机。更新后需重新开启在线对话或云故事。")
-        val input = field("输入新密钥", limit = 1025).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        }
-        password = input
-        fun update(bytes: ByteArray?) {
-            input.text.clear()
-            set(VoiceProfile.ONLINE, false)
-            set(VoiceProfile.CLOUD, false)
-            s.resetVoice()
-            keyWorker.execute {
-                val message = try {
-                    if (bytes == null) { key.clear(); "已清除本机密钥" }
-                    else { key.replace(bytes); "已保存，可在常用应答中提前生成和试听" }
-                } catch (_: IllegalArgumentException) { "密钥长度或格式不正确" }
-                catch (_: Exception) { "密钥操作失败，请检查设备密钥库" }
-                finally { bytes?.fill(0) }
-                home.runOnUiThread {
-                    if (!closed && password === input) {
-                        toast(message)
-                        show(Page.KEY)
-                    }
-                }
-            }
-        }
-        action("保存", true) { update(input.text.toString().trim().toByteArray()) }
-        if (key.fingerprint != null) action("清除本机密钥") { update(null) }
-    }
-
-    private companion object {
-        const val REQUEST_LOCK = 44
-        val keyWorker = Executors.newSingleThreadExecutor()
     }
 }

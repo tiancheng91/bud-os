@@ -3,6 +3,8 @@ package clock
 
 import "strings"
 
+const Name = "clock"
+
 func Match(s string) string {
 	switch strings.Trim(s, " ，。！？!?啊呢呀") {
 	case "几点了", "现在几点", "现在几点了", "现在是什么时间", "现在几点钟", "现在几点钟了", "报时", "几点":

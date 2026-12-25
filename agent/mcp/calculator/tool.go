@@ -104,7 +104,13 @@ var words = strings.NewReplacer("加上", "+", "减去", "-", "乘以", "*", "�
 
 var arithmetic = regexp.MustCompile("[" + number.Digits + "）)] *(加上?|减去?|乘以?|除以|[+*/×÷＋－-]) *[（(" + number.Digits + "负-]")
 
+var question = regexp.MustCompile("算一下|算一算|等于几|等于多少|一共.{0,4}(多少|几)|还剩(多少|几个)|乘以|除以")
+
 func Match(q string) bool { return arithmetic.MatchString(q) }
+
+func Requested(q string) bool {
+	return Match(q) || (!strings.Contains(q, "音量") && question.MatchString(q))
+}
 
 func Answer(q string) (string, bool) {
 	s := strings.Trim(q, " ，,。！？!?")

@@ -79,7 +79,8 @@ class PlayerTest:Instrumentation() {
             key.replace((marker+"-2").toByteArray())
             check(reopened.withKey{it.contentEquals((marker+"-2").toByteArray())})
             // Construct the packaged profile through JNI without making a request.
-            val callback=object:mobile.Callback {
+            val callback=object:mobile.Callback, mobile.PlaybackGate {
+                override fun awaitPlayback(id:Long)=error("unexpected playback")
                 override fun onPCM(id:Long,pcm:ByteArray)=error("unexpected PCM")
                 override fun onEvent(value:String)=error("unexpected request")
             }
@@ -95,7 +96,15 @@ class PlayerTest:Instrumentation() {
                 VoiceProfile.migrate(prefs)
                 VoiceProfile.migrate(prefs)
                 check(prefs.getBoolean(VoiceProfile.ONLINE,false) && !prefs.contains("useMiniMax"))
-                VoiceProfile.open(ctx,callback).close()
+                val defaults = Skill.entries.filter { it.enabled(prefs) }.map { it.id }.toSet()
+                check(defaults == setOf("why","speak","english","clock","calculator"))
+                check(!prefs.getBoolean(VoiceProfile.CLOUD,false))
+                val engine = VoiceProfile.open(ctx,callback)
+                try {
+                    // Verify the Android skill IDs against the packaged Go registry without any HTTP call.
+                    engine.setSkills("baby", (Skill.entries.map { it.id } + "storybook").joinToString(","))
+                    check(runCatching { engine.setSkills("baby", "unknown_skill") }.isFailure)
+                } finally { engine.close() }
             } finally {
                 prefs.edit().remove(VoiceProfile.ONLINE).remove("useMiniMax").apply()
             }

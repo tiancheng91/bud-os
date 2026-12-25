@@ -32,6 +32,10 @@ internal open class ParentViews(protected val home: Home) {
     protected val reducedMotion get() = preferences.getBoolean("reduceMotion", false) ||
         preferences.getString("powerMode", "normal") == "eco"
 
+    protected fun toast(text: String) = Toast.makeText(home, text, Toast.LENGTH_SHORT).show()
+    protected fun flag(key: String) = preferences.getBoolean(key, false)
+    protected fun set(key: String, on: Boolean) = preferences.edit().putBoolean(key, on).apply()
+
     protected fun dp(n: Int) = viewport.dp(n)
     protected fun shape(color: Int, radius: Int = 18) = GradientDrawable().apply {
         setColor(color)
