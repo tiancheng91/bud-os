@@ -145,7 +145,7 @@ class Session: Service() {
         bookmark=ms.coerceIn(0,length-1)
         if(ready)player?.seekTo(bookmark)
         val saved=bookmark
-        io.execute { db.save(item,saved) }
+        io.execute { runCatching { db.save(item,saved) } }
     }
     override fun onBind(intent:Intent)=Local()
     override fun onStartCommand(intent:Intent?,flags:Int,id:Int)=START_NOT_STICKY
@@ -337,7 +337,7 @@ class Session: Service() {
         if(!ready)return
         bookmark=ms
         lastSave=now()
-        io.execute { db.save(item,ms) }
+        io.execute { runCatching { db.save(item,ms) } }
     }
     private fun releasePlayer(){
         clearIntro()
@@ -438,18 +438,26 @@ class Session: Service() {
             else if(item.category==2&&queue.lastOrNull()?.uri==item.uri){releasePlayer();promote();sync()}
             else skip(1,manual=false)
         }
-        p.setOnPreparedListener {
-            if(player!==p)return@setOnPreparedListener
+        fun prepared(position: Int) {
+            if (disposed || asleep || player !== p) return
             ready=true
             prefs.edit().putString("last",item.uri).apply()
             length=p.duration.coerceAtLeast(0)
-            if(restore){val ms=if(bookmark>0)bookmark else db.position(item);if(ms in 1 until length)p.seekTo(ms)}
+            if (restore && position in 1 until length) p.seekTo(position)
             val pending=intro
             if(autoPlay && pending!=null && pending.id==turn){
                 pending.prepared=true
                 sendReceipt(pending.id,pending.key,"ready")
             }else if(autoPlay)resume() else sync()
             followWhenReady?.let{followAfterReply(it)}
+        }
+        p.setOnPreparedListener {
+            if (player !== p) return@setOnPreparedListener
+            if (!restore || bookmark > 0) prepared(bookmark)
+            else io.execute {
+                val position = runCatching { db.position(item) }.getOrDefault(0)
+                h.post { prepared(position) }
+            }
         }
         runCatching{
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())

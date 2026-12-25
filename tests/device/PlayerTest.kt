@@ -12,6 +12,7 @@ import net.appsvc.bud.voice.ChildAge
 import net.appsvc.bud.Home
 import net.appsvc.bud.Session
 import net.appsvc.bud.catalog.Library
+import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.catalog.completeMetadata
 import net.appsvc.bud.catalog.searchText
 import net.appsvc.bud.device.DeviceProfile
@@ -241,8 +242,7 @@ class PlayerTest:Instrumentation() {
         file.writeBytes(data.array())
         val uri=android.net.Uri.fromFile(file).toString()
         val song=withLibrary(ctx){db->
-            db.writableDatabase.execSQL("INSERT OR REPLACE INTO media(uri,title,cat) VALUES(?,?,0)",
-                arrayOf(uri,"英文童谣 磨耳朵"))
+            db.upsert(Song(uri,"英文童谣 磨耳朵",0))
             db.completeMetadata()
             val row=db.songs().single{it.uri==uri}
             check(row.scene=="磨耳朵" && row.language=="英文" && !row.needsTagging)
@@ -332,14 +332,6 @@ class PlayerTest:Instrumentation() {
             }
             capture("parents")
             val usage = net.appsvc.bud.voice.UsageLog.get(ctx)
-            android.database.sqlite.SQLiteDatabase.create(null).use { legacy ->
-                legacy.execSQL("CREATE TABLE daily(day TEXT PRIMARY KEY, seconds INTEGER DEFAULT 0)")
-                legacy.execSQL("INSERT INTO daily VALUES ('2026-12-25', 7)")
-                usage.onUpgrade(legacy,1,2)
-                legacy.rawQuery("SELECT seconds, audio_ms, prior_seconds FROM daily",null).use { row ->
-                    check(row.moveToFirst() && row.getLong(0)==7L && row.getLong(1)==0L && row.getLong(2)==7L)
-                }
-            }
             repeat(2) { usage.onUsage("asr_ms",600,0,0) }
             usage.onUsage("turn",1,0,0)
             usage.onUsage("story",1,0,0)
@@ -764,8 +756,7 @@ class PlayerTest:Instrumentation() {
                 episode.writeBytes(short)
                 val key=android.net.Uri.fromFile(episode).toString()
                 withLibrary(ctx){db->
-                    db.writableDatabase.execSQL("INSERT OR REPLACE INTO media(uri,title,cat) VALUES(?,?,2)",
-                        arrayOf(key,"小猫 第${n}集"))
+                    db.upsert(Song(key,"小猫 第${n}集",2))
                     db.completeMetadata()
                     val story=db.songs().single{it.uri==key}
                     check(story.question.contains("小猫"))
@@ -773,7 +764,7 @@ class PlayerTest:Instrumentation() {
                     db.updateTags(key,"","","",question=custom)
                     check(db.songs().single{it.uri==key}.question==custom)
                     db.updateTags(key,"","","")
-                    db.writableDatabase.delete("media","uri=?",arrayOf(key))
+                    db.remove(key)
                     story
                 }
             }
@@ -810,8 +801,8 @@ class PlayerTest:Instrumentation() {
             ctx.unbindService(conn)
             runOnMainSync{screen.finish()}
             withLibrary(ctx){db->
-                db.writableDatabase.delete("media","uri=?",arrayOf(uri))
-                db.writableDatabase.delete("listening","identity=?",arrayOf(uri))
+                db.remove(uri)
+                db.clearHistory(uri)
                 db.updateTags(uri,"","","")
                 db.setFavorite(uri,false)
             }

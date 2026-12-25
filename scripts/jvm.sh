@@ -19,7 +19,7 @@ sed -i 's/AttachCurrentThread(jvm, \&env/AttachCurrentThread(jvm, (void **)\&env
 cp go.mod go.sum "$dir/"
 cd "$dir"
 go mod edit -module smoke -require bud@v0.0.0 -replace "bud=$root/agent"
-CGO_CFLAGS="-D__GOBIND_ANDROID__ -I$JAVA_HOME/include -I$JAVA_HOME/include/linux" go build -buildmode=c-shared -o "$work/libgojni.so" .
+CGO_CFLAGS="-D__GOBIND_ANDROID__ -I$JAVA_HOME/include -I$JAVA_HOME/include/linux" go build -tags=sqlite_omit_load_extension -buildmode=c-shared -o "$work/libgojni.so" .
 cd "$root"
 unzip -p android/libs/agent.aar classes.jar > "$work/bridge.jar"
 kotlinc -cp "$work/bridge.jar" tests/Smoke.kt -include-runtime -d "$work/run.jar"

@@ -6,6 +6,7 @@ require (
 	charm.land/fantasy v0.48.6
 	github.com/charmbracelet/openai-go v0.0.0-20260921175203-216db9e71b83
 	github.com/coder/websocket v1.8.15
+	github.com/mattn/go-sqlite3 v1.14.32
 	gopkg.in/yaml.v3 v3.0.1
 )
 

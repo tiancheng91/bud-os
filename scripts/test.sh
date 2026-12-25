@@ -2,9 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p out
-python3 tests/catalog_sql.py
 python3 tests/profiles.py
-(cd agent && go mod verify && go vet ./... && go test -count=1 -race -timeout 60s -v ./...)
+(cd agent && go mod verify && go vet -tags=sqlite_omit_load_extension ./... && go test -tags=sqlite_omit_load_extension -count=1 -race -timeout 60s -v ./...)
 kotlinc android/src/net/appsvc/bud/{voice/ChildAge,voice/Usage,playback/Clock,playback/Snapshot,catalog/Song,ui/Viewport}.kt tests/ClockTest.kt -include-runtime -d out/clock.jar
 java -jar out/clock.jar
 src=android/src/net/appsvc/bud

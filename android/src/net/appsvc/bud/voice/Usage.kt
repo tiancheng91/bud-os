@@ -9,9 +9,6 @@ internal data class Usage(
     val uncached: Long = 0, val cached: Long = 0, val output: Long = 0,
     val missing: Long = 0, val audioMs: Long = 0, val priorSeconds: Long = 0
 ) {
-    companion object {
-        fun billedSeconds(ms: Long) = (ms + 999) / 1000
-    }
     val audioLabel: String get() {
         if (audioMs == 0L && priorSeconds > 0) return "旧版未记录"
         val time = String.format(Locale.ROOT, "%.3f", audioMs / 1000.0).trimEnd('0').trimEnd('.')

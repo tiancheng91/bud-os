@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../agent"
 mkdir -p ../out ../android/libs
 export GOARM=7
-bind() { gomobile bind -target=android/arm -androidapi 23 -trimpath -ldflags="-s -w" -o "$1" "$2"; }
+bind() { gomobile bind -tags=sqlite_omit_load_extension -target=android/arm -androidapi 23 -trimpath -ldflags="-s -w" -o "$1" "$2"; }
 if [[ ${BASELINE:-0} == 1 ]]; then bind ../out/empty.aar ./baseline; fi
 target=$(python3 ../devices/profile.py "${DEVICE:-generic}" target)
 flags="-s -w"
@@ -11,5 +11,5 @@ flags="-s -w"
 if [[ $target == *android/arm64* ]]; then
     flags+=" -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384"
 fi
-gomobile bind -target="$target" -androidapi 23 -trimpath -ldflags="$flags" -o ../android/libs/agent.aar ./mobile
+gomobile bind -tags=sqlite_omit_load_extension -target="$target" -androidapi 23 -trimpath -ldflags="$flags" -o ../android/libs/agent.aar ./mobile
 unzip -l ../android/libs/agent.aar
