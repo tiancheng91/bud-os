@@ -1,6 +1,8 @@
 package net.appsvc.bud.ui.parent
 
 import android.graphics.Typeface
+import android.util.TypedValue
+import android.widget.TextView
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -14,7 +16,31 @@ internal class TransferCard(home: Home, private val body: LinearLayout, back: ()
                             retry: () -> Unit) : ParentViews(home) {
     private val state = label("正在连接…", font + 1, bold = true)
     private val timer = label("", font - 1, green, true)
-    private val address = label("", if (small) 17 else 22, ink, true)
+    // A scrolling single-line TextView can center the URL outside the visible area.
+    // Fit before measuring, including on the first frame and after rotation.
+    private val address = object : TextView(home) {
+        private val preferred = (if (small) 17 else 22) * viewport.unit *
+            resources.configuration.fontScale.coerceIn(.9f, 1.24f)
+
+        init {
+            gravity = Gravity.CENTER
+            pad(0, 6)
+            setTextColor(ink)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - 2
+            if (available > 0 && text.isNotEmpty()) {
+                val probe = android.text.TextPaint(paint).apply { textSize = preferred }
+                val natural = probe.measureText(text.toString())
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, preferred * minOf(1f, available / natural))
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
     private val received = label("", font - 2, muted)
     private val digits = line(true)
     private val details = line()
@@ -38,14 +64,7 @@ internal class TransferCard(home: Home, private val body: LinearLayout, back: ()
                     gravity = Gravity.CENTER_HORIZONTAL
                     if (!small) put(icon(R.drawable.art_radio, null),dp(112),dp(84))
                     note("1   电脑连同一 Wi-Fi，打开网址")
-                    put(address.apply {
-                        gravity = Gravity.CENTER
-                        pad(0, 6)
-                        typeface = Typeface.DEFAULT_BOLD
-                        setSingleLine()
-                        // Keep the full IP and port visible on narrow learning devices.
-                        addOnSizeChangedFit()
-                    })
+                    put(address)
                     note("2   输入下面的连接码")
                     put(digits.apply { gravity = Gravity.CENTER })
                     put(received.apply { gravity = Gravity.CENTER; pad(0, 10) })
@@ -54,17 +73,6 @@ internal class TransferCard(home: Home, private val body: LinearLayout, back: ()
             })
             put(reconnect.apply { visibility = View.GONE; action("重新连接", true, retry) })
             action("关闭传歌", onClick = back)
-        }
-    }
-
-    private fun android.widget.TextView.addOnSizeChangedFit() {
-        val preferred = textSize
-        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (width > 0 && text.isNotEmpty()) {
-                val fit = minOf(preferred, (width - 2) * textSize / paint.measureText(text.toString()))
-                if (kotlin.math.abs(fit - textSize) > .1f)
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, fit)
-            }
         }
     }
 

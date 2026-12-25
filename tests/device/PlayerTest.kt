@@ -233,9 +233,17 @@ class PlayerTest:Instrumentation() {
                 }
                 for(width in listOf(240,360)) {
                     layout(width)
-                    layout(width)
                     val url = find(address,body) as TextView
-                    check(url.paint.measureText(address)<=url.width)
+                    check(url.paint.measureText(address)<=url.width && url.lineCount == 1)
+                    // Measuring the string alone misses a centered URL scrolled out of view.
+                    val bitmap = android.graphics.Bitmap.createBitmap(url.width, url.height,
+                        android.graphics.Bitmap.Config.ARGB_8888)
+                    url.draw(android.graphics.Canvas(bitmap))
+                    val columns = (0 until url.width).filter { x ->
+                        (0 until url.height).any { y -> android.graphics.Color.alpha(bitmap.getPixel(x,y)) > 80 }
+                    }
+                    check(columns.isNotEmpty() && columns.last()-columns.first() >= .9f*url.paint.measureText(address))
+                    bitmap.recycle()
                     check(find("0",body)!=null && find("4:32",body)!=null)
                 }
                 val preview=android.graphics.Bitmap.createBitmap(body.width,body.height,android.graphics.Bitmap.Config.ARGB_8888)
