@@ -105,8 +105,8 @@ class PlayerTest:Instrumentation() {
         val gate=SpeechGate(ctx.assets,profile.vadThreshold)
         try{
             val samples=FloatArray(80000)
-            fun count():Int{
-                gate.start(false)
+            fun count(keyword:Boolean=false):Int{
+                gate.start(false,keyword)
                 var count=0
                 for(i in samples.indices step 320){
                     val wave=gate.accept(samples.copyOfRange(i,i+320))
@@ -118,7 +118,18 @@ class PlayerTest:Instrumentation() {
                 check(gate.finished)
                 return count
             }
-            check(count()==0){"silence"}
+            check(count()==0 && !gate.needsReply){"manual silence"}
+            gate.start(false,true)
+            val zero=FloatArray(320)
+            repeat(49) { check(gate.accept(zero)==null && !gate.finished) }
+            check(gate.accept(zero)==null && gate.finished && gate.needsReply)
+            gate.start(true)
+            repeat(400) { check(gate.accept(zero)==null && !gate.needsReply) }
+            check(gate.finished)
+            val ack=ctx.resources.openRawResource(ctx.resources.getIdentifier("wake_here","raw",ctx.packageName)).use{it.readBytes()}
+            check(ack.size in 12000..96000 && ack.size%2==0 && ack.any{it!=0.toByte()})
+            output.start(3L,0f)
+            try {output.write(3L,ack);check(output.finish(3L)>=180L)} finally {output.stop()}
             for(i in 3200..3519)samples[i]=if(i%2==0).75f else -.75f
             check(count()==0){"impulse"}
             samples.fill(0f)
@@ -131,6 +142,7 @@ class PlayerTest:Instrumentation() {
                 repeat(2){samples[offset++]=value}
             }
             check(count()==1){"speech"}
+            check(count(true)==1 && !gate.needsReply){"continuous command was interrupted"}
         }finally{gate.release()}
     }
 
@@ -247,8 +259,10 @@ class PlayerTest:Instrumentation() {
             }
             session.prefs.edit().putBoolean("reduceMotion",true).apply()
             capture("desktop")
+            runOnMainSync { check(find("麦克风已关闭")!=null) }
             click("展开家长入口")
             runOnMainSync { check(find("进入家长中心") != null && find("家长解锁")==null) }
+            capture("expanded")
             click("进入家长中心")
             capture("pin")
             click("1","2","3","4","确定","1","2","3","4","确定")
@@ -325,7 +339,7 @@ class PlayerTest:Instrumentation() {
                         View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
                     preview.layout(0,0,w,h)
                     val button=checkNotNull(find("结束对话",preview))
-                    check(button.width>0 && button.height>=40 && find("文字点歌",preview)!=null)
+                    check(button.width>0 && button.height>=40 && find("文字点歌",preview)==null)
                     check(find("正在聆听",preview)==null)
                     if (h==800) {
                         val bounds=android.graphics.Rect()
@@ -336,7 +350,7 @@ class PlayerTest:Instrumentation() {
                 }
             }
             runOnMainSync{session.endChat()}
-            runOnMainSync{session.askLibrary("猜你喜欢")}
+            runOnMainSync{check(session.playRecommended())}
             awaitState("recommend"){session.selected?.uri==uri&&session.playing&&session.chat.isEmpty()}
             runOnMainSync{session.toggleFavorite()}
             awaitState("favorite"){session.selected?.favorite==true}
@@ -406,6 +420,8 @@ class PlayerTest:Instrumentation() {
             episodes.forEach{File(android.net.Uri.parse(it.uri).path!!).delete()}
             runOnMainSync{session.sleep()}
             awaitState("sleep"){session.asleep&&!session.playing&&!session.listening}
+            runOnMainSync{check(find("已休眠 · 点按唤醒")!=null || find("已休眠 · 点一下唤醒")!=null)}
+            capture("sleep")
         }finally{
             session.prefs.edit().remove("pin").remove("baby").remove("reduceMotion").apply()
             ctx.unbindService(conn)

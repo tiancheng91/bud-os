@@ -6,6 +6,7 @@ import net.appsvc.bud.Session
 import net.appsvc.bud.ui.Viewport
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.net.ConnectivityManager
 import android.os.BatteryManager
 import android.util.TypedValue
@@ -23,12 +24,27 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
 
     private lateinit var lockButton: FrameLayout
     private val collapse = Runnable { showLock(false) }
+    private lateinit var lockLabel: TextView
+    private var expandAnimation: ValueAnimator? = null
     private var expanded = false
 
     private fun showLock(open: Boolean) {
         expanded = open
         lockButton.removeCallbacks(collapse)
-        lockButton.getChildAt(0).visibility = if(open) View.VISIBLE else View.GONE
+        expandAnimation?.cancel()
+        val width = (lockLabel.paint.measureText(lockLabel.text.toString()) + dp(12)).toInt()
+        val target = if(open) width else 0
+        fun resize(px: Int) {
+            lockLabel.layoutParams = lockLabel.layoutParams.apply { this.width=px }
+            lockLabel.alpha = px.toFloat()/width
+        }
+        if(motion && lockButton.isAttachedToWindow){
+            expandAnimation=ValueAnimator.ofInt(lockLabel.layoutParams.width,target).apply {
+                duration=150
+                addUpdateListener { resize(it.animatedValue as Int) }
+                start()
+            }
+        } else resize(target)
         lockButton.contentDescription = if(open) "进入家长中心" else "展开家长入口"
         if(open) lockButton.postDelayed(collapse, 3500)
     }
@@ -48,6 +64,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         }
         override fun onDetachedFromWindow() {
             lockButton.removeCallbacks(collapse)
+            expandAnimation?.cancel()
             super.onDetachedFromWindow()
         }
     }.apply {
@@ -86,25 +103,27 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
             space(dp(4))
             put(label("芽芽",if(small)15 else 17),WRAP_CONTENT,MATCH_PARENT)
         }
-        if(session.listening)status(R.drawable.u_mic,"本地聆听中")
         space()
         lockButton=FrameLayout(home).apply {
-            val pill = line(true).apply {
-                background=box("#f4fffdf5",50)
-                pad(dp(10),0)
-                put(label(if(small)"家长" else "家长中心",if(small)13 else 15),WRAP_CONTENT,MATCH_PARENT)
-                space(dp(24))
-                visibility=View.GONE
+            val size=dp(if(small)34 else 39)
+            val surface = line(true).apply {
+                background=box("#edfffdf5",50)
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                lockLabel=label(if(small)"家长" else "家长中心",if(small)13 else 14).apply {
+                    pad(dp(10),0)
+                    gravity=Gravity.CENTER_VERTICAL or Gravity.END
+                    ellipsize=null
+                    alpha=0f
+                }
+                put(lockLabel,0,MATCH_PARENT)
+                put(icon(R.drawable.u_lock,ink).apply { pad(dp(if(small)8 else 9)) },size,size)
             }
-            layer(pill,WRAP_CONTENT,dp(if(small)34 else 40), Gravity.END or Gravity.CENTER_VERTICAL)
-            val size=dp(if(small)34 else 40)
-            layer(icon(R.drawable.u_lock,ink).apply {
-                pad(dp(7))
-                background=box("#dcfffdf5",50)
-            },size,size,Gravity.END or Gravity.CENTER_VERTICAL)
+            layer(surface,WRAP_CONTENT,size,Gravity.END or Gravity.CENTER_VERTICAL)
             minimumWidth=touch
-            tap("展开家长入口") { if(expanded){showLock(false);home.parents()} else showLock(true) }
+            isFocusable=true
+            contentDescription="展开家长入口"
+            // One surface, no second background or ripple around the larger hit area.
+            setOnClickListener { if(expanded){showLock(false);home.parents()} else showLock(true) }
         }
         put(lockButton,WRAP_CONTENT,MATCH_PARENT)
     }
@@ -114,7 +133,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         background=wash("#9adff9","#eafad7")
         layer(icon(R.drawable.art_field).apply{scaleType=ImageView.ScaleType.FIT_XY})
         val head=viewport.header
-        val pill=if(baby) 0 else dp(if(small)32 else 44)
+        val pill=dp(if(small)29 else 40)
         val available=(heroHeight-head-pill).coerceAtLeast(1)
         val mascot=icon(R.drawable.art_bud)
         layer(mascot,MATCH_PARENT,(available*.89f).toInt(),Gravity.TOP,head)
@@ -127,11 +146,22 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                 leftMargin=x-side/2;topMargin=(heroHeight*(if(right).40f else .47f)).toInt()
             })
         }
-        if(!baby) {
-            val chat=chip(R.drawable.u_mic,"和芽芽聊聊",bg="#fffdf6",accent="#18876c"){ }
-            chat.isClickable=false;chat.isFocusable=false
-            layer(chat,dp(if(small)130 else 152),pill,Gravity.TOP or Gravity.CENTER_HORIZONTAL,head+(available*.87f).toInt())
+        val ready=session.listening && !session.wakeSuppressed && !session.asleep
+        val hint=when {
+            session.asleep -> "已休眠 · 点按唤醒"
+            session.micStarting -> "麦克风准备中"
+            !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
+            session.wakeSuppressed -> "播放中 · 按键唤醒"
+            else -> "请说“你好芽芽”"
         }
+        val status=line(true).apply {
+            background=box("#edfffdf5",50)
+            pad(dp(if(small)9 else 14),0)
+            put(WakeDot(home,ready,motion),dp(17),dp(17))
+            space(dp(4))
+            put(label(hint,if(small)12 else 15,if(ready)ink else muted),WRAP_CONTENT,MATCH_PARENT)
+        }
+        layer(status,WRAP_CONTENT,pill,Gravity.TOP or Gravity.CENTER_HORIZONTAL,head+available-dp(3))
         fun speak(){ if(baby)mascot.pop() else session.beginChat() }
         tap(if(baby)"芽芽，长按三秒打开家长中心" else "和芽芽聊聊，长按三秒打开家长中心",::speak)
         foreground=null
@@ -151,8 +181,8 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         }
     }
     private fun description():String = when {
-        session.status.isNotBlank()->session.status
         session.asleep->"已休眠"
+        session.status.isNotBlank()->session.status
         song==null->"请家人先添加本地音频"
         session.playing->"正在播放 · "+song.album.ifBlank{categories[song.category]}
         session.position>0->"上次听到 "+time(session.position)

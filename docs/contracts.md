@@ -2,7 +2,7 @@
 
 ## 轮次
 
-生命周期为 Mobile.openVoice(profile, deepseekBytes, minimaxBytes, callback) → Engine.startTurn(递增 Long) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开打包的两份配置。Mobile.init 与 config/mock.yaml 供离线测试使用。文字点歌使用 Mobile.libraryCommand，仅运行本地规则。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
+生命周期为 Mobile.openVoice(profile, deepseekBytes, minimaxBytes, callback) → Engine.startTurn(递增 Long) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开打包的两份配置。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
 
 | 输入 | 契约 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | command → SubmitToolResult | 仅白名单。每轮最多一次只读查库和一次物理动作，command_id 去重，回执只收一次，等待最多 3 秒。模型最多 3 步。返回 pending 不代表已经播出 |
 | Cancel / Close | 清除当前轮引用，取消 context，结束 WebSocket，拒绝旧 ID。Kotlin 主线程处理回调前复查 ID。休眠或关麦销毁引擎，问答及摘要只在内存中保留，关闭时清空 |
 
-总轮次截止 35 秒。HTTP 单次 20 秒。Android 本地 TEN VAD 只处理唤醒或主动会话内的音频，初次等待 5 秒，追问等待 8 秒。最短语音 160 ms，尾静音 640 ms，单次窗口最长 15 秒，超时未断句即丢弃。只送出第一段完整 WAV，不根据中间结果执行命令。故事互动单独使用本地持续音量检测。只有有效的整句识别结果才能更新对话的空闲时钟。
+总轮次截止 35 秒。HTTP 单次 20 秒。Android 本地 TEN VAD 只处理唤醒或主动会话内的音频，按键等待 5 秒，追问等待 8 秒。唤醒词触发后若连续 50 帧（1 秒）没有检测到说话，停止分段并播放本地“我在”。此时录音器不向 VAD 或 KWS 转交扬声器回声。播完并等待 180 ms 后再进入追问。音频仅加载一次，无在线合成费用。关麦或取消后旧回调不得重新开始录音。最短语音 160 ms，尾静音 640 ms，单次窗口最长 15 秒，超时未断句即丢弃。只送出第一段完整 WAV，不根据中间结果执行命令。故事互动单独使用本地持续音量检测。只有有效的整句识别结果才能更新对话的空闲时钟。
 
 ## 服务选择和隐私
 

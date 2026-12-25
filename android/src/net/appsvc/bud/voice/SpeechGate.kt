@@ -22,17 +22,23 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
     })
     private var frames=0
     private var waitFrames=0
+    private var awaitingCommand=false
+    var needsReply=false
+        private set
     var finished=true
         private set
 
-    fun start(follow:Boolean) {
+    fun start(follow:Boolean, afterWake:Boolean=false) {
         reset()
         frames=0
+        awaitingCommand=afterWake && !follow
         waitFrames=if(follow)400 else 250
         finished=false
     }
 
     fun reset(){
+        needsReply=false
+        awaitingCommand=false
         detector.clear()
         detector.reset()
         finished=true
@@ -48,6 +54,16 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
             reset()
             if(samples.size !in 2560..240000)return null
             return wav(samples)
+        }
+        // Only a fresh keyword can trigger the local acknowledgement. Once VAD
+        // hears speech, never interrupt it, even during a pause before finalization.
+        if(awaitingCommand){
+            if(detector.isSpeechDetected()) awaitingCommand=false
+            else if(frames>=50){ // 50 x 20ms
+                reset()
+                needsReply=true
+                return null
+            }
         }
         // Never submit a truncated command or an unfinished negative correction.
         if(frames>=750 || (frames>=waitFrames && !detector.isSpeechDetected()))reset()

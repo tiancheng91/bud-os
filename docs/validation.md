@@ -1,5 +1,13 @@
 # 芽芽 BudOS · v0.4 技术验证报告
 
+## 0.9 直接唤醒与设备状态
+
+- 旧词表只收录了标准声调。增加轻声和变调读法，保持关键词阈值 0.25、得分 1.5，尾部空白帧数改为 1。主机对比使用 sherpa-onnx 1.12.39 和相同的 int8 KWS 模型。VITS AISHELL-3 的 8 个合成声音分别朗读三种语句，同一批样本对比两个版本。
+- 单独“你好芽芽”从 0/8 到 7/8，“你好芽芽播放儿歌”从 2/8 到 4/8，“你好芽芽，下一首”从 5/8 到 6/8。新版在 56 段合成负例中没有触发，得分调至 2 时误触发 3 段，未采用。此为小样本合成回归，不能推算真人或嘈杂环境准确率。模拟器只验证单条固定正例和静音。
+- tests/wake.pcm 是 16 kHz 单声道合成唤醒词，仅供 scripts/kws-test.sh。android/res/raw/wake_here.pcm 是 24 kHz 单声道 16 位应答，离线重建命令为 `python3 scripts/story_clips.py <解压后的模型目录> --wake-only`。两个音频均由本地 vits-icefall-zh-aishell3 生成，设备不需要安装该模型。
+- 待真机确认普通话声调差异、连续指令开头是否截断、外放回声、真实熄屏后唤醒、15 分钟释放与系统省电限制。
+
+
 ## 通用版与 D10 版复测
 
 通用 APK 约 30.74 MiB，D10 APK 约 18.10 MiB。两个版本均通过 APK 资源白名单、ABI、签名检查。在 API 24 ARMv7 模拟器上复测配置、密钥库测试值替换、重新读取和清除，以及 TEN VAD 分段。ARM64 仅做构建检查。实际固件仍需确认麦克风音源、按键、Keystore、外放回声与续航。
@@ -55,7 +63,7 @@ APK SHA-256 为 280a83beb522f232f67557b33706aeb618c9a5943bc3a8e8c228f0662b468af8
 
 1. Fantasy 要求 Go 1.27 或以上。固定 Go 与 gomobile 工具版本即可编译。早期 D8 读取 Kotlin 元数据有警告，改用 Build Tools 36.1.0。未更换核心架构。API 24 的 SQLiteOpenHelper 不能按新 SDK 的 AutoCloseable 处理，测试已改为显式 finally 关闭。
 2. sherpa-onnx 1.12.39 配套 ONNX Runtime 1.24.3 在 Cortex-A7 用户态模拟中出现 SIGBUS，切换浮点和移除 Go 均未消除。固定 1.12.23 配套 1.17.1 后通过该路径。完整 Android ART 的独立测试曾在主线程退出时于 __cxa_thread_finalize 崩溃。改为专门工作线程，依次释放 stream 和 spotter，等待线程退出后再终止 VM，测试通过。以上均不可直接推断 D10 固件有同样问题。
-3. 真机云端对话需要 Wi-Fi。0.8 在家长主动授权后调用整句识别、Flash 和语音合成。TTS 回调连接 AudioTrack。测试使用本地 HTTP 服务，未调用收费接口。文字点歌、离线播放、收藏、推荐和本地预制互动可用。Flash 标签请求、真实服务适配、远端 YAML 为 Go 组件与假服务测试。家长导入 YAML、持久回滚、真正实时字幕和真实语音打断尚未完成。新版已增加本机凭据存取，系统回声消除的实际效果仍待验收。协议边界见 docs/contracts.md。语音服务失败不自动切云。
+3. 真机云端对话需要 Wi-Fi。0.8 在家长主动授权后调用整句识别、Flash 和语音合成。TTS 回调连接 AudioTrack。测试使用本地 HTTP 服务，未调用收费接口。离线播放、收藏、推荐和本地预制互动可用。Flash 标签请求、真实服务适配、远端 YAML 为 Go 组件与假服务测试。家长导入 YAML、持久回滚、真正实时字幕和真实语音打断尚未完成。新版已增加本机凭据存取，系统回声消除的实际效果仍待验收。协议边界见 docs/contracts.md。语音服务失败不自动切云。
 4. 已声明 HOME 和普通应用入口。前台录音和播放、限时 PARTIAL_WAKE_LOCK、MediaSession、音频焦点和资源释放已实现。Android [前台服务](https://developer.android.com/develop/background-work/services/fgs/service-types)与 [Doze](https://developer.android.com/training/monitoring-device-state/doze-standby) 受版本与固件限制。30 秒熄屏使用系统超时，未改系统值。家长可选熄屏关麦。默认 15 分钟空闲休眠，可调 1–120 分钟。模拟时钟验证 29/30 秒、899/900 秒及 720 秒有效交互延到 1620 秒，未将模拟时钟当作真实熄屏结果。
 5. 传歌以短时明文 HTTP 为限，只宜可信家庭网络。服务端权限、越界文件名、临时码、关闭、上传和列表用本地回环测试，Android 文档树、真实浏览器传歌、USB 传输和量产固件权限待联调。PIN 只限制应用内部管理，家长须首次设定。推荐与标签策略见 docs/catalog.md。
 

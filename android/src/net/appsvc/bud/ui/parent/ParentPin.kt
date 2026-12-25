@@ -79,11 +79,14 @@ internal class ParentPin(
                         label(digit, (side / 2).coerceIn(18, 26), ink, true).apply {
                             gravity = Gravity.CENTER
                             background = shape(Color.WHITE, side)
-                            elevation = dp(1).toFloat()
+                            elevation = 0f
                             click { if (!busy && used < digits.size) { digits[used++] = digit[0]; update() } }
                         }
                     }
                 }
+                // The pressed state must stay inside each round key.
+                if (!reduce) key.foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x1b19644f), null, shape(Color.WHITE,side))
                 strip.put(FrameLayout(home).apply {
                     addView(key, FrameLayout.LayoutParams(dp(side), dp(side), Gravity.CENTER))
                 }, 0, MATCH_PARENT, 1f)
@@ -120,7 +123,7 @@ internal class ParentPin(
             if (i > 0) dots.gap(if (small) 8 else 14)
             val side = dp(if (small) 12 else 15)
             dots.put(View(home).apply {
-                background = shape(if (i < used) green else Color.TRANSPARENT, 20).apply { setStroke(dp(2), green) }
+                background = shape(if (i < used) green else Color.TRANSPARENT, 20).apply { setStroke(dp(1).coerceAtLeast(1), green) }
             }, side, side)
         }
         if (!reduce && message != null && !busy) {

@@ -5,12 +5,8 @@ import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.ui.Viewport
 
-import android.text.InputFilter
 import android.view.*
 import android.view.ViewGroup.LayoutParams.*
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.*
 
 internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
     private val message=label("",if(small)16 else 20,lines=4)
@@ -41,11 +37,8 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                         put(wave,MATCH_PARENT,dp(if(small)22 else 34))
                         fill(message)
                         if(!small)space(dp(12))
-                        put(line(true).apply{
-                            fill(chip(R.drawable.u_search,"文字点歌",ink,"#d5f0e6"){entry()})
-                            space(dp(8))
-                            fill(chip(R.drawable.u_x,"结束对话",cream,ink){session.endChat()})
-                        },MATCH_PARENT,touch)
+                        put(chip(R.drawable.u_x,"结束对话",cream,ink){session.endChat()},
+                            minOf(dp(if(small)148 else 184),viewport.width-2*gap),touch)
                     }else{
                         fill(label(prompt.question,if(small)16 else 20,lines=3))
                         val hint=when {
@@ -67,51 +60,6 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                 },if(wide)1.2f else if(chat && small)1.28f else 1f)
             })
             if(chat)art.pop()
-        }
-    }
-
-    private fun entry() {
-        // Stop the previous turn before the keyboard is opened. Discard
-        // delayed results so they cannot replace the text field.
-        session.endChat()
-        home.requestSong()
-    }
-
-    fun textRequest():View {
-        val field=EditText(home).apply{
-            setSingleLine()
-            hint="例如，播放舒缓的儿歌"
-            setTextColor(color(ink))
-            setHintTextColor(color(muted))
-            imeOptions=EditorInfo.IME_ACTION_GO
-            filters=arrayOf(InputFilter.LengthFilter(64))
-        }
-        fun submit(){
-            val text=field.text.toString().trim()
-            if(text.isEmpty())return
-            home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken,0)
-            session.askLibrary(text)
-        }
-        field.setOnEditorActionListener { _,action,_ ->
-            if(action==EditorInfo.IME_ACTION_GO){submit();true}else false
-        }
-        return ScrollView(home).apply{
-            setBackgroundColor(color(cream))
-            addView(line().apply{
-                gravity=Gravity.TOP
-                pad(gap,0)
-                put(header("文字点歌",home::back),MATCH_PARENT,touch)
-                put(field,MATCH_PARENT,touch)
-                space(dp(8))
-                put(chip(R.drawable.u_play,"点播",cream,ink){submit()},MATCH_PARENT,touch)
-                put(label("按曲名、歌手、专辑或风格点歌",14,muted,false),MATCH_PARENT,touch)
-            })
-            field.post{
-                if(field.isAttachedToWindow) {
-                    field.requestFocus()
-                    home.getSystemService(InputMethodManager::class.java).showSoftInput(field,0)
-                }
-            }
         }
     }
 }

@@ -281,7 +281,7 @@ class Session: Service() {
         am.abandonAudioFocus(focus)
     }
     fun updateWakePolicy(){
-        ear?.suppressWake=playing && prefs.getBoolean("buttonDuringPlayback",false)
+        ear?.suppressWake=wakeSuppressed
     }
     private fun sync(){
         updateWakePolicy()
@@ -435,16 +435,20 @@ class Session: Service() {
             if(captureId!=null && (captureId!=turn || !capturing))return@post
             when(name){
                 "ready"->{listening=true;refresh?.invoke()}
-                "wake"->if(story==null && chat.isEmpty()){
+                "wake"->if(story==null && chat.isEmpty() && !wakeSuppressed){
                     val wasPlaying=playing
                     beginChat(false)
                     val current=turn
                     // Let the local loudspeaker tail decay after the player has paused.
                     h.postDelayed({
-                        if(tag==generation && current==turn && chat.isNotEmpty() && !asleep && !disposed)capture()
+                        if(tag==generation && current==turn && chat.isNotEmpty() && !asleep && !disposed)capture(afterWake=true)
                     },if(wasPlaying)160L else 0L)
+                } else if(story==null && chat.isEmpty())ear?.reset()
+                "ack"->acknowledgeWake()
+                "wav"->if(chat.isNotEmpty() && data!=null){
+                    if(online)submit(data)
+                    else { data.fill(0);notice("在线对话未开启，请家长设置") }
                 }
-                "wav"->{if(chat.isNotEmpty() && data!=null)submit(data)}
                 "quiet"->endChat()
                 "failed"->{
                     val active=chat.isNotEmpty()
@@ -468,21 +472,50 @@ class Session: Service() {
         if(chat.isNotEmpty())endChat()
         worker.execute{engine?.close();engine=null}
     }
-    private fun capture(follow:Boolean=false){
-        if(!listening || !online || asleep || disposed)return
+    val wakeSuppressed get()=playing && prefs.getBoolean("buttonDuringPlayback",false)
+    val micStarting get()=ear!=null && !listening
+    private val wakeClip by lazy { resources.openRawResource(R.raw.wake_here).use{it.readBytes()} }
+
+    // One bundled, reusable clip. The recorder stays busy while the speaker
+    // drains. Cancellation changes the turn ID and stops the audio immediately.
+    private fun acknowledgeWake(){
+        capturing=false
+        val id=++turn
+        chat="我在"
+        refresh?.invoke()
+        voiceOutput.start(id,prefs.getInt("cap",device.volumeCap)/100f)
+        worker.execute {
+            if(id!=turn)return@execute
+            val delay=runCatching{
+                voiceOutput.write(id,wakeClip)
+                voiceOutput.finish(id)
+            }.getOrDefault(180L)
+            h.postDelayed({
+                if(disposed || asleep || id!=turn)return@postDelayed
+                voiceOutput.stop()
+                if(!online || !listening || clock.expired(now()))endChat()
+                else {
+                    chat="我在听，你想听什么？"
+                    capture(follow=true)
+                }
+            },delay)
+        }
+    }
+    private fun capture(follow:Boolean=false,afterWake:Boolean=false){
+        if(!listening || (!online && !afterWake) || asleep || disposed)return
         capturing=true
-        ear?.listen(turn,follow)
+        ear?.listen(turn,follow,afterWake)
         refresh?.invoke()
     }
     fun beginChat(manual:Boolean=true){
         if(asleep)return
         if(chat.isNotEmpty()){endChat();return}
-        if(!online || !listening){
+        if((manual && !online) || !listening){
             if(!manual){ear?.reset();return}
             notice(when{
-                !online -> "在线对话未开启，可以文字点歌"
+                !online -> "在线对话未开启，请家长设置"
                 ear!=null -> "麦克风正在准备，请稍后再试"
-                else -> "麦克风未开启，可以文字点歌"
+                else -> "麦克风未开启，请家长设置"
             })
             return
         }
@@ -500,22 +533,6 @@ class Session: Service() {
         chat=text
         refresh?.invoke()
         h.postDelayed({if(!disposed && id==turn)endChat()},8000)
-    }
-    fun askLibrary(question:String){
-        if(asleep || question.isBlank())return
-        if(chat.isEmpty()){snapshot.remember(version,playing);pause(true)}
-        val id=++turn
-        chat="正在找歌…";refresh?.invoke()
-        worker.execute{
-            val data=runCatching{JSONObject(Mobile.libraryCommand(question.trim()))}.getOrNull()
-            h.post{
-                if(disposed||asleep||turn!=id||clock.expired(now()))return@post
-                val result=data?.let{control(it)}
-                if(id!=turn)return@post
-                if(playing||autoPlay)endChat()
-                else notice(if(result==null)"请试试歌名或专辑名" else receipt(result))
-            }
-        }
     }
     private fun submit(wav:ByteArray){
         if(!online || !capturing)return

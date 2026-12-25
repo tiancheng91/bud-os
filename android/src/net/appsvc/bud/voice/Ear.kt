@@ -26,10 +26,10 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     @Volatile var level = 0f
         private set
     @Volatile private var captureId = 0L
-    fun listen(id: Long, follow: Boolean) {
+    fun listen(id: Long, follow: Boolean, afterWake: Boolean) {
         level = 0f
         captureId = id
-        mode = if (follow) "follow" else "start"
+        mode = when { follow -> "follow"; afterWake -> "command"; else -> "start" }
     }
     @Volatile private var storyReply: (() -> Unit)? = null
     fun reset() { storyReply=null; mode = "wake" }
@@ -52,6 +52,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             transducer.joiner = "kws/joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx"
         }
         cfg.keywordsFile = "kws/keywords.txt"
+        cfg.numTrailingBlanks = 1
         cfg.keywordsScore = 1.5f
         cfg.keywordsThreshold = .25f
         return KeywordSpotter(assets,cfg)
@@ -124,10 +125,10 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             }
                         }
                     }
-                    "start","follow","capture" -> {
+                    "start","follow","command","capture" -> {
                         if(state!="capture"){
                             activeId=captureId
-                            gate.start(state=="follow")
+                            gate.start(state=="follow",state=="command")
                             if(mode!=state || activeId!=captureId)continue
                             mode="capture"
                         }
@@ -142,7 +143,11 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         if(gate.finished && mode=="capture" && alive.get()){
                             mode="busy"
                             kws.reset(stream)
-                            if(speech==null)signal("quiet",null,activeId) else signal("wav",speech,activeId)
+                            when {
+                                speech!=null -> signal("wav",speech,activeId)
+                                gate.needsReply -> signal("ack",null,activeId)
+                                else -> signal("quiet",null,activeId)
+                            }
                         }
                     }
                 }

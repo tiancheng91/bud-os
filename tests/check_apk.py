@@ -36,6 +36,9 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert apk.read("assets/" + profile) == (Path("config") / profile).read_bytes()
         assert b"provider: mock" not in apk.read("assets/" + profile)
     files = set(apk.namelist())
+    assert apk.read("assets/kws/keywords.txt") == Path("config/keywords.txt").read_bytes()
+    assert apk.read("res/raw/wake_here.pcm") == Path("android/res/raw/wake_here.pcm").read_bytes()
+    assert "文字点歌".encode() not in apk.read("classes.dex")
     # Old launchers load the complete bitmap. API 26+ uses the adaptive pair.
     for folder, name in (("mipmap-xxxhdpi", "bud.png"),
                          ("mipmap-anydpi-v26", "bud.xml"),

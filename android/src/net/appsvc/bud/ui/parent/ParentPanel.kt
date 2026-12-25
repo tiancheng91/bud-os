@@ -380,7 +380,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
         }
         note(if (flag(VoiceProfile.MINIMAX)) "当前音色 · MiniMax 温暖少女" else "当前音色 · DeepSeek 海星")
-        note("语音聊天还需开启本地语音唤醒。文字点歌始终在本机处理。")
+        note("开启本地语音唤醒后，直接说“你好芽芽”。只喊名字时会听到“我在”。休眠后需先点屏幕。")
     }
 
     private fun LinearLayout.theme() {

@@ -18,12 +18,11 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.*
 import android.view.*
-import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
 /** Navigation lives here. The bound Session owns media, mic and idle deadlines. */
 class Home : Activity(), ServiceConnection {
-    private enum class Page { HOME, PLAYER, LIBRARY, REQUEST }
+    private enum class Page { HOME, PLAYER, LIBRARY }
     private lateinit var root:FrameLayout
     private val h=Handler(Looper.getMainLooper())
     private var service:Session?=null
@@ -42,7 +41,7 @@ class Home : Activity(), ServiceConnection {
     private var lastSong:Song?=null
     private var dimmed=false
     private var lastScreen=""
-    private val darken=Runnable { if(visible && panel==null && page!=Page.REQUEST)dim() }
+    private val darken=Runnable { if(visible && panel==null)dim() }
 
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
@@ -74,7 +73,7 @@ class Home : Activity(), ServiceConnection {
         systemBars()
         root.addOnLayoutChangeListener { _,l,t,r,b,oldL,oldT,oldR,oldB ->
             val resized=r-l!=oldR-oldL || b-t!=oldB-oldT
-            if(resized && panel==null && page!=Page.REQUEST && catalog==null)root.post{draw()}
+            if(resized && panel==null && catalog==null)root.post{draw()}
         }
         bindService(Intent(this,Session::class.java),this,BIND_AUTO_CREATE)
     }
@@ -107,14 +106,18 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
-        out.putInt("page",if(panel!=null || page==Page.REQUEST)0 else page.ordinal)
+        out.putInt("page",if(panel!=null)0 else page.ordinal)
         out.putInt("category",category)
     }
     override fun onServiceConnected(n:ComponentName,b:IBinder){
         service=(b as Session.Local).session
         service?.refresh={
             if(visible){
-                if(service?.asleep==true)lock()
+                if(service?.asleep==true) {
+                    lock()
+                    if(page!=Page.HOME){stopPage();page=Page.HOME}
+                }
+                if(dimmed && service?.chat?.isNotEmpty()==true){clearDim();scheduleDim()}
                 draw()
             }
         }
@@ -143,26 +146,36 @@ class Home : Activity(), ServiceConnection {
         super.onNewIntent(i)
         lock()
         clearDim()
-        service?.touch()
+        activate(true)
         goHome()
     }
-    private fun activate(){
+    private fun activate(fromInput:Boolean=false){
         val s=service ?: return
+        if(s.asleep && !fromInput){draw();return}
         s.touch()
         if(s.prefs.getBoolean("mic",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
             s.microphone(true)
         scheduleDim()
         draw()
     }
+    // Consume the first tap so it cannot also start a track or enter settings.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked==MotionEvent.ACTION_DOWN && service?.asleep==true) {
+            clearDim()
+            activate(true)
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
     override fun onUserInteraction(){
         super.onUserInteraction()
         panel?.touch()
-        if(service?.asleep==true)activate() else service?.touch()
+        if(service?.asleep==true)activate(true) else service?.touch()
         scheduleDim()
     }
     private fun scheduleDim(){
         h.removeCallbacks(darken)
-        if(visible && !dimmed && panel==null && page!=Page.REQUEST)h.postDelayed(darken,30000)
+        if(visible && !dimmed && panel==null)h.postDelayed(darken,30000)
     }
     // A regular launcher cannot force Android to sleep. Never write system brightness or timeout.
     internal fun dim(){
@@ -206,7 +219,6 @@ class Home : Activity(), ServiceConnection {
         catalog?.close();catalog=null
         playback?.stop();playback=null
         dialogPage=null
-        if(page==Page.REQUEST)getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken,0)
     }
     private fun open(dest:Page){
         stopPage()
@@ -229,7 +241,6 @@ class Home : Activity(), ServiceConnection {
         fromQueue=false
         open(Page.PLAYER)
     }
-    internal fun requestSong()=open(Page.REQUEST)
     internal fun back()=onBackPressed()
     override fun onBackPressed(){
         val s=service
@@ -267,6 +278,7 @@ class Home : Activity(), ServiceConnection {
         if(!visible || root.width<1 || root.height<1 || panel!=null)return
         val v=Viewport(root.width,root.height,resources.displayMetrics.density)
         val mode=when{
+            dimmed && s.asleep->"sleep"
             dimmed->"dark"
             s.story!=null->"story"
             s.chat.isNotEmpty()->"chat"
@@ -275,19 +287,23 @@ class Home : Activity(), ServiceConnection {
         if(mode=="dark" && lastScreen==mode)return
         if(mode=="chat" && lastScreen==mode && dialogPage!=null){dialogPage?.update();return}
         if(mode==Page.LIBRARY.name && catalog!=null){catalog?.refresh();return}
-        if(mode==Page.REQUEST.name && lastScreen==mode && root.childCount>0)return
-        if(mode=="chat" && page==Page.REQUEST){page=Page.HOME;scheduleDim()}
         stopPage()
         val old=lastSong
         val song=s.selected
         val view=when(mode){
+            "sleep"->TextView(this).apply{
+                setBackgroundColor(Color.BLACK)
+                setTextColor(Color.parseColor("#9facaa"))
+                gravity=Gravity.CENTER
+                text="已休眠 · 点一下唤醒"
+                setOnClickListener{clearDim();activate(true)}
+            }
             "dark"->View(this).apply{
                 setBackgroundColor(Color.BLACK)
                 contentDescription="点按恢复亮度"
                 setOnClickListener { light() }
             }
             "chat","story"->ConversationPage(this,s,v).also{dialogPage=it}.build()
-            Page.REQUEST.name->ConversationPage(this,s,v).textRequest()
             Page.LIBRARY.name->LibraryPage(this,s,
                 {if(fromQueue)player() else goHome()},::parents,::player).also{catalog=it}.open(category)
             Page.PLAYER.name->PlayerPage(this,s,v).also{playback=it}.build(
