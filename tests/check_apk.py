@@ -29,6 +29,9 @@ def check_elf(data, abi):
 
 
 device = resolve(sys.argv[1])
+version = filename(device).split("-")[1]
+entries = [line.split(" - ")[0] for line in Path("CHANGELOG.md").read_text().splitlines() if line.startswith("## ")]
+assert entries and entries[0] == "## " + version and len(set(entries)) == len(entries), "update CHANGELOG.md"
 with ZipFile(Path('out') / filename(device)) as apk:
     assert apk.testzip() is None
     assert json.loads(apk.read("assets/device.json")) == device
@@ -37,7 +40,9 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert b"provider: mock" not in apk.read("assets/" + profile)
     files = set(apk.namelist())
     assert apk.read("assets/kws/keywords.txt") == Path("config/keywords.txt").read_bytes()
-    assert apk.read("res/raw/wake_here.pcm") == Path("android/res/raw/wake_here.pcm").read_bytes()
+    assert "res/raw/wake_here.pcm" not in files
+    for part in ("body", "head", "sprout"):
+        assert any(f.endswith(f"/bud_{part}.png") for f in files)
     assert "文字点歌".encode() not in apk.read("classes.dex")
     # Old launchers load the complete bitmap. API 26+ uses the adaptive pair.
     for folder, name in (("mipmap-xxxhdpi", "bud.png"),

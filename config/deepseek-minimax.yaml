@@ -1,6 +1,7 @@
 schema: 1
-revision: 5
+revision: 6
 locale: zh-CN
+background_summary: true
 deepseek: {key_ref: deepseek_home}
 minimax: {key_ref: minimax_home}
 chat: {provider: deepseek, model: deepseek-flash, thinking: false}

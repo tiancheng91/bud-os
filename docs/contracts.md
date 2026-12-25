@@ -2,7 +2,7 @@
 
 ## 轮次
 
-生命周期为 Mobile.openVoice(profile, deepseekBytes, minimaxBytes, callback) → Engine.startTurn(递增 Long) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开打包的两份配置。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
+生命周期为 Mobile.openVoice(profile, deepseekBytes, minimaxBytes, callback) → Engine.startVoiceTurn(递增 Long, cacheDir) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开打包的两份配置。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
 
 | 输入 | 契约 |
 | --- | --- |
@@ -14,17 +14,29 @@
 | command → SubmitToolResult | 仅白名单。每轮最多一次只读查库和一次物理动作，command_id 去重，回执只收一次，等待最多 3 秒。模型最多 3 步。返回 pending 不代表已经播出 |
 | Cancel / Close | 清除当前轮引用，取消 context，结束 WebSocket，拒绝旧 ID。Kotlin 主线程处理回调前复查 ID。休眠或关麦销毁引擎，问答及摘要只在内存中保留，关闭时清空 |
 
-总轮次截止 35 秒。HTTP 单次 20 秒。Android 本地 TEN VAD 只处理唤醒或主动会话内的音频，按键等待 5 秒，追问等待 8 秒。唤醒词触发后若连续 50 帧（1 秒）没有检测到说话，停止分段并播放本地“我在”。此时录音器不向 VAD 或 KWS 转交扬声器回声。播完并等待 180 ms 后再进入追问。音频仅加载一次，无在线合成费用。关麦或取消后旧回调不得重新开始录音。最短语音 160 ms，尾静音 640 ms，单次窗口最长 15 秒，超时未断句即丢弃。只送出第一段完整 WAV，不根据中间结果执行命令。故事互动单独使用本地持续音量检测。只有有效的整句识别结果才能更新对话的空闲时钟。
+总轮次截止 35 秒，HTTP 单次 20 秒。唤醒后约 900 ms 无语音，且家长已允许在线对话时，调用 StartWake(id, cacheDir)。音频按所选 TTS、模型、音色和端点缓存，完成事件为 wake_done。失败时静默继续收音，不切换供应商。语速 0.9 倍，设备不支持时按原速。
+
+### 本地指令和短语音
+
+- Android 发起语音轮次时指定应用私有缓存目录。识别结果命中本地指令后不进入聊天历史，也不等待模型解释。点播类操作异步准备音频，播放器就绪后才回传 `ready`。Go 发出 `brief` 事件替换状态文字，再按需回传 PCM，Android 在 `done` 和尾音结束后开始播放。准备超过 2.2 秒回传 `pending`，跳过确认，文件准备好后直接播放。切歌和调音量成功时无 `brief` 和 PCM。
+- 固定短句包括“我在”“好呀”“没找到呢”“有好几首呢”“这首放不了”“暂时调不了”。缓存键由服务商、协议、端点、模型、音色和固定文本共同决定，应用缓存可被系统回收。每条最多 3 秒，完成后原子写入。指令确认首次合成限时 1.2 秒，失败或超时不写缓存。缓存不保存孩子录音、对话或凭据。
+- 原有 `startTurn(id)` 兼容无缓存目录的调用方，保留文字事件。
+
+### 本地监听
+
+TEN VAD 只处理唤醒后的指令和明确开启的会话。600 ms 环形缓冲最多保留命中唤醒词前 200 ms 和随后调度、消除回声的等待片段。只在检测到紧接的有效语音后附带，静音单独不会提交。最短语音 160 ms，尾静音 640 ms，单次完整 WAV 最长 15 秒。过期回调按轮次和录音器代次丢弃。追问在播放完毕并预留 180 ms 尾音后开始。按键或轻触可打断播报，处理指令时支持唤醒词取消，暂未提供播报中的全双工打断。
+
+音量工具 volume 接受 target 为 media 或 voice，change 为 up、down、set、mute、unmute。仅 set 接受整数 percent（0 到 100）。先匹配明确指令并由 Android 施加家长上限，回执为 volume:实际百分比 或 denied。工具不能开启系统音量模式或调整上限。
 
 ## 服务选择和隐私
 
 - config/deepseek.yaml 展示正式配置结构。省略 DeepSeek ASR/TTS protocol 时补 v0.4 默认协议。原厂主机固定，凭据只通过 deepseek.key_ref 提供。DeepSeek 整句 POST /v1/tools/asr，仅传 file。合成 POST /v1/tools/tts，字段 text、voice_id、format=pcm，无模型字段。聊天使用 /chat/completions 和 deepseek-flash。实际请求由 Fantasy 生成，带 stream=true、thinking.type=disabled。无自动重试。
 - [混合配置](../config/deepseek-minimax.yaml) 只将 TTS 改为 MiniMax。独立的 `minimax.key_ref` 指向本机提供的凭据，与 DeepSeek 不得同名或同值。需要文本外发授权。只发送待朗读的句子和合成参数，不向合成服务发送麦克风音频或聊天历史。失败直接结束，不回退。
 - [MiniMax 国内站 T2A](https://platform.minimax.cn/docs/api-reference/speech-t2a-http) 固定使用 `https://api.minimax.cn/v1/t2a_v2`。示例使用 `speech-2.8-turbo` 及[系统音色](https://platform.minimax.cn/docs/guides/speech-voice-management) `Chinese (Mandarin)_Warm_Girl`。按行处理 SSE 的十六进制数据，单声道 24 kHz PCM，关闭聚合音频，忽略结束帧中的重复内容。单帧上限 512 KiB，每句最多 60 秒音频，沿用 20 秒 HTTP 超时。需真机确认首音、音量、网络连续性和分段边界。
-- 已评估 [Jargo 的 MiniMax 适配](https://pkg.go.dev/github.com/gojargo/jargo@v1.6.0/provider/minimax)。它有独立的帧类型和语音管线，默认使用国际站并要求 GroupID。当前直接复用 Speech 的 HTTP 传输及 TTS 回调，无新增运行依赖。新增厂商时按服务协议单独适配，无需切换 Agent。调试 APK 不加载线上配置，家长页已提供独立的 MiniMax 测试密钥入口，尚无音色管理，Android 端未接通实时合成音频播放。
+- 已评估 [Jargo 的 MiniMax 适配](https://pkg.go.dev/github.com/gojargo/jargo@v1.6.0/provider/minimax)。它有独立的帧类型和语音管线，默认使用国际站并要求 GroupID。当前直接复用 Speech 的 HTTP 传输及 TTS 回调，无新增运行依赖。新增厂商时按服务协议单独适配，无需切换 Agent。家长可单独设置 MiniMax 密钥并授权播放合成语音。
 - config/private-http.yaml 和 private-ws.yaml 展示两种 ASR，TTS 示例选局域网 Serena。两版本均为独立示例，连续切换时需递增 revision。服务绑定示例见 bindings.example.yaml。私有服务要求本地配对 HTTPS 或 WSS 与独立设备令牌，拒绝与云端密钥同名或同值。私有语音不等于私有问答，仍需单独授权聊天。可把 chat 改为 mock，或以本地配对的 openaicompat、chat-completions、model、endpoint_ref 配置兼容服务，后者使用基础 URL。
 - 生产部署的 Qwen3-TTS 模型由局域网端点映射。LAN TTS 声音由 voice_id 选择，服务负责重采样。FunASR 整句 /v1/audio/transcriptions 上传 file、model、response_format=verbose_json。各私有协议的路径来自绑定。未选择的模型无探活、无回退。
-- config.Remote.Fetch 接收家长本地指定地址，ETag、3 秒、64 KiB，不跟随重定向。远程 YAML 仅含 schema、递增 revision、可选 profile。HTTPS 的 profile 是本地 Approved 映射中预审通过的整套选择，显式 Override 优先。示例见 config/remote.yaml。HTTP 仅接受显式同意的私网 IP 和非敏感版本刷新，不得选择服务组合。不会下发授权、麦克风开关、URL 或密钥。远端拉取目前是 Go 配置组件，尚无 Android 导入、远程刷新、持久回滚。家长入口单独管理本机 DeepSeek 和 MiniMax 测试凭据，使用 Android Keystore 和 AES-GCM，未与线上调用接通。调试包声明 INTERNET，只对家长主动开启的家庭 Wi-Fi 服务开放临时端口。
+- config.Remote.Fetch 接收家长本地指定地址，ETag、3 秒、64 KiB，不跟随重定向。远程 YAML 仅含 schema、递增 revision、可选 profile。HTTPS 的 profile 是本地 Approved 映射中预审通过的整套选择，显式 Override 优先。示例见 config/remote.yaml。HTTP 仅接受显式同意的私网 IP 和非敏感版本刷新，不得选择服务组合。不会下发授权、麦克风开关、URL 或密钥。远端拉取目前是 Go 配置组件，尚无 Android 导入、远程刷新、持久回滚。家长入口单独管理本机 DeepSeek 和 MiniMax 凭据，使用 Android Keystore 和 AES-GCM。在线语音需家长授权，家庭 Wi-Fi 服务仅按需开放临时端口。
 - 生产化前需要纳入凭据管理、使用预算、允许域名校验、授权撤回、错误码和脱敏用量。实际密钥不得写入 APK、日志、git、远端明文或示例文件。
 
 ## 双遍 WebSocket

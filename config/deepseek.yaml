@@ -1,6 +1,7 @@
 schema: 1
-revision: 2
+revision: 3
 locale: zh-CN
+background_summary: true
 deepseek: {key_ref: deepseek_home}
 chat: {provider: deepseek, model: deepseek-flash, thinking: false}
 asr: {provider: deepseek, protocol: deepseek-asr, fallback: none}

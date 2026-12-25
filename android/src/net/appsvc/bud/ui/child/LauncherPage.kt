@@ -135,7 +135,13 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         val head=viewport.header
         val pill=dp(if(small)29 else 40)
         val available=(heroHeight-head-pill).coerceAtLeast(1)
-        val mascot=icon(R.drawable.art_bud)
+        val mascot=BudView(home,motion).apply {
+            display(when {
+                session.asleep -> BudMotion.Mood.DROWSY
+                session.playing -> BudMotion.Mood.MUSIC
+                else -> BudMotion.Mood.IDLE
+            })
+        }
         layer(mascot,MATCH_PARENT,(available*.89f).toInt(),Gravity.TOP,head)
         for(right in listOf(false,true)){
             val side=dp(if(small)21 else 28)
@@ -146,9 +152,11 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                 leftMargin=x-side/2;topMargin=(heroHeight*(if(right).40f else .47f)).toInt()
             })
         }
-        val ready=session.listening && !session.wakeSuppressed && !session.asleep
+        val timerMuted=session.sleepRemainingMinutes>0 && session.prefs.getBoolean("timerMuteMic",false)
+        val ready=session.listening && !session.wakeSuppressed && !session.asleep && !timerMuted
         val hint=when {
             session.asleep -> "已休眠 · 点按唤醒"
+            timerMuted -> "定时中 · 麦克风已关闭"
             session.micStarting -> "麦克风准备中"
             !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
             session.wakeSuppressed -> "播放中 · 按键唤醒"
@@ -157,12 +165,18 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         val status=line(true).apply {
             background=box("#edfffdf5",50)
             pad(dp(if(small)9 else 14),0)
-            put(WakeDot(home,ready,motion),dp(17),dp(17))
+            // Passive keyword listening needs no frame callbacks.
+            val glyph=when {
+                session.asleep || timerMuted -> R.drawable.u_moon
+                session.wakeSuppressed -> R.drawable.u_headphones
+                else -> R.drawable.u_mic
+            }
+            put(icon(glyph,if(ready)"#19865e" else muted),dp(17),dp(17))
             space(dp(4))
             put(label(hint,if(small)12 else 15,if(ready)ink else muted),WRAP_CONTENT,MATCH_PARENT)
         }
         layer(status,WRAP_CONTENT,pill,Gravity.TOP or Gravity.CENTER_HORIZONTAL,head+available-dp(3))
-        fun speak(){ if(baby)mascot.pop() else session.beginChat() }
+        fun speak(){ if(baby)mascot.greet() else session.beginChat() }
         tap(if(baby)"芽芽，长按三秒打开家长中心" else "和芽芽聊聊，长按三秒打开家长中心",::speak)
         foreground=null
         val settings=Runnable{if(isPressed && isAttachedToWindow){isPressed=false;home.parents()}}

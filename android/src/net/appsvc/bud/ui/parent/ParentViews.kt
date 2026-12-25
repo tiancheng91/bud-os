@@ -28,6 +28,9 @@ internal open class ParentViews(protected val home: Home) {
     protected val small = viewport.compact
     protected val margin = if (small) 10 else 18
     protected val font = if (small) 15 else 16
+    private val preferences = home.getSharedPreferences("bud", 0)
+    protected val reducedMotion get() = preferences.getBoolean("reduceMotion", false) ||
+        preferences.getString("powerMode", "normal") == "eco"
 
     protected fun dp(n: Int) = viewport.dp(n)
     protected fun shape(color: Int, radius: Int = 18) = GradientDrawable().apply {
@@ -36,7 +39,7 @@ internal open class ParentViews(protected val home: Home) {
     }
     protected fun View.pad(x: Int, y: Int = x) = setPadding(dp(x), dp(y), dp(x), dp(y))
     protected fun View.click(action: () -> Unit) {
-        if (!home.getSharedPreferences("bud", 0).getBoolean("reduceMotion", false))
+        if (!reducedMotion)
             foreground = RippleDrawable(ColorStateList.valueOf(0x252d7863), null, shape(Color.WHITE))
         isFocusable = true
         setOnClickListener { action() }
@@ -85,6 +88,30 @@ internal open class ParentViews(protected val home: Home) {
         })
         gap(10)
     }
+
+    /** Keep the touch targets usable when the device reports a very small viewport. */
+    protected fun LinearLayout.choices(labels: List<String>, active: Int, select: (Int) -> Unit) {
+        val width = minOf(viewport.width, dp(620)) - 2 * dp(margin + if (small) 8 else 12)
+        val columns = if (labels.size == 4 && width < dp(250)) 2 else labels.size
+        labels.indices.chunked(columns).forEachIndexed { row, indices ->
+            if (row > 0) gap(4)
+            put(line(true).apply {
+                indices.forEachIndexed { col, i ->
+                    if (col != 0) gap(4)
+                    val selected = active == i
+                    put(label(labels[i], if (small) 13 else 14,
+                        if (selected) Color.WHITE else ink, true).apply {
+                        isSelected = selected
+                        gravity = Gravity.CENTER
+                        minHeight = dp(48)
+                        pad(2, 5)
+                        background = shape(if (selected) green else 0xffeef3ef.toInt(), 12)
+                        click { select(i) }
+                    }, 0, WRAP_CONTENT, 1f)
+                }
+            })
+        }
+    }
     protected fun LinearLayout.field(title: String, initial: String = "", limit: Int = 128): EditText {
         note(title)
         return EditText(home).also {
@@ -127,6 +154,10 @@ internal open class ParentViews(protected val home: Home) {
                 if (stack) put(label(value, font - 2, muted))
             }, 0, WRAP_CONTENT, 1f)
             if (checked != null) {
+                if (!stack && value.isNotEmpty()) {
+                    put(label(value, font - 2, muted), WRAP_CONTENT)
+                    gap(4)
+                }
                 val toggle = Switch(home).apply {
                     isChecked = checked
                     isClickable = false
@@ -138,12 +169,13 @@ internal open class ParentViews(protected val home: Home) {
                     thumbTintList = ColorStateList(states, intArrayOf(green, 0xfffafcfb.toInt()))
                 }
                 put(toggle, WRAP_CONTENT)
-                contentDescription = title + if (checked) "，已开启" else "，已关闭"
+                contentDescription = listOf(title, value, if (checked) "已开启" else "已关闭")
+                    .filter { it.isNotBlank() }.joinToString("，")
             } else {
                 if (!stack && value.isNotEmpty()) put(label(value, font - 2, muted), WRAP_CONTENT)
                 put(icon(R.drawable.u_right, 0xff82958d.toInt()), dp(20), dp(20))
             }
-            if (enabled) click(select) else alpha = .5f
+            if (enabled) click(select) else { isEnabled = false; alpha = .5f }
         })
     }
 }

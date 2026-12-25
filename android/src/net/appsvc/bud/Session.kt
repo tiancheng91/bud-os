@@ -12,6 +12,9 @@ import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.playback.Clock
 import net.appsvc.bud.playback.Snapshot
 import net.appsvc.bud.playback.StoryInteraction
+import net.appsvc.bud.playback.VolumeController
+import net.appsvc.bud.voice.ConversationPolicy
+import net.appsvc.bud.voice.Phase
 import net.appsvc.bud.voice.Ear
 import net.appsvc.bud.voice.VoiceProfile
 import net.appsvc.bud.voice.VoiceOutput
@@ -49,16 +52,48 @@ class Session: Service() {
     fun setIdleMinutes(value:Int){
         require(value in 1..120)
         prefs.edit().putInt("idleMinutes",value).apply()
-        clock=Clock(now(),value)
-        if(foreground)hold()
-        if(playing||story!=null)volume()
+        applyPowerPolicy()
+    }
+
+    private var visible=false
+    private var dark=false
+    private val timerMuted get()=clock.timerActive && prefs.getBoolean("timerMuteMic",false)
+    val sleepRemainingMinutes get()=clock.remaining(now())
+    fun setSleepTimer(minutes:Int){
+        require(minutes in listOf(0,15,30,45,60))
+        clock.timer(now(),minutes)
+        applyPowerPolicy()
+    }
+    fun visibility(foreground:Boolean, dim:Boolean){
+        visible=foreground
+        dark=dim
+        if(foreground && clock.expired(now()) && !asleep)sleep()
+        syncMic()
+    }
+    private fun syncMic(){
+        val allowed=prefs.getBoolean("mic",false) && !timerMuted && !(dark && screenMicOnly) &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED
+        if(!allowed && ear!=null)microphone(false)
+        else if(allowed && visible && !asleep && ear==null)microphone(true)
+    }
+    private fun updateCharging(){
+        val plugged=prefs.getBoolean("stayCharging",false) && getSystemService(BatteryManager::class.java).isCharging
+        clock.configure(now(),idleMinutes,plugged)
+    }
+    fun applyPowerPolicy(){
+        updateCharging()
+        syncMic()
+        updateWakePolicy()
+        volume()
         schedule()
+        if(foreground)hold()
     }
     private var generation=0L
     private var engine: Engine?=null
     private var ear: Ear?=null
     @Volatile private var turn=0L
     private var acknowledged=""
+    private var completedTurn=-1L
     private var version=0L
     private var player:MediaPlayer?=null
     var story:StoryInteraction?=null;private set
@@ -70,7 +105,14 @@ class Session: Service() {
     @Volatile private var scanEpoch=0L
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(context:Context,intent:Intent) {
-            if(intent.action==Intent.ACTION_SCREEN_OFF && screenMicOnly && ear!=null) microphone(false)
+            if(intent.action==Intent.ACTION_SCREEN_OFF){
+                dark=true
+                if(screenMicOnly && ear!=null)microphone(false)
+            }else if(!asleep){
+                updateCharging()
+                schedule()
+                if(foreground)hold()
+            }
         }
     }
     private var queue=listOf<Song>()
@@ -116,7 +158,11 @@ class Session: Service() {
             override fun onSkipToPrevious(){touch();skip(-1)}
             override fun onStop(){sleep()}
         },h)
-        registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF))
+        updateCharging()
+        registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF).apply{
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
         reload()
         schedule()
     }
@@ -125,6 +171,7 @@ class Session: Service() {
             if(disposed||asleep)return
             val n=now()
             if(clock.expired(n)){sleep();return}
+            if(foreground && clock.deadline==Long.MAX_VALUE && n>=renewAt)hold()
             if(playing && n>=lastSave+saveInterval())save()
             if((playing || story!=null) && clock.deadline-n<=3000)volume()
             schedule()
@@ -135,7 +182,10 @@ class Session: Service() {
         h.removeCallbacks(tick)
         if(asleep || disposed)return
         val write=if(playing)lastSave+saveInterval() else null
-        h.postDelayed(tick,clock.nextDelay(now(),playing||story!=null,write))
+        val n=now()
+        val wait=clock.nextDelay(n,playing||story!=null,write)
+        val renew=if(foreground && clock.deadline==Long.MAX_VALUE)(renewAt-n).coerceAtLeast(1) else Long.MAX_VALUE
+        h.postDelayed(tick,minOf(wait,renew))
     }
     private fun reload(root: Uri?=null,cat:Int=0){
         val epoch=scanEpoch
@@ -234,7 +284,7 @@ class Session: Service() {
     fun touch(){
         if(asleep||clock.expired(now())){
             if(!asleep)sleep()
-            clock=Clock(now(),idleMinutes);asleep=false
+            clock=Clock(now(),idleMinutes);asleep=false;updateCharging()
         }else{
             val fading=clock.gain(now())<1f
             clock.touch(now())
@@ -243,9 +293,13 @@ class Session: Service() {
         schedule()
         if(foreground)hold()
     }
+    private var renewAt=0L
     private fun hold(){
         val left=clock.deadline-now()
-        if(left>0)lock.acquire(left+1500)
+        if(left>0){
+            renewAt=now()+600_000L
+            lock.acquire(if(clock.deadline==Long.MAX_VALUE)610_000L else left+1500)
+        }
     }
     private fun promote(){
         if(ear==null&&player==null&&story==null){
@@ -276,6 +330,9 @@ class Session: Service() {
         io.execute { db.save(item,ms) }
     }
     private fun releasePlayer(){
+        clearIntro()
+        h.removeCallbacks(restoreVolume)
+        musicScale=1f
         player?.release();player=null;ready=false;playing=false;autoPlay=false
         media.isActive=false
         am.abandonAudioFocus(focus)
@@ -302,7 +359,7 @@ class Session: Service() {
         ear?.duringStory(null)
         lateinit var prompt:StoryInteraction
         prompt=StoryInteraction(this,h,item,
-            gain={clock.gain(now())*prefs.getInt("cap",device.volumeCap).coerceIn(0,100)/100f},
+            gain={voiceGain()},
             ready={
                 if(story===prompt){
                     if(listening)ear?.duringStory {h.post{if(story===prompt)answerStory()}}
@@ -368,7 +425,12 @@ class Session: Service() {
             prefs.edit().putString("last",item.uri).apply()
             length=p.duration.coerceAtLeast(0)
             if(restore){val ms=if(bookmark>0)bookmark else db.position(item);if(ms in 1 until length)p.seekTo(ms)}
-            if(autoPlay)resume() else sync()
+            val pending=intro
+            if(autoPlay && pending!=null && pending.id==turn){
+                pending.prepared=true
+                sendReceipt(pending.id,pending.key,"ready")
+            }else if(autoPlay)resume() else sync()
+            followWhenReady?.let{followAfterReply(it)}
         }
         runCatching{
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
@@ -394,9 +456,12 @@ class Session: Service() {
         promote();sync()
     }
     fun pause(forVoice:Boolean=false){
+        clearIntro()
         if(story!=null){cancelStory();releasePlayer();promote()}
         if(!forVoice){snapshot.discard();version++}
         autoPlay=false
+        h.removeCallbacks(restoreVolume)
+        musicScale=1f
         if(playing){player?.pause();playing=false;save()}
         sync()
         if(!forVoice && ear==null){releasePlayer();promote()}
@@ -410,16 +475,38 @@ class Session: Service() {
         if(dir>0 && i==queue.lastIndex && recommending && playRecommended())return
         play(queue[(i+dir+queue.size)%queue.size],remaining=queue.size,subset=queue,radio=recommending)
     }
-    fun volume(delta:Int=0){
-        val cap=prefs.getInt("cap",device.volumeCap).coerceIn(0,100)
-        if(delta!=0){
-            val max=am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            val v=am.getStreamVolume(AudioManager.STREAM_MUSIC)
-            am.setStreamVolume(AudioManager.STREAM_MUSIC,(v+delta).coerceIn(0,max*cap/100),AudioManager.FLAG_SHOW_UI)
+    var onVolume:(()->Unit)?=null
+    private var musicScale=1f
+    private val restoreVolume=object:Runnable{
+        override fun run(){
+            if(asleep || disposed || chat.isNotEmpty() || !playing)return
+            musicScale=minOf(1f,musicScale+.16f)
+            volume()
+            if(musicScale<1f)h.postDelayed(this,40)
         }
-        val gain=clock.gain(now())*cap/100f
-        player?.setVolume(gain,gain)
+    }
+    private val levels by lazy { VolumeController(am,prefs,device.volumeCap) }
+    val volumeLabel get()="音量 "+levels.percent("media")+"%"
+    fun volumePercent(target:String)=levels.percent(target)
+    fun setVolumePercent(target:String,value:Int){
+        levels.change(target,"set",value)
+        volume()
+    }
+    private fun voiceGain()=clock.gain(now())*levels.gain("voice")
+    fun volume(delta:Int=0){
+        if(delta!=0){
+            levels.change("media",if(delta>0)"up" else "down",show=true)
+            onVolume?.invoke()
+        }
+        val gain=clock.gain(now())*levels.gain("media")*(if(chat.isNotEmpty()).2f else musicScale)
+        if(ready)player?.setVolume(gain,gain)
+        voiceOutput.gain(voiceGain())
         story?.volume()
+    }
+    private fun changeVolume(target:String,change:String,value:Int=-1):String{
+        val actual=levels.change(target,change,value) ?: return "denied"
+        volume()
+        return "volume:$actual"
     }
 
     // Must be called from a visible, permission-checked Activity.
@@ -428,11 +515,14 @@ class Session: Service() {
             generation++;ear?.close();ear=null;listening=false
             endChat();worker.execute{engine?.close();engine=null};promote();return
         }
-        if(ear!=null||asleep)return
+        if(ear!=null||asleep||timerMuted||dark && screenMicOnly)return
         val tag=++generation
         val source=Ear(assets,device){name,data,captureId->h.post{
-            if(tag!=generation||disposed||asleep||clock.expired(now()))return@post
-            if(captureId!=null && (captureId!=turn || !capturing))return@post
+            if(tag!=generation || disposed || asleep || clock.expired(now()) ||
+                (captureId!=null && (captureId!=turn || (!capturing && name!="interrupt")))){
+                data?.fill(0)
+                return@post
+            }
             when(name){
                 "ready"->{listening=true;refresh?.invoke()}
                 "wake"->if(story==null && chat.isEmpty() && !wakeSuppressed){
@@ -444,6 +534,8 @@ class Session: Service() {
                         if(tag==generation && current==turn && chat.isNotEmpty() && !asleep && !disposed)capture(afterWake=true)
                     },if(wasPlaying)160L else 0L)
                 } else if(story==null && chat.isEmpty())ear?.reset()
+                "interrupt"->if(thinking)interruptChat(true) else if(speaking)ear?.busy()
+                "speech"->{clock.speaking(now());schedule();if(foreground)hold()}
                 "ack"->acknowledgeWake()
                 "wav"->if(chat.isNotEmpty() && data!=null){
                     if(online)submit(data)
@@ -464,8 +556,26 @@ class Session: Service() {
         }
     }
     private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false)
-    private val voiceOutput=VoiceOutput()
-    var capturing=false;private set
+    private var phase=Phase.STANDBY
+    private var lastOp=""
+    private var openPlayer=false
+    private var acceptedInstruction=false
+    private var followWhenReady:Long?=null
+    internal fun takePlayerRequest():Boolean=openPlayer.also{openPlayer=false}
+    val capturing get()=phase==Phase.COMMAND || phase==Phase.FOLLOW
+    val following get()=phase==Phase.FOLLOW
+    val thinking get()=phase==Phase.PROCESSING
+    val speaking get()=phase==Phase.TALK
+    private val voiceOutput=VoiceOutput { id ->
+        h.post {
+            if(id==turn && !disposed && !asleep){
+                ear?.busy()
+                phase=Phase.TALK
+                refresh?.invoke()
+            }
+        }
+    }
+    val speechLevel get()=if(speaking)voiceOutput.level() else 0f
     val micLevel get()=if(capturing)ear?.level ?: 0f else 0f
 
     fun resetVoice(){
@@ -474,42 +584,77 @@ class Session: Service() {
     }
     val wakeSuppressed get()=playing && prefs.getBoolean("buttonDuringPlayback",false)
     val micStarting get()=ear!=null && !listening
-    private val wakeClip by lazy { resources.openRawResource(R.raw.wake_here).use{it.readBytes()} }
-
-    // One bundled, reusable clip. The recorder stays busy while the speaker
-    // drains. Cancellation changes the turn ID and stops the audio immediately.
     private fun acknowledgeWake(){
-        capturing=false
+        if(!online){notice("我在 · 在线对话未开启");return}
         val id=++turn
+        phase=Phase.PROCESSING
         chat="我在"
         refresh?.invoke()
-        voiceOutput.start(id,prefs.getInt("cap",device.volumeCap)/100f)
+        voiceOutput.start(id,voiceGain())
         worker.execute {
-            if(id!=turn)return@execute
-            val delay=runCatching{
-                voiceOutput.write(id,wakeClip)
-                voiceOutput.finish(id)
-            }.getOrDefault(180L)
-            h.postDelayed({
-                if(disposed || asleep || id!=turn)return@postDelayed
-                voiceOutput.stop()
-                if(!online || !listening || clock.expired(now()))endChat()
-                else {
-                    chat="我在听，你想听什么？"
-                    capture(follow=true)
-                }
-            },delay)
+            if(turn!=id || !online)return@execute
+            runCatching {
+                val agent=engine ?: VoiceProfile.open(this,callback).also{engine=it}
+                if(turn==id && online)agent.startWake(id,cacheDir.absolutePath)
+            }.onFailure { h.post {if(turn==id && !disposed)finishOutput(id,true)} }
         }
     }
-    private fun capture(follow:Boolean=false,afterWake:Boolean=false){
-        if(!listening || (!online && !afterWake) || asleep || disposed)return
-        capturing=true
-        ear?.listen(turn,follow,afterWake)
+    private fun finishOutput(id:Long, wake:Boolean){
+        val delay=runCatching{voiceOutput.finish(id)}.getOrDefault(0L)
+        h.postDelayed({
+            if(disposed || asleep || id!=turn)return@postDelayed
+            voiceOutput.stop()
+            releaseIntro(id)
+            if(!online || !listening || clock.expired(now()))endChat()
+            else if(wake){
+                chat="我在听，你想听什么？"
+                capture()
+            }else followAfterReply(id)
+        },delay)
+    }
+    private fun followAfterReply(id:Long){
+        if(id!=turn || disposed || asleep || chat.isEmpty())return
+        if(autoPlay && !ready){
+            phase=Phase.PROCESSING
+            followWhenReady=id
+            h.postDelayed({if(followWhenReady==id && id==turn)endChat()},3000)
+            return
+        }
+        followWhenReady=null
+        val seconds=ConversationPolicy.waitSeconds(prefs.getInt("followSeconds",8),lastOp,chat)
+        if(seconds<=0 || !online || !listening || clock.expired(now())){endChat();return}
+        // On the D10 avoid feeding its own song to ASR if hardware AEC could not start.
+        if(playing && device.id=="d10" && ear?.echoCancellation==false){
+            snapshot.remember(version,true)
+            pause(true)
+            h.postDelayed({if(id==turn && !asleep && !disposed)capture(follow=true,seconds=seconds)},160)
+        }else capture(follow=true,seconds=seconds)
+    }
+    private fun capture(follow:Boolean=false,afterWake:Boolean=false,seconds:Int=8){
+        if(!listening || (!online && !afterWake) || asleep || disposed){endChat();return}
+        phase=if(follow)Phase.FOLLOW else Phase.COMMAND
+        ear?.listen(turn,follow,afterWake,seconds)
         refresh?.invoke()
+    }
+    fun interruptChat(keyword:Boolean=false){
+        if(!thinking && !speaking)return
+        val previous=turn++
+        if(intro!=null){
+            snapshot.remember(version,autoPlay)
+            pause(true)
+        }
+        followWhenReady=null
+        voiceOutput.stop()
+        worker.execute{engine?.cancel(previous)}
+        chat="我在听，你想听什么？"
+        capture(afterWake=keyword)
     }
     fun beginChat(manual:Boolean=true){
         if(asleep)return
-        if(chat.isNotEmpty()){endChat();return}
+        if(chat.isNotEmpty()){
+            if(thinking || speaking)interruptChat() else endChat()
+            return
+        }
         if((manual && !online) || !listening){
             if(!manual){ear?.reset();return}
             notice(when{
@@ -519,14 +664,20 @@ class Session: Service() {
             })
             return
         }
-        snapshot.remember(version,playing)
-        pause(true)
+        ++turn
+        lastOp=""
+        openPlayer=false
+        acceptedInstruction=false
         chat="我在听，你想听什么？"
+        snapshot.remember(version,playing || autoPlay)
+        pause(true)
         if(manual)capture()
         refresh?.invoke()
     }
     private fun notice(text:String){
-        capturing=false
+        releaseIntro(turn)
+        phase=Phase.NOTICE
+        ear?.busy()
         voiceOutput.stop()
         val id=++turn
         worker.execute{engine?.cancel(id-1)}
@@ -535,23 +686,66 @@ class Session: Service() {
         h.postDelayed({if(!disposed && id==turn)endChat()},8000)
     }
     private fun submit(wav:ByteArray){
-        if(!online || !capturing)return
-        capturing=false
+        if(!online || !capturing){wav.fill(0);endChat();return}
+        phase=Phase.PROCESSING
+        lastOp=""
         val id=++turn
-        voiceOutput.start(id,prefs.getInt("cap",device.volumeCap)/100f)
+        ear?.interruptible(id)
+        voiceOutput.start(id,voiceGain())
         chat="正在识别…";refresh?.invoke()
         worker.execute {
             runCatching{
-                if(id!=turn || !online)return@execute
+                if(id!=turn || !online)return@runCatching
                 val agent=engine ?: VoiceProfile.open(this,callback).also{engine=it}
-                if(id!=turn || !online)return@execute
-                agent.startTurn(id)
+                if(id!=turn || !online)return@runCatching
+                agent.startVoiceTurn(id,cacheDir.absolutePath)
                 agent.submitWav(id,wav)
             }.onFailure{h.post{if(id==turn&&!disposed)notice("请家长检查语音设置和密钥")}}
             wav.fill(0)
         }
     }
+    // A prepared player waits for the short spoken acknowledgement to drain.
+    // The main looper owns both preparation and cancellation.
+    private class Intro(val id:Long,val key:String,var prepared:Boolean=false)
+    private var intro:Intro?=null
+    private fun sendReceipt(id:Long,key:String,result:String){
+        worker.execute{runCatching{engine?.submitToolResult(id,key,result)}}
+    }
+    private fun clearIntro(){
+        val pending=intro ?: return
+        intro=null
+        if(!pending.prepared && pending.id==turn)sendReceipt(pending.id,pending.key,"failed")
+    }
+    private fun releaseIntro(id:Long){
+        if(intro?.id!=id)return
+        intro=null
+        if(autoPlay && ready && !asleep && !disposed)resume()
+    }
+    private fun replyToPlayer(id:Long,key:String,result:String){
+        chat=receipt(result)
+        if(lastOp=="play_category" || lastOp=="play_match" || lastOp=="recommend"){
+            val state=if(result.startsWith("{"))JSONObject(result).optString("status") else result
+            if(state=="pending" && autoPlay){
+                val pending=Intro(id,key)
+                intro=pending
+                // Go waits at most three seconds for a receipt. Slow files still play.
+                h.postDelayed({
+                    if(intro===pending && id==turn && !pending.prepared){
+                        intro=null
+                        sendReceipt(id,key,"pending")
+                    }
+                },2200)
+                return
+            }
+            sendReceipt(id,key,if(state=="pending" || state=="stopped")"failed" else result)
+            return
+        }
+        sendReceipt(id,key,result)
+        if(result.startsWith("volume:") && snapshot.restore(version))resume()
+    }
     private fun receipt(result:String):String {
+        if(result.startsWith("volume:"))return "音量 "+result.substringAfter(":")+"%"
+        if(result=="denied")return "暂时无法调节"
         if(result.startsWith("{")){
             val r=JSONObject(result)
             return when(r.optString("status")){
@@ -574,35 +768,31 @@ class Session: Service() {
             val obj=JSONObject(value)
             val id=obj.getLong("turn_id")
             h.post{
-                if(disposed||asleep||turn!=id||clock.expired(now()))return@post
-                when(obj.getString("type")){
+                if(disposed || asleep || turn!=id || clock.expired(now()) || completedTurn==id)return@post
+                val type=obj.getString("type")
+                if(type=="wake_done" || type=="done")completedTurn=id
+                when(type){
                     "final"->{
+                        acceptedInstruction=true
                         clock.validSpeech(now());schedule();if(foreground)hold()
                         chat="回答中…"
                     }
                     "empty"->chat="没听清，请再说一次"
+                    "brief"->chat=obj.getString("payload")
                     "text"->chat=(if(chat=="回答中…")"" else chat)+obj.getString("payload")
                     "error"->notice(if(obj.optString("payload")=="timeout")"连接超时，请再试一次"
                         else "语音服务不可用，请检查网络和密钥")
-                    "done"->{
-                        if(playing || autoPlay){endChat();return@post}
-                        val delay=runCatching{voiceOutput.finish(id)}.getOrDefault(0L)
-                        h.postDelayed({
-                            if(!disposed && id==turn && !asleep){
-                                voiceOutput.stop()
-                                if(listening && online)capture(true) else endChat()
-                            }
-                        },delay)
-                    }
+                    "wake_done"->finishOutput(id,true)
+                    "done"->finishOutput(id,false)
                     "command"->{
                         val data=obj.getJSONObject("payload")
                         val key=data.getString("command_id")
                         if(acknowledged==key)return@post
                         acknowledged=key
+                        lastOp=data.optString("op")
                         val result=control(data)
                         if(id!=turn)return@post
-                        chat=receipt(result)
-                        worker.execute{runCatching{engine?.submitToolResult(id,key,result)}}
+                        replyToPlayer(id,key,result)
                     }
                 }
                 refresh?.invoke()
@@ -615,13 +805,14 @@ class Session: Service() {
                 play(hits.first(),hits.size,subset=hits)
             }
             "recommend"->if(!playRecommended())return "empty"
-            "next"->skip(1)
-            "prev"->skip(-1)
+            "next"->if(queue.isEmpty())return "empty" else skip(1)
+            "prev"->if(queue.isEmpty())return "empty" else skip(-1)
             "resume"->resume()
             "pause"->pause()
             "repeat"->selected?.let{play(it,queue.size,restore=false,subset=queue,radio=recommending)}
-            "quieter"->volume(-1)
-            "louder"->volume(1)
+            "quieter"->return changeVolume("media","down")
+            "louder"->return changeVolume("media","up")
+            "volume"->return changeVolume(p.optString("target"),p.optString("change"),p.optInt("percent",-1))
             "play_category"->{
                 val cat=listOf("kids","music","story").indexOf(p.optString("category"))
                 val song=songs.firstOrNull{it.category==cat} ?: return "empty"
@@ -634,15 +825,31 @@ class Session: Service() {
     }
     fun endChat(){
         val previous=turn++
-        capturing=false;voiceOutput.stop()
+        releaseIntro(previous)
+        followWhenReady=null
+        if(acceptedInstruction && chat.isNotEmpty() && !asleep && (playing || autoPlay))openPlayer=true
+        val wasChat=chat.isNotEmpty()
+        phase=Phase.STANDBY
+        voiceOutput.stop()
         chat="";ear?.reset()
+        clock.finishSpeech()
+        if(playing && wasChat){
+            musicScale=.2f
+            h.removeCallbacks(restoreVolume)
+            h.post(restoreVolume)
+        }
+        schedule()
         worker.execute{engine?.cancel(previous)}
-        if(snapshot.restore(version)&&!asleep)resume()
+        if(snapshot.restore(version) && !asleep){
+            if(wasChat && acceptedInstruction)openPlayer=true
+            resume()
+        }
         refresh?.invoke()
     }
     fun sleep(){
         if(asleep)return
-        asleep=true;counted=false
+        asleep=true;counted=false;openPlayer=false
+        clock.timer(now(),0)
         scanEpoch++
         pendingScan?.let{h.removeCallbacks(it)}
         pendingScan=null

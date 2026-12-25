@@ -31,7 +31,7 @@ func TestVoiceProfiles(t *testing.T) {
 			t.Fatal(v.name)
 		}
 		if v.ok {
-			if engine.next.ASR.Token != v.key || engine.next.Chat.Token != v.key ||
+			if !engine.next.BackgroundSummary || engine.next.Chat.Thinking || engine.next.ASR.Token != v.key || engine.next.Chat.Token != v.key ||
 				v.voice != "" && engine.next.TTS.Token != v.voice {
 				t.Fatal("credential routing")
 			}
@@ -125,5 +125,23 @@ data: {"data":{"status":2}}
 				t.Fatal(events)
 			}
 		})
+	}
+}
+
+func TestVolumeBridge(t *testing.T) {
+	engine, events := setup(t)
+	for i, c := range []struct{ prompt, action string }{
+		{"你好芽芽，音量调到百分之二十", "change:set"},
+		{"把你的声音调小一点", "target:voice"},
+		{"音乐静音", "target:media"},
+		{"AI音量调到0%", "percent:0"},
+	} {
+		id := int64(i + 1)
+		check(t, engine.StartTurn(id))
+		check(t, engine.SubmitText(id, c.prompt))
+		got := collect(t, engine, events, id)
+		if strings.Count(got, "command=") != 1 || !strings.Contains(got, "op:volume") || !strings.Contains(got, c.action) || !strings.Contains(got, "receipt=ok") || !strings.Contains(got, "done=") {
+			t.Fatalf("wrong action %s %s", c.prompt, got)
+		}
 	}
 }

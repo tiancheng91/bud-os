@@ -7,21 +7,29 @@
 <symbol id="bud" viewBox="0 0 260 255">
 <ellipse cx="129" cy="236" rx="91" ry="11" fill="#37773f" opacity=".22"/>
 <g transform="rotate(-6 130 135)">
+<g id="bud-body">
 <path d="M88 171Q47 169 39 142Q30 123 22 142C5 178 55 204 83 201M183 169Q207 172 228 145C241 134 254 168 222 190L175 208" fill="#f3a531"/>
 <path d="M85 166Q47 229 100 237L167 238Q218 225 173 162" fill="url(#gold)"/>
 <ellipse cx="131" cy="211" rx="36" ry="27" fill="#fff5bd"/>
 <ellipse cx="81" cy="222" rx="24" ry="30" fill="#f19333" transform="rotate(-30 81 222)"/><ellipse cx="180" cy="230" rx="24" ry="28" fill="#f19333" transform="rotate(29 180 230)"/>
+</g>
+<g id="bud-portrait">
+<g id="bud-band">
 <path d="M42 136C38 12 216 1 219 136" fill="none" stroke="#123e3b" stroke-width="19"/>
 <path d="M42 115C58 11 202 21 216 111" fill="none" stroke="#418680" stroke-width="6"/>
-<path d="M132 75L128 46" stroke="#218949" stroke-width="9"/><use xlink:href="#leaf" transform="translate(128 51) rotate(9)"/>
+<path d="M132 75L128 46" stroke="#218949" stroke-width="9"/></g>
+<g id="bud-sprout"><use xlink:href="#leaf" transform="translate(128 51) rotate(9)"/>
+</g>
+<g id="bud-shell">
 <path d="M41 127 C44 31 211 33 219 128 C228 218 33 211 41 127Z" fill="url(#gold)"/>
 <path d="M80 88Q92 75 113 74" fill="none" stroke="#fff2a0" stroke-width="8" stroke-linecap="round"/>
 <g fill="#153f3e"><rect x="22" y="108" width="41" height="66" rx="19"/><rect x="198" y="108" width="41" height="66" rx="19"/></g>
 <g fill="#237368"><rect x="16" y="116" width="26" height="49" rx="13"/><rect x="220" y="116" width="26" height="49" rx="13"/></g>
 <path d="M24 137v10m212-10v10" stroke="#8fe4b4" stroke-width="5" stroke-linecap="round"/>
+</g>
 <g fill="#282e32"><ellipse cx="98" cy="132" rx="8" ry="12"/><ellipse cx="163" cy="132" rx="8" ry="12"/><path d="M113 145Q131 150 148 145C146 174 113 173 113 145"/></g>
 <g fill="#fff"><circle cx="100" cy="127" r="3"/><circle cx="165" cy="127" r="3"/></g>
-<path d="M119 160Q130 151 143 160Q131 173 119 160" fill="#ff7970"/><g fill="#ff8960"><ellipse cx="83" cy="151" rx="13" ry="8"/><ellipse cx="178" cy="151" rx="13" ry="8"/></g></g></symbol>
+<path d="M119 160Q130 151 143 160Q131 173 119 160" fill="#ff7970"/><g fill="#ff8960"><ellipse cx="83" cy="151" rx="13" ry="8"/><ellipse cx="178" cy="151" rx="13" ry="8"/></g></g></g></symbol>
 <g id="flower"><path d="M0 0L3 20" stroke="#65a54b" stroke-width="2"/><path d="M0-3V3M-3 0H3" stroke="ivory" stroke-width="7" stroke-linecap="round"/><circle r="3" fill="#ffac33"/></g>
 <symbol id="field" viewBox="0 0 400 370" preserveAspectRatio="none">
 <path d="M-12 140q1-33 33-29q12-44 44-11q6 6 6 17q29-2 27 23Z M321 185q-5-21 17-22q12-31 37-15q8 6 9 14q28-3 27 23Z" fill="#fffeed"/>

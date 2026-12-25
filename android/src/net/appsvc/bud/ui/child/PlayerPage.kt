@@ -13,13 +13,15 @@ import android.view.ViewGroup.LayoutParams.*
 import android.view.ViewOutlineProvider
 import android.widget.*
 
-/** Only the visible timeline ticks. No cover animation or layout rebuild during playback. */
+/** Timeline and mascot schedule their own updates, independent of cover layout. */
 internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
     private val song = s.selected
     private val yellow = "#ffda83"
     private val lilac = "#d4d2ee"
     private val elapsed = label(time(s.position),13,lilac,false)
     private val seek=SeekBar(home)
+    private val level = label(session.volumeLabel,12,lilac,false)
+    fun volumeChanged(){level.text=session.volumeLabel}
     private var dragging=false
     private val update=object:Runnable{
         override fun run(){
@@ -54,7 +56,9 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
                 clipToOutline=true
                 if(animateCover && motion){ alpha=.5f;animate().alpha(1f).setDuration(160).start() }
             },side,side)
-            layer(icon(R.drawable.art_bud),side/3,side/3,Gravity.BOTTOM or Gravity.END)
+            layer(BudView(home,motion).apply {
+                if(session.playing)display(BudMotion.Mood.MUSIC)
+            },side/3,side/3,Gravity.BOTTOM or Gravity.END)
         }
         fill(line(wide).apply{
             if(wide)fill(art,.86f) else {
@@ -102,8 +106,14 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
         put(line(true).apply{
             pad(dp(14),0)
             put(elapsed,WRAP_CONTENT)
-            space()
-            put(label(time(session.duration),13,lilac,false),WRAP_CONTENT)
+            // Reserve both timestamps first, including tracks longer than 99 minutes.
+            val duration = time(session.duration)
+            val stamps = elapsed.paint.measureText(duration)*2 + dp(12)
+            val areaWidth = if(wide) viewport.width/1.86f else viewport.width.toFloat()
+            if (stamps + level.paint.measureText("音量 100%") < areaWidth-2*gap-dp(28)) {
+                fill(level)
+            } else space()
+            put(label(duration,13,lilac,false),WRAP_CONTENT)
         })
         val big=minOf(dp(if(tight)60 else 80),(available*.32f).toInt())
         val key=minOf(touch,((if(wide)viewport.width*.53f else viewport.width.toFloat()).toInt()-2*gap-big)/4)

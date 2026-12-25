@@ -104,7 +104,7 @@ class PlayerTest:Instrumentation() {
         }
         val gate=SpeechGate(ctx.assets,profile.vadThreshold)
         try{
-            val samples=FloatArray(80000)
+            val samples=FloatArray(128000)
             fun count(keyword:Boolean=false):Int{
                 gate.start(false,keyword)
                 var count=0
@@ -121,15 +121,14 @@ class PlayerTest:Instrumentation() {
             check(count()==0 && !gate.needsReply){"manual silence"}
             gate.start(false,true)
             val zero=FloatArray(320)
-            repeat(49) { check(gate.accept(zero)==null && !gate.finished) }
+            repeat(44) { check(gate.accept(zero)==null && !gate.finished) }
             check(gate.accept(zero)==null && gate.finished && gate.needsReply)
             gate.start(true)
             repeat(400) { check(gate.accept(zero)==null && !gate.needsReply) }
             check(gate.finished)
-            val ack=ctx.resources.openRawResource(ctx.resources.getIdentifier("wake_here","raw",ctx.packageName)).use{it.readBytes()}
-            check(ack.size in 12000..96000 && ack.size%2==0 && ack.any{it!=0.toByte()})
-            output.start(3L,0f)
-            try {output.write(3L,ack);check(output.finish(3L)>=180L)} finally {output.stop()}
+            gate.start(true,false,4)
+            repeat(199){check(gate.accept(zero)==null && !gate.finished)}
+            check(gate.accept(zero)==null && gate.finished && !gate.needsReply)
             for(i in 3200..3519)samples[i]=if(i%2==0).75f else -.75f
             check(count()==0){"impulse"}
             samples.fill(0f)
@@ -158,7 +157,7 @@ class PlayerTest:Instrumentation() {
             }
             verify()
             report.putString("pss_kib",memory.toString())
-            report.putString("result","PASS parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
+            report.putString("result","PASS presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
             finish(Activity.RESULT_OK,report)
         } catch (e:Throwable) {
             report.putString("result","FAIL "+android.util.Log.getStackTraceString(e))
@@ -316,7 +315,44 @@ class PlayerTest:Instrumentation() {
                 card.render(ParentTransfer.Status("传歌已关闭"))
                 check(find(address,body)==null && !body.keepScreenOn)
             }
-            click("播放与休眠","30 分钟")
+            click("音量管理")
+            capture("volume")
+            runOnMainSync {
+                session.setVolumePercent("media",30)
+                session.setVolumePercent("voice",20)
+                check(session.volumePercent("media")==30 && session.volumePercent("voice")==20)
+                session.setVolumePercent("voice",100)
+                check(session.volumePercent("voice")==session.device.volumeCap)
+                if(Build.HARDWARE in listOf("goldfish","ranchu")){
+                    val audio=ctx.getSystemService(android.media.AudioManager::class.java)
+                    val music=android.media.AudioManager.STREAM_MUSIC
+                    val old=audio.getStreamVolume(music)
+                    if(!audio.isVolumeFixed){
+                        try {
+                            session.prefs.edit().putBoolean("systemVolume",true).apply()
+                            session.setVolumePercent("media",100)
+                            val capped=audio.getStreamMaxVolume(music)*session.device.volumeCap/100
+                            check(audio.getStreamVolume(music)==capped)
+                            session.setVolumePercent("voice",24)
+                            check(audio.getStreamVolume(music)==capped && session.volumePercent("voice")==24)
+                        } finally {
+                            session.prefs.edit().remove("systemVolume").apply()
+                            audio.setStreamVolume(music,old,0)
+                        }
+                    }
+                }
+            }
+            click("返回","唤醒与休眠")
+            capture("power")
+            click("节能")
+            check(session.idleMinutes==10 && session.screenMicOnly)
+            click("日常陪伴","睡眠定时器","定时期间关麦","30 分钟")
+            check(session.sleepRemainingMinutes==30)
+            capture("timer")
+            click("取消定时器","返回","暗屏与锁屏")
+            check(session.sleepRemainingMinutes==0 && !session.prefs.getBoolean("lockScreen",false))
+            capture("lock")
+            click("返回","30 分钟")
             check(session.idleMinutes==30)
             click("15 分钟","返回","首页与动效","自己选","锁定并返回首页")
             capture("choose")
@@ -350,6 +386,64 @@ class PlayerTest:Instrumentation() {
                 }
             }
             runOnMainSync{session.endChat()}
+
+            // Inject only the engine boundary. No mic, remote API, credential or production test mode.
+            val fakeMic=Session::class.java.getDeclaredField("listening").apply{isAccessible=true}
+            val number=Session::class.java.getDeclaredField("turn").apply{isAccessible=true}
+            val cb=Session::class.java.getDeclaredField("callback").apply{isAccessible=true}.get(session) as mobile.Callback
+            val root=Home::class.java.getDeclaredField("root").apply{isAccessible=true}.get(screen) as ViewGroup
+            fun emit(id:Long, type:String, payload:String="null"){
+                cb.onEvent("""{"type":"$type","turn_id":$id,"payload":$payload}""")
+            }
+            val bud=checkNotNull(root.findViewWithTag<View>("bud-mascot"))
+            val running=bud.javaClass.getDeclaredField("active").apply{isAccessible=true}
+            runOnMainSync {
+                session.prefs.edit().putBoolean(VoiceProfile.ONLINE,true).apply()
+                fakeMic.setBoolean(session,true)
+                session.beginChat()
+            }
+            awaitState("manual capture"){session.capturing && root.keepScreenOn && find("正在聆听")!=null}
+            check(!running.getBoolean(bud) && !bud.isAttachedToWindow)
+            val id=number.getLong(session)
+            emit(id,"final",org.json.JSONObject.quote("播放儿歌"))
+            emit(id,"command","""{"op":"play_category","category":"kids","command_id":"local-play"}""")
+            val prepared=Session::class.java.getDeclaredField("ready").apply{isAccessible=true}
+            awaitState("song prepared before confirmation"){prepared.getBoolean(session) && !session.playing}
+            emit(id,"brief",org.json.JSONObject.quote("好呀。"))
+            awaitState("brief confirmation"){session.chat=="好呀。" && !session.playing}
+            emit(id,"done")
+            awaitState("play and follow"){session.playing && session.following && root.keepScreenOn && find("我还在听")!=null}
+            emit(id,"command","""{"op":"pause","command_id":"stale"}""")
+            waitForIdleSync()
+            check(session.playing)
+            capture("follow")
+            runOnMainSync {session.endChat()}
+            awaitState("player after follow"){!root.keepScreenOn && find("暗屏听")!=null && session.playing}
+            runOnMainSync {
+                session.beginChat()
+                val phase=Session::class.java.getDeclaredField("phase").apply{isAccessible=true}
+                phase.set(session,net.appsvc.bud.voice.Phase.PROCESSING)
+                session.interruptChat()
+                check(session.capturing && !session.following)
+                phase.set(session,net.appsvc.bud.voice.Phase.TALK)
+                session.interruptChat()
+                check(session.capturing)
+            }
+            emit(id,"command","""{"op":"sleep","command_id":"expired"}""")
+            val next=number.getLong(session)
+            emit(next,"final",org.json.JSONObject.quote("芽芽说话小声点"))
+            emit(next,"command","""{"op":"volume","target":"voice","change":"set","percent":23,"command_id":"voice"}""")
+            emit(next,"done")
+            awaitState("volume and stale callbacks"){
+                !session.asleep && session.following && session.volumePercent("voice")==23 && session.volumePercent("media")==30
+            }
+            runOnMainSync {
+                session.endChat()
+                fakeMic.setBoolean(session,false)
+                session.prefs.edit().remove(VoiceProfile.ONLINE).apply()
+                session.pause()
+                (screen as Home).back()
+            }
             runOnMainSync{check(session.playRecommended())}
             awaitState("recommend"){session.selected?.uri==uri&&session.playing&&session.chat.isEmpty()}
             runOnMainSync{session.toggleFavorite()}
@@ -407,7 +501,7 @@ class PlayerTest:Instrumentation() {
             capture("story")
             awaitState("story timeout"){session.selected==episodes.last()}
             val waited=SystemClock.elapsedRealtime()-start
-            check(waited>=7300){"story advanced too early $waited"}
+            check(waited>=9300){"story advanced too early $waited"}
             memory.append("timeout_observed_ms=$waited ")
             awaitState("last prompt"){session.story?.waiting==true && session.lastInQueue}
             runOnMainSync{session.answerStory();session.answerStory()}

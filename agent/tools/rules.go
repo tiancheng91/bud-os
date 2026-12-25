@@ -10,6 +10,10 @@ import (
 // Action contains only logical selectors. Paths, content URIs and SQL are never
 // part of a model tool or a command receipt.
 type Action struct {
+	Target  string `json:"target,omitempty"`
+	Change  string `json:"change,omitempty"`
+	Percent *int   `json:"percent,omitempty"`
+
 	Language    string `json:"language,omitempty"`
 	ContentType string `json:"content_type,omitempty"`
 	Vocal       string `json:"vocal,omitempty"`
@@ -40,6 +44,21 @@ func (a Action) Valid() bool {
 			return false
 		}
 		filtered = true
+	}
+	if a.Op == "volume" {
+		if filtered || a.Category != "" || (a.Target != "media" && a.Target != "voice") {
+			return false
+		}
+		switch a.Change {
+		case "up", "down", "mute", "unmute":
+			return a.Percent == nil
+		case "set":
+			return a.Percent != nil && *a.Percent >= 0 && *a.Percent <= 100
+		}
+		return false
+	}
+	if a.Target != "" || a.Change != "" || a.Percent != nil {
+		return false
 	}
 	switch a.Op {
 	case "search_library":
@@ -91,7 +110,7 @@ func queryPrefix(s string) (rest string, ok bool) {
 func PlaybackRequest(s string) bool {
 	s = normalize(s)
 	a, blocked := Rule(s)
-	return !blocked && a.Valid() && a.Op != "search_library"
+	return !blocked && a.Valid() && a.Op != "search_library" && a.Op != "volume"
 }
 
 func isQuestion(s string) bool {
@@ -130,6 +149,9 @@ func Rule(s string) (a Action, blocked bool) {
 		return Action{Op: "play_category", Category: "story"}, false
 	case "换成音乐":
 		return Action{Op: "play_category", Category: "music"}, false
+	}
+	if v, ok := volumeRule(s); ok {
+		return v, false
 	}
 	q := strings.TrimRight(s, "？?")
 	if q == "曲库里有什么" || q == "有哪些歌" || q == "有哪些专辑" || q == "查看曲库" {

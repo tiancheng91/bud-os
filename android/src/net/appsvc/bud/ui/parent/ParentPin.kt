@@ -32,7 +32,7 @@ internal class ParentPin(
     private val status = label("", if (small) 13 else 15, muted)
     private val dots = line(true)
     private val submit = icon(R.drawable.u_check, Color.WHITE)
-    private val reduce = prefs.getBoolean("reduceMotion", false)
+    private val reduce = reducedMotion
     private val setting = if (change) "更改家长密码" else "设置家长密码"
 
     fun view(): View {

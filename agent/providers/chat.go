@@ -40,9 +40,9 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	// An ordinary question cannot authorize playback. Diagnostic text is
 	// recognized only by test configurations and in-memory mock providers.
 	diagnostic := (f.Provider == "mock" || f.Provider == "") && (prompt == "测试切歌" || prompt == "测试曲库查询")
-	allowPlay := diagnostic || tools.PlaybackRequest(prompt)
+
 	a := fantasy.NewAgent(model,
-		fantasy.WithTools(mcp.Registry(execute, allowPlay)...),
+		fantasy.WithTools(mcp.ForPrompt(execute, prompt, diagnostic)...),
 		fantasy.WithStopConditions(fantasy.StepCountIs(3)),
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(160),

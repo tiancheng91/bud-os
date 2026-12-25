@@ -77,3 +77,34 @@ func TestListeningRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestVolumeCommands(t *testing.T) {
+	for _, v := range []struct {
+		phrase, target, change string
+		level                  int
+	}{
+		{"你好芽芽，请把系统音量调到百分之三十五。", "media", "set", 35},
+		{"把 AI 音量设置为 20%", "voice", "set", 20},
+		{"把你的声音调到一半", "voice", "set", 50},
+		{"语音音量百分之十", "voice", "set", 10},
+		{"声音设为百分之十二", "media", "set", 12},
+		{"音量设到100％", "media", "set", 100},
+		{"音量设为0%", "media", "set", 0},
+		{"音乐声音调小", "media", "down", -1},
+		{"芽芽说话小声点", "voice", "down", -1},
+		{"你说话大声一点", "voice", "up", -1},
+		{"朗读静音", "voice", "mute", -1},
+		{"取消静音", "media", "unmute", -1},
+	} {
+		a, b := Rule(v.phrase)
+		if b || !a.Valid() || a.Op != "volume" || a.Target != v.target || a.Change != v.change || (v.level < 0 && a.Percent != nil) || (v.level >= 0 && (a.Percent == nil || *a.Percent != v.level)) {
+			t.Errorf("wrong volume routing %s: %+v", v.phrase, a)
+		}
+	}
+	for _, s := range []string{"把音量调到101%", "音量-1%", "音量百分之一百一", "不要静音", "“取消静音”", "静音然后下一首", "声音大一点吗", "关闭闹钟声音", "音量是什么", "我不要把音量调大", "音量50%和下一首", "音量调到1e2%", "大一点", "声音调成百分之五点五"} {
+		a, _ := Rule(s)
+		if a.Valid() || PlaybackRequest(s) {
+			t.Errorf("unauthorized adjustment %q %+v", s, a)
+		}
+	}
+}

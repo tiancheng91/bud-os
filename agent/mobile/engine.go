@@ -40,19 +40,20 @@ type input struct {
 }
 type turn struct {
 	*Engine
-	id      int64
-	plan    config.Plan
-	ctx     context.Context
-	cancel  context.CancelFunc
-	inputs  chan input
-	events  chan providers.ASREvent
-	ack     chan string
-	pending string
-	sealed  bool
-	size    int
-	seq     int64
-	history []providers.Exchange
-	summary string
+	id       int64
+	plan     config.Plan
+	ctx      context.Context
+	cancel   context.CancelFunc
+	inputs   chan input
+	events   chan providers.ASREvent
+	ack      chan string
+	pending  string
+	sealed   bool
+	size     int
+	seq      int64
+	history  []providers.Exchange
+	summary  string
+	cacheDir string
 }
 
 var stale = errors.New("inactive or already submitted")
@@ -106,6 +107,9 @@ func (e *Engine) Configure(raw, bindings, credentialsJSON string, audio, text, p
 	return nil
 }
 func (e *Engine) StartTurn(id int64) error {
+	return e.startTurn(id, "")
+}
+func (e *Engine) startTurn(id int64, dir string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed || id <= e.last {
@@ -114,6 +118,7 @@ func (e *Engine) StartTurn(id int64) error {
 	e.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
 	t := &turn{Engine: e, id: id, ctx: ctx, cancel: cancel, plan: e.next, inputs: make(chan input, 24), events: make(chan providers.ASREvent, 32), ack: make(chan string, 1)}
+	t.cacheDir = dir
 	t.summary, t.history = e.window.Snapshot()
 	e.last = id
 	e.current = t
@@ -206,7 +211,7 @@ func (t *turn) emit(kind string, payload any) {
 	t.mu.Lock()
 	current := t.current == t
 	t.mu.Unlock()
-	if !current || (t.ctx.Err() != nil && !(kind == "error" && t.ctx.Err() == context.DeadlineExceeded)) {
+	if !current || (t.ctx.Err() != nil && !((kind == "error" || kind == "wake_done") && t.ctx.Err() == context.DeadlineExceeded)) {
 		return
 	}
 	t.seq++
@@ -346,7 +351,10 @@ func (t *turn) answer(text string) error {
 		}
 	}
 	if action.Valid() {
-		_, err := execute("rule", action)
+		receipt, err := execute("rule", action)
+		if err == nil {
+			t.replyToCommand(action.Op, receipt)
+		}
 		return err
 	}
 	model := providers.Flash{Target: t.plan.Chat, Summary: t.summary}

@@ -28,7 +28,7 @@ class StoryInteraction(
     fun start() {
         speak(clip) {
             waiting = true
-            handler.postDelayed(timeout, 8000)
+            handler.postDelayed(timeout, 10000)
             ready()
         }
     }

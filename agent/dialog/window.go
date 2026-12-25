@@ -29,7 +29,8 @@ const (
 	// Conversation text only. Keep room for system instructions, tools and output.
 	trigger   = 2048
 	hardLimit = 4096
-	keep      = 3
+	keep      = 4
+	batchSize = 12
 	maxTurns  = 64
 )
 
@@ -103,7 +104,7 @@ func (w *Window) Add(pair providers.Exchange, summarize Summarize) {
 		w.retryAfter = 0
 		return
 	}
-	if summarize == nil || w.pending != nil || n < keep+2 || n < w.retryAfter || units < trigger {
+	if summarize == nil || w.pending != nil || n < keep+2 || n < w.retryAfter || (n < keep+batchSize && units < trigger) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)

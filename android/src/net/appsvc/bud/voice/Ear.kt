@@ -23,16 +23,22 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         runCatching{effect.release()}
         return null
     }
+    @Volatile var echoCancellation=false
+        private set
     @Volatile var level = 0f
         private set
     @Volatile private var captureId = 0L
-    fun listen(id: Long, follow: Boolean, afterWake: Boolean) {
+    @Volatile private var seconds=8
+    fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8) {
+        seconds=timeout
         level = 0f
         captureId = id
         mode = when { follow -> "follow"; afterWake -> "command"; else -> "start" }
     }
     @Volatile private var storyReply: (() -> Unit)? = null
     fun reset() { storyReply=null; mode = "wake" }
+    fun busy(){mode="busy"}
+    fun interruptible(id:Long){captureId=id;mode="interrupt"}
     fun duringStory(callback: (() -> Unit)?) {
         storyReply=callback
         mode=if(callback==null) "busy" else "reply"
@@ -64,6 +70,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         var gate:SpeechGate?=null
         var aec:AudioEffect?=null
         var ns:AudioEffect?=null
+        val tail=WakeBuffer()
         try {
             if (!alive.get()) return
             kws=spotter()
@@ -76,6 +83,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             record=r
             if (!alive.get()) return
             aec=attach{if(AcousticEchoCanceler.isAvailable())AcousticEchoCanceler.create(r.audioSessionId) else null}
+            echoCancellation=aec!=null
             ns=attach{if(NoiseSuppressor.isAvailable())NoiseSuppressor.create(r.audioSessionId) else null}
             r.startRecording()
             check(r.recordingState==AudioRecord.RECORDSTATE_RECORDING)
@@ -85,6 +93,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             var muted=false
             var activeId=0L
             var responseFrames=0
+            var previousMode=""
             while(alive.get()) {
                 var offset=0
                 while (offset<320 && alive.get()) {
@@ -94,7 +103,13 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                 }
                 if (!alive.get()) break
                 if (mode!="reply") responseFrames=0
-                when(val state=mode) {
+                val state=mode
+                if(previousMode!=state && (state=="wake" || state=="interrupt")){
+                    tail.clear()
+                    kws.reset(stream)
+                }
+                previousMode=state
+                when(state) {
                     "reply" -> {
                         // Detect sustained sound only, no WAV buffering, ASR, or tool inputs.
                         var energy=0
@@ -105,22 +120,28 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             if(callback!=null && mode=="reply" && responseFrames==10)callback()
                         }
                     }
-                    "wake" -> {
+                    "bridge" -> tail.append(frame)
+                    "wake","interrupt" -> {
                         if(!gate.finished)gate.reset()
-                        if(suppressWake){
+                        if(suppressWake && state=="wake"){
+                            tail.clear()
                             if(!muted)kws.reset(stream)
                             muted=true
                             continue
                         }
                         muted=false
+                        tail.append(frame)
                         for(i in frame.indices) samples[i]=frame[i]/32768f
                         stream.acceptWaveform(samples,16000)
                         while(kws.isReady(stream)) {
                             kws.decode(stream)
                             if(kws.getResult(stream).keyword.isNotEmpty()){
                                 kws.reset(stream)
-                                mode="busy"
-                                signal("wake",null,null)
+                                if(mode!=state)break
+                                tail.keyword()
+                                mode="bridge"
+                                if(state=="interrupt")signal("interrupt",null,captureId)
+                                else signal("wake",null,null)
                                 break
                             }
                         }
@@ -128,7 +149,9 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                     "start","follow","command","capture" -> {
                         if(state!="capture"){
                             activeId=captureId
-                            gate.start(state=="follow",state=="command")
+                            gate.start(state=="follow",state=="command",seconds,
+                                if(state=="command")tail.take() else ShortArray(0))
+                            tail.clear()
                             if(mode!=state || activeId!=captureId)continue
                             mode="capture"
                         }
@@ -139,7 +162,9 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         }
                         val loudness = (energy / (320f * 2400f)).coerceAtMost(1f)
                         level = maxOf(loudness, level * .84f)
+                        val heard=gate.heard
                         val speech=gate.accept(samples)
+                        if(!heard && gate.heard)signal("speech",null,activeId)
                         if(gate.finished && mode=="capture" && alive.get()){
                             mode="busy"
                             kws.reset(stream)
@@ -155,6 +180,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         } catch (_: Throwable) {
             if(alive.get()) signal("failed",null,null)
         } finally {
+            tail.clear()
             runCatching { record?.stop() }
             runCatching{aec?.release()}
             runCatching{ns?.release()}

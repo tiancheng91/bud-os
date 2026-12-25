@@ -28,15 +28,22 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
     var finished=true
         private set
 
-    fun start(follow:Boolean, afterWake:Boolean=false) {
+    private var prefix=ShortArray(0)
+    private var firstSpeech=0
+    var heard=false
+        private set
+    fun start(follow:Boolean, afterWake:Boolean=false, seconds:Int=8, tail:ShortArray=ShortArray(0)) {
         reset()
         frames=0
         awaitingCommand=afterWake && !follow
-        waitFrames=if(follow)400 else 250
+        waitFrames=seconds.coerceIn(1,20)*50
+        heard=false
+        prefix=tail
         finished=false
     }
 
     fun reset(){
+        prefix.fill(0);prefix=ShortArray(0)
         needsReply=false
         awaitingCommand=false
         detector.clear()
@@ -50,34 +57,38 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
         frames++
         detector.acceptWaveform(frame)
         if(!detector.empty()){
-            val samples=detector.front().samples
+            val chunk=detector.front()
+            val lead=if(chunk.start<3200)prefix else ShortArray(0)
+            val result=if(chunk.samples.size in 2560..240000 && chunk.samples.size+lead.size<=240000)
+                wav(chunk.samples,lead) else null
             reset()
-            if(samples.size !in 2560..240000)return null
-            return wav(samples)
+            return result
         }
         // Only a fresh keyword can trigger the local acknowledgement. Once VAD
         // hears speech, never interrupt it, even during a pause before finalization.
+        if(!heard && detector.isSpeechDetected()){heard=true;firstSpeech=frames}
         if(awaitingCommand){
             if(detector.isSpeechDetected()) awaitingCommand=false
-            else if(frames>=50){ // 50 x 20ms
+            else if(frames>=45){ // 900 ms
                 reset()
                 needsReply=true
                 return null
             }
         }
         // Never submit a truncated command or an unfinished negative correction.
-        if(frames>=750 || (frames>=waitFrames && !detector.isSpeechDetected()))reset()
+        if((heard && frames-firstSpeech>=750) || (frames>=waitFrames && !heard))reset()
         return null
     }
 
     fun release()=detector.release()
 
-    private fun wav(samples:FloatArray):ByteArray {
-        val size=2*samples.size
+    private fun wav(samples:FloatArray,lead:ShortArray):ByteArray {
+        val size=2*(samples.size+lead.size)
         val b=ByteBuffer.allocate(44+size).order(ByteOrder.LITTLE_ENDIAN)
         b.put("RIFF".toByteArray()).putInt(size+36).put("WAVEfmt ".toByteArray())
             .putInt(16).putShort(1).putShort(1).putInt(16000).putInt(32000)
             .putShort(2).putShort(16).put("data".toByteArray()).putInt(size)
+        for(sample in lead)b.putShort(sample)
         for(sample in samples)b.putShort((sample*32768).toInt().coerceIn(-32768,32767).toShort())
         return b.array()
     }

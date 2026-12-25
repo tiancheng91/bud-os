@@ -33,7 +33,7 @@ func TestBackgroundKeepsNewTurns(t *testing.T) {
 	}
 	select {
 	case batch := <-start:
-		if len(batch) != 3 || batch[2] != pair(3) {
+		if len(batch) != 2 || batch[1] != pair(2) {
 			t.Fatal("wrong cut")
 		}
 	case <-time.After(time.Second):
@@ -50,11 +50,11 @@ func TestBackgroundKeepsNewTurns(t *testing.T) {
 		summary, turns = w.Snapshot()
 		time.Sleep(time.Millisecond)
 	}
-	if summary != "在聊小兔子" || len(turns) != 4 || turns[0] != pair(4) || turns[3] != pair(7) {
+	if summary != "在聊小兔子" || len(turns) != 5 || turns[0] != pair(3) || turns[4] != pair(7) {
 		t.Fatal("lost concurrent turns")
 	}
 	turns[0] = pair(99)
-	if w.turns[0] != pair(4) {
+	if w.turns[0] != pair(3) {
 		t.Fatal("mutable snapshot")
 	}
 }

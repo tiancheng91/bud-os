@@ -11,14 +11,55 @@ import android.view.ViewGroup.LayoutParams.*
 internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
     private val message=label("",if(small)16 else 20,lines=4)
     private val wave = ListeningWave(home,motion){session.micLevel}
+    private val mascot = BudView(home,motion){session.speechLevel}
+    private val hint = label("",if(small)12 else 15,muted,false)
+    private val signal = line(true).apply {
+        put(wave,dp(if(small)50 else 74),MATCH_PARENT)
+        put(hint,WRAP_CONTENT,MATCH_PARENT)
+    }
+
     fun update(){
-        message.text=session.chat
-        wave.visibility=if(session.capturing)View.VISIBLE else View.GONE
+        val mood = when {
+            session.capturing -> BudMotion.Mood.LISTEN
+            session.speaking -> BudMotion.Mood.TALK
+            session.thinking -> BudMotion.Mood.THINK
+            else -> BudMotion.Mood.IDLE
+        }
+        mascot.display(mood)
+        val canInterrupt = session.listening && (session.speaking || session.thinking)
+        if (mascot.isClickable != canInterrupt) {
+            mascot.isClickable = canInterrupt
+            mascot.isFocusable = canInterrupt
+            mascot.importantForAccessibility = if (canInterrupt)
+                View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            mascot.contentDescription = if (canInterrupt) "打断芽芽并说话" else null
+        }
+        // Leave the transcript visible through the follow-up window.
+        val caption = when {
+            session.capturing && session.following -> "我还在听"
+            session.capturing -> "我在听"
+            session.speaking -> if(canInterrupt)"点芽芽可打断" else "芽芽在说话"
+            session.thinking -> if(canInterrupt)"想一想 · 点芽芽可打断" else "想一想…"
+            else -> ""
+        }
+        if (hint.text != caption) hint.text = caption
+        signal.visibility = if (caption.isEmpty()) View.INVISIBLE else View.VISIBLE
+        wave.visibility = if (session.capturing) View.VISIBLE else View.GONE
+        if (message.text != session.chat) message.text = session.chat
     }
     fun build():View {
         val prompt=session.story
         val chat=prompt==null
-        val art=icon(R.drawable.art_bud)
+        if (chat) {
+            mascot.setOnClickListener {
+                if (session.speaking || session.thinking) session.interruptChat()
+            }
+            mascot.isClickable = false
+            mascot.isFocusable = false
+            update()
+        } else if (prompt?.waiting == true) {
+            mascot.display(BudMotion.Mood.LISTEN)
+        }
         val title=if(chat)"和芽芽聊聊" else "亲子故事时间"
         return line().apply{
             background=wash(if(chat)"#c6edfb" else "#e2dcfe",cream)
@@ -29,12 +70,11 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                     // Keep controls in the same group as the prompt on tall phones.
                     setPadding(gap,dp(6),gap,(viewport.height*.14f).toInt())
                 }
-                fill(art,if(wide).78f else if(chat && !small)1.38f else .92f)
+                fill(mascot,if(wide).78f else if(chat && !small)1.38f else .92f)
                 fill(line().apply{
                     if(prompt==null) {
-                        update()
                         if(!wide && !small)space(dp(10))
-                        put(wave,MATCH_PARENT,dp(if(small)22 else 34))
+                        put(signal,MATCH_PARENT,dp(if(small)22 else 34))
                         fill(message)
                         if(!small)space(dp(12))
                         put(chip(R.drawable.u_x,"结束对话",cream,ink){session.endChat()},
@@ -43,8 +83,8 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                         fill(label(prompt.question,if(small)16 else 20,lines=3))
                         val hint=when {
                             !prompt.waiting->"芽芽在说话…"
-                            session.listening->"出声或点一下 · 等 8 秒"
-                            else->"点一下回应 · 等 8 秒"
+                            session.listening->"出声或点一下回应"
+                            else->"点一下回应 · 等 10 秒"
                         }
                         put(label(hint,if(small)13 else 15,muted,false),MATCH_PARENT,dp(30))
                         put(line(true).apply{
@@ -59,7 +99,6 @@ internal class ConversationPage(home:Home,s:Session,v:Viewport):ChildViews(home,
                     space(dp(8))
                 },if(wide)1.2f else if(chat && small)1.28f else 1f)
             })
-            if(chat)art.pop()
         }
     }
 }

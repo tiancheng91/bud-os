@@ -12,3 +12,6 @@ kotlinc "$src"/catalog/{Song,Catalog,LibraryMatch,Recommendations}.kt tests/{Cat
 java -cp out/catalog.jar CatalogTestKt
 java -cp out/catalog.jar MatchTestKt
 java -cp out/catalog.jar RecommendationsTestKt
+kotlinc "$src"/{ui/child/BudMotion,playback/Clock,playback/VolumeScale,voice/ConversationPolicy,voice/SpeechEnvelope,voice/WakeBuffer}.kt tests/{PowerVoice,BudMotion}Test.kt -include-runtime -d out/policy.jar
+java -cp out/policy.jar BudMotionTestKt
+java -cp out/policy.jar PowerVoiceTestKt

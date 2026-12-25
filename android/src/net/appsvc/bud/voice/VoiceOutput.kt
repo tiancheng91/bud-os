@@ -6,7 +6,21 @@ import android.media.AudioTrack
 import android.os.SystemClock
 
 /** 24 kHz mono PCM16. Backpressure stays on the Go callback thread, never on the UI. */
-internal class VoiceOutput {
+internal class VoiceOutput(private val started:(Long)->Unit = {}) {
+    private var speed=1f
+    private var drainStart=0L
+    private var drainHead=0
+    private val envelope=SpeechEnvelope()
+    @Synchronized fun level():Float {
+        val t=track ?: return 0f
+        val pos=if(drainStart==0L)t.playbackHeadPosition
+            else drainHead+((SystemClock.elapsedRealtime()-drainStart)*24*speed).toInt()
+        return envelope.at(pos)
+    }
+    @Synchronized fun gain(value:Float){
+        volume=value.coerceIn(0f,1f)
+        track?.setVolume(volume)
+    }
     private var turn = -1L
     private var track: AudioTrack? = null
     private var frames = 0
@@ -30,22 +44,32 @@ internal class VoiceOutput {
             .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(min, 7680)).build()
         track = t
         t.setVolume(volume)
+        speed=runCatching{
+            t.playbackParams=android.media.PlaybackParams().allowDefaults().setPitch(1f).setSpeed(.9f)
+            t.playbackParams.speed.takeIf{it>0f} ?: .9f
+        }.getOrDefault(1f)
         t.play()
         return t
     }
 
     fun write(id: Long, bytes: ByteArray) {
         var offset = 0
-        val deadline = SystemClock.elapsedRealtime() + 3000
+        var deadline = SystemClock.elapsedRealtime() + 3000
         while (offset < bytes.size) {
             val n = synchronized(this) {
                 if (turn != id) return
                 val t = track ?: open()
                 t.write(bytes, offset, bytes.size-offset, AudioTrack.WRITE_NON_BLOCKING)
-                    .also { if (it > 0) frames += it/2 }
+                    .also { n ->
+                        if(n>0){
+                            envelope.append(bytes,offset,n)
+                            if(frames==0)started(id)
+                            frames+=n/2
+                        }
+                    }
             }
             check(n >= 0 && SystemClock.elapsedRealtime() < deadline)
-            if (n == 0) SystemClock.sleep(10) else offset += n
+            if (n == 0) SystemClock.sleep(10) else {offset+=n;deadline=SystemClock.elapsedRealtime()+3000}
         }
     }
 
@@ -54,13 +78,17 @@ internal class VoiceOutput {
     @Synchronized fun finish(id: Long): Long {
         if (turn != id) return 0L
         val t = track ?: return 0L
-        val pending = (frames - t.playbackHeadPosition).coerceAtLeast(0)
+        drainHead=t.playbackHeadPosition
+        drainStart=SystemClock.elapsedRealtime()
+        val pending = (frames - drainHead).coerceAtLeast(0)
         t.stop()
-        return pending * 1000L / 24000 + 180
+        return (pending*1000.0/(24000*speed)).toLong()+180
     }
 
     @Synchronized fun stop() {
         turn = -1
+        drainStart=0L
+        envelope.clear()
         track?.let {
             runCatching { it.pause(); it.flush() }
             it.release()

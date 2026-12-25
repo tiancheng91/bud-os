@@ -7,6 +7,8 @@ import (
 	"bud/mcp/play_match"
 	"bud/mcp/player"
 	"bud/mcp/search_library"
+	"bud/mcp/volume"
+	"bud/tools"
 	"charm.land/fantasy"
 )
 
@@ -16,4 +18,14 @@ func Registry(exec bridge.Execute, allowPlayback bool) []fantasy.AgentTool {
 		registered = append(registered, player.New(exec), play_match.New(exec))
 	}
 	return registered
+}
+
+// ForPrompt confines explicit volume operations to the selected target and level.
+// Ordinary dialogue keeps a stable, read-only tool prefix.
+func ForPrompt(exec bridge.Execute, prompt string, diagnostic bool) []fantasy.AgentTool {
+	a, blocked := tools.Rule(prompt)
+	if !blocked && a.Op == volume.Name && a.Valid() {
+		return []fantasy.AgentTool{volume.New(exec, a)}
+	}
+	return Registry(exec, diagnostic || tools.PlaybackRequest(prompt))
 }

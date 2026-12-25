@@ -3,6 +3,8 @@ package net.appsvc.bud
 
 import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.catalog.Song
+import net.appsvc.bud.ui.child.BudView
+import net.appsvc.bud.power.BudAdmin
 import net.appsvc.bud.ui.child.ConversationPage
 import net.appsvc.bud.ui.child.LauncherPage
 import net.appsvc.bud.ui.child.LibraryPage
@@ -41,6 +43,10 @@ class Home : Activity(), ServiceConnection {
     private var lastSong:Song?=null
     private var dimmed=false
     private var lastScreen=""
+    private val mascot get()=root.findViewWithTag<BudView>(BudView.TAG)
+    private val doze=Runnable {
+        if(visible && !dimmed && panel==null && !root.keepScreenOn)mascot?.doze(true)
+    }
     private val darken=Runnable { if(visible && panel==null)dim() }
 
     override fun onCreate(state:Bundle?){
@@ -103,6 +109,7 @@ class Home : Activity(), ServiceConnection {
     override fun onWindowFocusChanged(focused:Boolean){
         super.onWindowFocusChanged(focused)
         if(focused && fullScreen)systemBars()
+        if(focused && visible && !dimmed && panel==null)scheduleDim()
     }
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
@@ -111,13 +118,14 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onServiceConnected(n:ComponentName,b:IBinder){
         service=(b as Session.Local).session
+        service?.onVolume={playback?.volumeChanged()}
         service?.refresh={
             if(visible){
                 if(service?.asleep==true) {
                     lock()
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
                 }
-                if(dimmed && service?.chat?.isNotEmpty()==true){clearDim();scheduleDim()}
+                if(dimmed && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
                 draw()
             }
         }
@@ -127,6 +135,10 @@ class Home : Activity(), ServiceConnection {
     override fun onResume(){super.onResume();visible=true;activate()}
     override fun onPause(){
         visible=false
+        mascot?.pauseMotion()
+        service?.visibility(false,dimmed || !getSystemService(PowerManager::class.java).isInteractive)
+        root.keepScreenOn=false
+        h.removeCallbacks(doze)
         // A permission sheet or a parent-initiated picker has its own result.
         if (panel?.waitingForSystem != true || !getSystemService(PowerManager::class.java).isInteractive) lock()
         clearDim()
@@ -137,6 +149,7 @@ class Home : Activity(), ServiceConnection {
     override fun onDestroy(){
         lock()
         service?.refresh=null
+        service?.onVolume=null
         catalog?.close()
         h.removeCallbacksAndMessages(null)
         unbindService(this)
@@ -146,15 +159,14 @@ class Home : Activity(), ServiceConnection {
         super.onNewIntent(i)
         lock()
         clearDim()
-        activate(true)
+        activate()
         goHome()
     }
     private fun activate(fromInput:Boolean=false){
         val s=service ?: return
         if(s.asleep && !fromInput){draw();return}
-        s.touch()
-        if(s.prefs.getBoolean("mic",false) && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
-            s.microphone(true)
+        if(fromInput)s.touch()
+        s.visibility(true,false)
         scheduleDim()
         draw()
     }
@@ -175,18 +187,30 @@ class Home : Activity(), ServiceConnection {
     }
     private fun scheduleDim(){
         h.removeCallbacks(darken)
-        if(visible && !dimmed && panel==null)h.postDelayed(darken,30000)
+        h.removeCallbacks(doze)
+        if(visible && !dimmed && panel==null && !root.keepScreenOn){
+            val ms=(service?.prefs?.getInt("dimSeconds",30) ?: 30).coerceIn(10,300)*1000L
+            mascot?.doze(false)
+            h.postDelayed(doze,ms-2000)
+            h.postDelayed(darken,ms)
+        }
     }
-    // A regular launcher cannot force Android to sleep. Never write system brightness or timeout.
+    // Window-only fallback. A device-wide lock requires a separate, explicit grant.
     internal fun dim(){
-        if(!visible || dimmed || panel!=null)return
+        if(!visible || dimmed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
+        h.removeCallbacks(doze)
+        h.removeCallbacks(darken)
         dimmed=true
+        service?.visibility(true,true)
         window.attributes=window.attributes.apply{screenBrightness=.01f}
         draw()
+        if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
+            BudAdmin.requestLock(this)
     }
     private fun clearDim(){
         if(!dimmed)return
         dimmed=false
+        if(visible)service?.visibility(true,false)
         window.attributes=window.attributes.apply{screenBrightness=WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE}
     }
     private fun light(){
@@ -207,6 +231,7 @@ class Home : Activity(), ServiceConnection {
         val s=service ?: return
         if(!visible || panel!=null || dimmed)return
         h.removeCallbacks(darken)
+        h.removeCallbacks(doze)
         stopPage()
         page=Page.HOME
         val gate=ParentPanel(this,s){panel=null;goHome()}
@@ -276,14 +301,21 @@ class Home : Activity(), ServiceConnection {
     private fun draw(){
         val s=service ?: return
         if(!visible || root.width<1 || root.height<1 || panel!=null)return
+        if(s.chat.isEmpty() && s.takePlayerRequest()){
+            previousList=null
+            fromQueue=false
+            page=Page.PLAYER
+        }
         val v=Viewport(root.width,root.height,resources.displayMetrics.density)
         val mode=when{
-            dimmed && s.asleep->"sleep"
+            s.asleep->"sleep"
             dimmed->"dark"
             s.story!=null->"story"
             s.chat.isNotEmpty()->"chat"
             else->page.name
         }
+        val keep=mode=="chat" || mode=="story"
+        if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
         if(mode=="dark" && lastScreen==mode)return
         if(mode=="chat" && lastScreen==mode && dialogPage!=null){dialogPage?.update();return}
         if(mode==Page.LIBRARY.name && catalog!=null){catalog?.refresh();return}
@@ -311,11 +343,23 @@ class Home : Activity(), ServiceConnection {
             else->LauncherPage(this,s,v).build()
         }
         lastSong=song
-        root.removeAllViews()
+        val oldView=root.getChildAt(root.childCount-1)
+        val animate=oldView!=null && mode!=lastScreen && mode in listOf("HOME","PLAYER","chat") &&
+            lastScreen in listOf("HOME","PLAYER","chat") && !s.prefs.getBoolean("reduceMotion",false) &&
+            s.prefs.getString("powerMode","normal")!="eco" && !getSystemService(PowerManager::class.java).isPowerSaveMode
+        for(i in root.childCount-1 downTo 0){
+            val child=root.getChildAt(i)
+            child.animate().cancel()
+            child.findViewWithTag<BudView>(BudView.TAG)?.pauseMotion()
+            if(!animate || child!==oldView)root.removeView(child)
+        }
         root.addView(view,FrameLayout.LayoutParams(-1,-1))
-        if(mode!=lastScreen && mode!="dark" && !s.prefs.getBoolean("reduceMotion",false)){
-            view.alpha=.82f
-            view.animate().alpha(1f).setDuration(130).start()
+        if(animate){
+            oldView.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            oldView.findViewWithTag<BudView>(BudView.TAG)?.tag=null
+            oldView.animate().alpha(0f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
+            view.alpha=.16f
+            view.animate().alpha(1f).setDuration(200L).start()
         }
         lastScreen=mode
     }

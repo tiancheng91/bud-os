@@ -30,7 +30,8 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
     val wide = viewport.wide
     val gap = viewport.margin
     val touch = viewport.touch
-    val motion get() = !session.prefs.getBoolean("reduceMotion",false)
+    val motion = !session.prefs.getBoolean("reduceMotion",false) &&
+        session.prefs.getString("powerMode","normal") != "eco" && home.allowsMotion()
     fun dp(n:Int) = viewport.dp(n)
     fun color(value:String) = Color.parseColor(value)
     fun box(value:String, r:Int=22) = GradientDrawable().apply {

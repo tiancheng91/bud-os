@@ -8,8 +8,9 @@ fun main() {
         override fun onEvent(value: String) { events.add(value) }
         override fun onPCM(id: Long, data: ByteArray) { error("mock should be silent") }
     })
-    fun ask(id: Long, question: String): List<String> {
-        engine.startTurn(id)
+    fun ask(id: Long, question: String, receipt:String="ok"): List<String> {
+        if(receipt=="ok")engine.startTurn(id)
+        else engine.startVoiceTurn(id,System.getProperty("java.io.tmpdir"))
         engine.submitText(id, question)
         val got = mutableListOf<String>()
         while (true) {
@@ -19,7 +20,7 @@ fun main() {
             got.add(msg)
             if (msg.contains("\"type\":\"command\"")) {
                 val key = Regex(""""command_id":"([^"]+)"""").find(msg)!!.groupValues[1]
-                engine.submitToolResult(id, key, "ok")
+                engine.submitToolResult(id, key, receipt)
                 check(runCatching { engine.submitToolResult(id, key, "ok") }.isFailure)
             }
             if (msg.contains("\"type\":\"done\"") || msg.contains("\"type\":\"error\"")) return got
@@ -39,6 +40,13 @@ fun main() {
         val music=ask(6,"测试曲库查询")
         check(music.count{it.contains("search_library")} == 1)
         check(music.count{it.contains("play_match")} == 1)
+        val play=ask(7,"你好芽芽，放儿歌。","ready")
+        check(play.single{it.contains("\"type\":\"brief\"")}.contains("好呀。"))
+        check(play.none{it.contains("\"type\":\"text\"")})
+        for(eventsForCommand in listOf(ask(8,"换一首。","pending"),ask(9,"声音小一点。","volume:30"))){
+            check(eventsForCommand.count{it.contains("\"type\":\"command\"")}==1)
+            check(eventsForCommand.none{it.contains("\"type\":\"brief\"") || it.contains("\"type\":\"text\"")})
+        }
         println("Kotlin JNI PASS")
     } finally { engine.close() }
     kotlin.system.exitProcess(0)

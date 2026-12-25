@@ -2,7 +2,7 @@ name: BudOS 安卓构建
 on:
   push:
     branches: [main]
-    paths: ['agent/**', 'android/**', 'config/**', 'devices/**', 'scripts/**', 'tests/**', 'Makefile']
+    paths: ['agent/**', 'android/**', 'config/**', 'devices/**', 'scripts/**', 'tests/**', 'Makefile', 'CHANGELOG.md', '.github/workflows/android.yml']
   pull_request:
   workflow_dispatch:
 
@@ -52,8 +52,14 @@ jobs:
         if: matrix.device == 'generic'
         run: make test
       - name: 编译并校验调试包
+        run: make apk
+      - name: 使用固定调试签名
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          BUDOS_DEBUG_KEYSTORE_BASE64: ${{ secrets.BUDOS_DEBUG_KEYSTORE_BASE64 }}
+        run: ./scripts/sign-ci.sh
+      - name: 校验安装包和版本记录
         run: |
-          make apk
           python3 tests/check_apk.py "$DEVICE"
           sha256sum out/BudOS-*.apk android/libs/agent.aar > out/SHA256SUMS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
