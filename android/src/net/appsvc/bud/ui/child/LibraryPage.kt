@@ -159,14 +159,15 @@ internal class LibraryPage(
                 reload()
             }, square, square)
             tabs.visibility = if(category==RECOMMENDED) View.GONE else View.VISIBLE
-            listOf("儿歌", "音乐", "故事", "收藏").forEachIndexed { index, label ->
+            listOf("儿歌", "音乐", "故事", "收藏", "启蒙").forEachIndexed { index, label ->
                 val active = category == index
                 val tab = text(label, if (small) 13 else 15, if (active) cream else ink).apply {
                     gravity = Gravity.CENTER
                     isSelected = active
-                    contentDescription = names[index]
+                    contentDescription = label
                     if (active) background = box(ink, 20)
                     tap(contentDescription.toString()) {
+                        if (index==4) { home.learning(); return@tap }
                         category = index
                         albumsOnly = false
                         album = null

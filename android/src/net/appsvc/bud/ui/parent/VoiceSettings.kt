@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
+import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.parent.ParentKey
 import net.appsvc.bud.ui.parent.ParentPanel.Page
 import net.appsvc.bud.voice.Stage
@@ -136,7 +137,7 @@ internal class VoiceSettings(
         home.window.addFlags(FLAG_SECURE)
         val key = ParentKey(home.applicationContext)
         note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
-        note("密钥只加密保存在本机。更新后需重新开启在线对话或芽芽讲故事。")
+        note("密钥只加密保存在本机。更新后需重新授权在线对话、讲故事、AI 编排和学习语音合成。")
         val input = field("输入新密钥", limit = 1025).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -146,6 +147,8 @@ internal class VoiceSettings(
             input.text.clear()
             set(VoiceProfile.ONLINE, false)
             set(VoiceProfile.CLOUD, false)
+            set(LearningPrefs.VOICE, false)
+            set(LearningPrefs.AI, false)
             s.resetVoice()
             keyWorker.execute {
                 val message = try {

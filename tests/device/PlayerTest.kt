@@ -11,8 +11,11 @@ import net.appsvc.bud.voice.Skill
 import net.appsvc.bud.voice.ChildAge
 import net.appsvc.bud.Home
 import net.appsvc.bud.Session
+import net.appsvc.bud.learning.GrowthLog
+import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.catalog.Library
 import net.appsvc.bud.catalog.Song
+import net.appsvc.bud.learning.Lesson
 import net.appsvc.bud.catalog.completeMetadata
 import net.appsvc.bud.catalog.searchText
 import net.appsvc.bud.device.DeviceProfile
@@ -210,7 +213,7 @@ class PlayerTest:Instrumentation() {
             }
             verify()
             report.putString("pss_kib",memory.toString())
-            report.putString("result","PASS birthday, skills, reminder set/list/cancel/delivery, stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
+            report.putString("result","PASS learning, growth, offline cards, local nursery, birthday, skills, reminder set/list/cancel/delivery, stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
             finish(Activity.RESULT_OK,report)
         } catch (e:Throwable) {
             report.putString("result","FAIL "+android.util.Log.getStackTraceString(e))
@@ -331,6 +334,34 @@ class PlayerTest:Instrumentation() {
                 check(session.chat.isEmpty())
             }
             capture("parents")
+            val growth=GrowthLog.get(ctx)
+            check(!session.prefs.getBoolean(LearningPrefs.MEMORY,false) &&
+                !session.prefs.getBoolean(LearningPrefs.AI,false) &&
+                !session.prefs.getBoolean(LearningPrefs.VOICE,false))
+            val sample=Lesson("sounds","duck","小鸭在唱歌。嘎嘎，嘎嘎。",4000)
+            growth.record(sample,false)
+            click("启蒙与成长")
+            capture("learning-settings")
+            click("10 分钟","学习主题","小鸭")
+            check(LearningPrefs.topic(session.prefs)=="duck" && LearningPrefs.minutes(session.prefs)==10)
+            click("5 分钟","启蒙技能","英语启蒙")
+            check("english" in LearningPrefs.enabled(session.prefs))
+            click("恢复按龄推荐","返回","学习语音缓存")
+            awaitState("empty learning cache"){find("已用 0 MiB")!=null}
+            click("返回","记录陪伴内容","成长记录")
+            awaitState("growth opt-in"){find("还没有成长记录")!=null}
+            click("返回")
+            growth.record(sample,false)
+            growth.record(sample,false)
+            growth.record(sample,true)
+            click("成长记录")
+            awaitState("completed and manual separated") {
+                find("声音模仿 · 播完 2 次\n${sample.text}")!=null && find("声音模仿 · 共读 1 次\n${sample.text}")!=null
+            }
+            capture("growth")
+            click("清空成长记录","确认清空")
+            awaitState("growth erased"){find("还没有成长记录")!=null}
+            click("返回","返回")
             val usage = net.appsvc.bud.voice.UsageLog.get(ctx)
             repeat(2) { usage.onUsage("asr_ms",600,0,0) }
             usage.onUsage("turn",1,0,0)
@@ -536,6 +567,56 @@ class PlayerTest:Instrumentation() {
             awaitState("relocked"){find("家长解锁")!=null && find("曲库管理")==null}
             click("取消","儿歌")
             capture("library")
+            click("启蒙")
+            awaitState("learning landing"){find("陪我学")!=null && find("声音模仿")!=null}
+            capture("learning")
+            click("声音模仿")
+            awaitState("read only lesson"){session.learning?.reading==true && !session.listening && !session.capturing &&
+                find("读完啦")!=null && session.learning?.lesson?.topic=="duck"}
+            capture("read-together")
+            runOnMainSync {
+                for ((w,h) in listOf(240 to 320,360 to 800,740 to 360)){
+                    val preview=net.appsvc.bud.ui.child.LearningPage(screen as Home,session,Viewport(w,h,1f)).current(checkNotNull(session.learning))
+                    preview.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+                    preview.layout(0,0,w,h)
+                    for (name in listOf("读完啦","跳过","结束")){
+                        val button=checkNotNull(find(name,preview))
+                        check(button.width>0 && button.height>=40)
+                    }
+                }
+            }
+            click("读完啦")
+            awaitState("one focused item complete"){session.learning==null && find("陪我学")!=null}
+            val stats=LinkedBlockingQueue<GrowthLog.Report>()
+            growth.overview { it?.let(stats::add) }
+            val progress=checkNotNull(stats.poll(15,TimeUnit.SECONDS)).entries.single()
+            check(progress.topic=="duck" && progress.count==1 && progress.read)
+            runOnMainSync { session.prefs.edit().putBoolean(LearningPrefs.AI,true).apply() }
+            click("陪我学")
+            awaitState("local nursery"){session.learning?.singing==true && !session.listening}
+            capture("lesson-music")
+            click("跳过")
+            awaitState("automatic theme"){session.learning?.lesson?.skill=="sounds" && find("读完啦")!=null}
+            runOnMainSync {
+                val mic=Session::class.java.getDeclaredField("listening").apply{isAccessible=true}
+                val current=Session::class.java.getDeclaredField("turn").apply{isAccessible=true}
+                mic.setBoolean(session,true)
+                session.onInterruptKeyword(current.getLong(session))
+                check(session.learning==null && session.chat.isEmpty() && !session.capturing)
+                mic.setBoolean(session,false)
+                session.prefs.edit().putBoolean(LearningPrefs.VOICE,true).apply()
+            }
+            // No key is installed. A failed lesson TTS must still offer a readable card.
+            click("认识世界")
+            awaitState("lesson fallback"){session.learning?.reading==true && !session.capturing}
+            click("结束")
+            runOnMainSync {
+                session.prefs.edit().remove(LearningPrefs.AI).remove(LearningPrefs.VOICE).remove(LearningPrefs.MEMORY).apply()
+            }
+            click("返回")
+            awaitState("library after learning"){find("故事")!=null}
+
             click("故事")
             awaitState("cloud hidden until authorized"){find("请家人添加内容")!=null && find("芽芽讲故事")==null}
             click("返回")

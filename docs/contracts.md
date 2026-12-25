@@ -106,3 +106,11 @@ TEN VAD 只处理唤醒后的指令和明确开启的会话。600 ms 环形缓�
 ### 本机用量回调
 
 0.15 起，UsageSink 的识别事件由 asr（计费秒）改为 asr_ms（单次成功识别的毫秒数）。Android 和 Go AAR 同版本构建。SQLite 单次更新同时累加音频毫秒和逐次取整的计费秒。仅 DeepSeek 识别参与费用估算。
+
+## 0.16 学习接口
+
+- 设备读取 `Mobile.lessonCatalog(months)` 获得标签和按龄默认值。月龄来自本地设置，不传生日。学习入口不读取普通聊天的技能提示或历史。
+- 未授权 AI 编排时调用 `Mobile.planLessons(path, request)`。单选技能也走此接口。授权且有多种活动时调用独立引擎的 `startLessonPlan(id, path, request)`，只接收一次 `lesson_plan`，其中 payload 是计划 JSON 字符串。path 仅供本机访问，关闭记录时传空串。模型的选择必须通过 Go 的候选集校验。
+- 请求包含 months、enabled、topic、today、seed 和 minutes。today 为 Android 当地自然日序号，minutes 仅允许 5、10、15。返回 ai 和 steps，单步包含 skill、topic、text 和 pauseMs。nursery 的 text 为空，客户端从本机曲库选歌。设备可以拒绝执行和提前终止。
+- `startLessonAudio` 只在授权后对当前内置文字查缓存或合成。`startCachedLessonAudio` 严格离线。共用轮次取消、PCM 回调和过期丢弃机制，提前结束不继续请求。首句合成失败后，本次陪伴不再尝试联网合成。
+- `recordLesson` 只接收完成事件，`recentLessons` 返回日期、技能、内置短文或本地儿歌标题、来源与次数，`clearLessons` 清空本地记录。不会将录音、转写或者学习评分入库。

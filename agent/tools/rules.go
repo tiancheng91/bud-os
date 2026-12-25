@@ -106,7 +106,7 @@ func (a Action) Valid() bool {
 		return filtered || a.Category != ""
 	case "play_category":
 		return a.Category != "" && !filtered
-	case "recommend", "next", "prev", "pause", "resume", "repeat", "quieter", "louder", "sleep":
+	case "learn", "recommend", "next", "prev", "pause", "resume", "repeat", "quieter", "louder", "sleep":
 		return a.Category == "" && !filtered
 	}
 	return false
@@ -149,7 +149,7 @@ func queryPrefix(s string) (rest string, ok bool) {
 func PlaybackRequest(s string) bool {
 	s = normalize(s)
 	a, blocked := Rule(s)
-	return !blocked && a.Valid() && a.Op != "search_library" && a.Op != "volume"
+	return !blocked && a.Valid() && a.Op != "search_library" && a.Op != "volume" && a.Op != "learn"
 }
 
 func isQuestion(s string) bool {
@@ -168,6 +168,8 @@ func Rule(s string) (a Action, blocked bool) {
 		return a, true
 	}
 	switch s {
+	case "陪我学", "陪我学一会", "陪我学一会儿", "陪宝宝玩一会", "陪宝宝玩一会儿", "陪我玩一会儿", "开始启蒙", "开始启蒙学习", "开始陪伴模式":
+		return Action{Op: "learn"}, false
 	case "下一首", "下一个", "换一首":
 		return Action{Op: "next"}, false
 	case "上一首", "上一个":

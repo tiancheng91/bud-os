@@ -134,3 +134,17 @@ func TestStoryTopic(t *testing.T) {
 		}
 	}
 }
+
+func TestLearningRoute(t *testing.T) {
+	for _, q := range []string{"陪我学", "陪宝宝玩一会儿", "开始启蒙学习"} {
+		a, blocked := Rule(q)
+		if blocked || !a.Valid() || a.Op != "learn" || PlaybackRequest(q) {
+			t.Fatal(q, a)
+		}
+	}
+	for _, q := range []string{"不要陪我学", "什么是陪我学", "听儿歌"} {
+		if a, _ := Rule(q); a.Op == "learn" {
+			t.Fatal(q)
+		}
+	}
+}

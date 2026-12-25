@@ -61,8 +61,6 @@ type turn struct {
 	sealed   bool
 	size     int
 	seq      int64
-	history  []providers.Exchange
-	summary  string
 	cacheDir string
 	canPause bool
 }
@@ -131,7 +129,6 @@ func (e *Engine) startTurn(id int64, dir string, canPause bool) error {
 	t := &turn{Engine: e, id: id, ctx: ctx, cancel: cancel, plan: e.next, inputs: make(chan input, 24), events: make(chan providers.ASREvent, 32), ack: make(chan string, 1)}
 	t.cacheDir = dir
 	t.canPause = canPause
-	t.summary, t.history = e.window.Snapshot()
 	e.last = id
 	e.current = t
 	go t.run()
@@ -354,7 +351,7 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 	}
-	model := providers.Flash{Target: t.plan.Chat, Meter: t.meter, Summary: t.summary, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
+	model := providers.Flash{Target: t.plan.Chat, Meter: t.meter, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
 	if line, matched, err := mcp.Utilities(t.ctx, t.profile, text, model.Choose, execute); matched {
 		if err == nil && t.active() {
 			t.utilityReply(line)
@@ -384,10 +381,22 @@ func (t *turn) answer(text string) error {
 		}
 		return err
 	}
+	// Only a conversational turn needs the window. A control action, including
+	// starting a lesson, never reads history or waits on a summary.
+	t.mu.Lock()
+	if t.current != t || t.ctx.Err() != nil {
+		t.mu.Unlock()
+		return stale
+	}
+	var history []providers.Exchange
+	if t.plan.Revision == t.next.Revision {
+		model.Summary, history = t.window.Snapshot()
+	}
+	t.mu.Unlock()
 	paused := false
 
 	var answer, sentence strings.Builder
-	var responder dialog.Agent = dialog.Local{Model: model, History: t.history, Execute: func(id string, a tools.Action) (string, error) {
+	var responder dialog.Agent = dialog.Local{Model: model, History: history, Execute: func(id string, a tools.Action) (string, error) {
 		if a.Op != "pause" {
 			return execute(id, a)
 		}

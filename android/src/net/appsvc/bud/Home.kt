@@ -8,6 +8,7 @@ import net.appsvc.bud.power.BudAdmin
 import net.appsvc.bud.ui.child.ConversationPage
 import net.appsvc.bud.ui.child.LauncherPage
 import net.appsvc.bud.ui.child.LibraryPage
+import net.appsvc.bud.ui.child.LearningPage
 import net.appsvc.bud.ui.child.PlayerPage
 import net.appsvc.bud.ui.Viewport
 import net.appsvc.bud.ui.parent.ParentPanel
@@ -24,7 +25,7 @@ import android.widget.*
 
 /** Navigation lives here. The bound Session owns media, mic and idle deadlines. */
 class Home : Activity(), ServiceConnection {
-    private enum class Page { HOME, PLAYER, LIBRARY }
+    private enum class Page { HOME, PLAYER, LIBRARY, LEARNING }
     private lateinit var root:FrameLayout
     private val h=Handler(Looper.getMainLooper())
     private var service:Session?=null
@@ -129,7 +130,7 @@ class Home : Activity(), ServiceConnection {
                     lock()
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
                 }
-                if(dimmed && service?.cloudStory!=true && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
+                if(dimmed && service?.learning==null && service?.cloudStory!=true && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
                 draw()
             }
         }
@@ -279,6 +280,7 @@ class Home : Activity(), ServiceConnection {
         category=index
         open(Page.LIBRARY)
     }
+    internal fun learning() = open(Page.LEARNING)
     internal fun tellStory(topic: String) {
         category=2
         service?.tellStory(topic)
@@ -296,6 +298,7 @@ class Home : Activity(), ServiceConnection {
             dimmed -> light()
             s?.story!=null -> s.pause()
             !s?.chat.isNullOrEmpty() -> s?.endChat()
+            page==Page.LEARNING -> library(category)
             page==Page.LIBRARY -> catalog?.navigateBack() ?: goHome()
             page==Page.PLAYER && previousList!=null -> library(previousList!!)
             page!=Page.HOME -> goHome()
@@ -337,6 +340,7 @@ class Home : Activity(), ServiceConnection {
             s.asleep->"sleep"
             dimmed->"dark"
             s.story!=null->"story"
+            s.learning!=null->"lesson"
             s.cloudStory->"narration"
             s.chat.isNotEmpty()->"chat"
             else->page.name
@@ -363,6 +367,8 @@ class Home : Activity(), ServiceConnection {
                 setOnClickListener { light() }
             }
             "chat","narration","story"->ConversationPage(this,s,v).also{dialogPage=it}.build()
+            "lesson"->LearningPage(this,s,v).current(checkNotNull(s.learning))
+            Page.LEARNING.name->LearningPage(this,s,v).choices()
             Page.LIBRARY.name->LibraryPage(this,s,
                 {if(fromQueue)player() else goHome()},::parents,::player).also{catalog=it}.open(category)
             Page.PLAYER.name->PlayerPage(this,s,v).also{playback=it}.build(

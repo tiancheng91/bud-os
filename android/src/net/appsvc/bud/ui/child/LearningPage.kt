@@ -1,0 +1,135 @@
+package net.appsvc.bud.ui.child
+
+import android.view.View
+import android.view.ViewGroup.LayoutParams.*
+import android.widget.ScrollView
+import net.appsvc.bud.Home
+import net.appsvc.bud.R
+import net.appsvc.bud.Session
+import net.appsvc.bud.learning.LearningPrefs
+import net.appsvc.bud.learning.LearningRun
+import net.appsvc.bud.learning.Lessons
+import net.appsvc.bud.ui.Viewport
+
+/** Same touch targets as the library. No timers or recorder owned by the view. */
+internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,v) {
+    private val prefs = s.prefs
+    private val colors = listOf("#ffdfa0","#abe5d4","#dcd4ff","#c6eafb","#ffcbb9")
+    private val art = mapOf(
+        "sounds" to R.drawable.u_speaking, "babble" to R.drawable.u_heart,
+        "speak" to R.drawable.u_mic, "english" to R.drawable.u_sparkles,
+        "nursery" to R.drawable.u_music, "storybook" to R.drawable.u_book
+    )
+    private fun start(skill:String) {
+        if (!session.startLearning(skill)) home.toast("现在无法开始，请检查家长设置")
+    }
+    fun choices() = line().apply {
+        background=wash("#def4e6",cream)
+        put(header("启蒙学习",home::back),MATCH_PARENT,viewport.header)
+        val content=line().apply {
+            pad(gap,dp(5))
+            val topic=Lessons.topics[LearningPrefs.topic(prefs)] ?: "自动选主题"
+            val minutes=LearningPrefs.minutes(prefs)
+            put(line(true).apply {
+                background=box("#ffdf89",24)
+                put(icon(R.drawable.art_chick),dp(if(small)72 else 100),MATCH_PARENT)
+                fill(line().apply {
+                    put(label("陪我学",if(small)20 else 25))
+                    space(dp(4))
+                    put(label("$topic · $minutes 分钟",if(small)12 else 15,ink,false))
+                })
+                put(icon(R.drawable.u_play,ink),dp(28),dp(28))
+                space(dp(16))
+                tap("陪我学"){start("")}
+            },MATCH_PARENT,dp(if(small)85 else 118))
+            space(dp(10))
+            put(label(if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
+                "亲子共读 · 儿歌从本机播放",if(small)13 else 16,muted,false))
+            val enabled=LearningPrefs.enabled(prefs).toList()
+            val columns=if(wide)3 else 2
+            enabled.chunked(columns).forEachIndexed { i,row ->
+                space(dp(10))
+                put(line(true).apply {
+                    for (j in 0 until columns) {
+                        if (j>0) space(dp(10))
+                        val key=row.getOrNull(j)
+                        if (key==null) fill(View(home)) else {
+                            val title=Lessons.skills.getValue(key)
+                            fill(line().apply {
+                                background=box(colors[(i*columns+j)%colors.size],19)
+                                put(icon(art[key] ?: R.drawable.u_sun,ink),dp(25),dp(25))
+                                space(dp(5))
+                                put(label(title,if(small)14 else 17))
+                                tap(title){start(key)}
+                            })
+                        }
+                    }
+                },MATCH_PARENT,dp(if(small)76 else 92))
+            }
+            space(dp(13))
+            put(label("家长可在「启蒙与成长」调整内容和朗读",13,muted,false,2))
+            space(dp(10))
+        }
+        fill(ScrollView(home).apply { addView(content,MATCH_PARENT,WRAP_CONTENT) })
+    }
+
+    fun current(run:LearningRun)=line().apply {
+        val lesson=run.lesson
+        val name=lesson?.let { Lessons.skills[it.skill] } ?: "陪我学"
+        val topic=lesson?.let { Lessons.topics[it.topic] }.orEmpty()
+        background=wash(if(lesson?.skill=="storybook")"#e4defa" else "#d6f3ed",cream)
+        put(header(name,home::back),MATCH_PARENT,viewport.header)
+        fill(line(wide).apply {
+            pad(gap,dp(4))
+            fill(line().apply {
+                fill(BudView(home,motion){session.speechLevel}.apply {
+                    display(when {
+                        session.capturing -> BudMotion.Mood.LISTEN
+                        session.speaking -> BudMotion.Mood.TALK
+                        run.singing -> BudMotion.Mood.MUSIC
+                        else -> BudMotion.Mood.IDLE
+                    })
+                    if (session.canInterrupt) tap(if(session.canContinueAfterInterrupt)"打断芽芽并说话" else "结束陪伴"){
+                        session.interruptChat()
+                    }
+                })
+                val current = if (lesson?.skill=="nursery") "本地儿歌" else topic
+                val progress = if (current.isEmpty()) "陪我学" else "$current · ${run.source} · 约 ${run.remaining} 分钟"
+                put(label(progress,if(small)12 else 15,muted,false,2))
+            },if(small)0.88f else 1.25f)
+            fill(line().apply {
+                put(line(true).apply {
+                    if (session.capturing) put(ListeningWave(home,motion){session.micLevel}.apply {
+                        visibility=View.VISIBLE
+                    },dp(45),MATCH_PARENT)
+                    else put(icon(if (run.singing) R.drawable.u_music else if (session.speaking)
+                        R.drawable.u_speaking else R.drawable.u_book,ink),dp(17),dp(17))
+                    space(dp(5))
+                    put(label(if (session.speaking) "芽芽在说话" else run.hint,if(small)12 else 15,muted,false),WRAP_CONTENT)
+                },MATCH_PARENT,dp(if(small)23 else 34))
+                fill(ScrollView(home).apply {
+                    isFillViewport=true
+                    addView(label(run.line,if(small)16 else if(run.line.length>22)20 else 24,ink,true,48).apply {
+                        setLineSpacing(0f,1.12f)
+                    },MATCH_PARENT,WRAP_CONTENT)
+                })
+                if (session.keywordInterrupt && !session.capturing)
+                    put(label("说“你好芽芽”打断",12,muted,false),MATCH_PARENT,dp(22))
+                put(line(true).apply {
+                    if (lesson != null) {
+                        if (run.reading) {
+                            fill(chip(R.drawable.u_check,"读完啦",cream,ink,if(small)12 else 15){run.readAloud()})
+                        } else {
+                            fill(chip(R.drawable.u_repeat,"再听",ink,"#ccebdc",if(small)12 else 15){run.advance(true)})
+                        }
+                        space(dp(5))
+                        fill(chip(R.drawable.u_next,"跳过",ink,"#ffdf89",if(small)12 else 15){run.advance()})
+                        space(dp(5))
+                    }
+                    fill(chip(R.drawable.u_x,"结束",ink,"#f5e8d4",if(small)12 else 15){session.endChat()})
+                },MATCH_PARENT,touch)
+                space(dp(5))
+            },if (small)1.45f else 1.2f)
+        })
+    }
+}

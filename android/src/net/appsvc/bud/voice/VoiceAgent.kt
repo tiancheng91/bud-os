@@ -3,13 +3,15 @@ package net.appsvc.bud.voice
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import net.appsvc.bud.learning.LearningPrefs
 import mobile.Callback
 import mobile.Engine
+import mobile.Mobile
 import mobile.PlaybackGate
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-/** Owns the two isolated Go sessions. Audio backpressure never blocks the main thread. */
+/** Owns isolated chat, narration and learning sessions. Audio backpressure never blocks the main thread. */
 internal class VoiceAgent(
     private val context: Context,
     private val output: VoiceOutput,
@@ -22,6 +24,7 @@ internal class VoiceAgent(
     private val prefs by lazy { context.getSharedPreferences("bud", 0) }
     private val online get() = prefs.getBoolean(VoiceProfile.ONLINE, false)
     private var chat: Engine? = null
+    private var lessonEngine: Engine? = null
     private var narrator: Engine? = null
     private var band = ""
     private var completed = -1L
@@ -73,12 +76,48 @@ internal class VoiceAgent(
         }
     }
 
+    fun planLessons(id: Long, path: String, request: String, ai: Boolean) {
+        worker.execute {
+            if (!current(id)) return@execute
+            if (ai && prefs.getBoolean(LearningPrefs.AI,false)) {
+                val started = runCatching {
+                    val engine = VoiceProfile.openPlanner(context,this)
+                    lessonEngine = engine
+                    if (current(id)) engine.startLessonPlan(id,path,request)
+                }
+                if (started.isSuccess) return@execute
+            }
+            runCatching {
+                val plan = Mobile.planLessons(path,request)
+                dispatch(id,"lesson_plan",JSONObject().put("payload",plan))
+            }.onFailure { dispatch(id,"error",JSONObject()) }
+        }
+    }
+
+    fun lesson(id: Long, text: String, localOnly: Boolean) {
+        worker.execute {
+            if (!current(id)) return@execute
+            runCatching {
+                check(prefs.getBoolean(LearningPrefs.VOICE,false))
+                val engine = lessonEngine ?: VoiceProfile.openLesson(context,this).also { lessonEngine = it }
+                if (!current(id)) return@execute
+                val dir = context.cacheDir.absolutePath
+                if (localOnly) engine.startCachedLessonAudio(id,dir,text)
+                else engine.startLessonAudio(id,dir,text)
+            }.onFailure { dispatch(id,"error",JSONObject()) }
+        }
+    }
+
+    fun closeLesson() {
+        worker.execute { lessonEngine?.close(); lessonEngine = null }
+    }
+
     fun receipt(id: Long, key: String, result: String) {
         worker.execute { if (current(id)) runCatching { chat?.submitToolResult(id, key, result) } }
     }
 
     fun cancel(id: Long) {
-        worker.execute { chat?.cancel(id); narrator?.cancel(id) }
+        worker.execute { chat?.cancel(id); narrator?.cancel(id); lessonEngine?.cancel(id) }
     }
 
     fun resetChat() {
@@ -92,6 +131,7 @@ internal class VoiceAgent(
     fun close() {
         resetChat()
         closeStory()
+        closeLesson()
         worker.shutdown()
         main.removeCallbacksAndMessages(null)
     }

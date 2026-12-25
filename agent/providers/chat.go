@@ -55,7 +55,7 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(320),
 		fantasy.WithProviderOptions(quickReply()),
-		fantasy.WithSystemPrompt(budPrompt+safety+stageHint(f.Stage)+f.Profile.Hint(prompt)),
+		fantasy.WithSystemPrompt(budPrompt+safety+stageHint(f.Stage)+f.Profile.Base()),
 	)
 	var msgs []fantasy.Message
 	if f.Summary != "" {
@@ -63,6 +63,10 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	}
 	for _, h := range history {
 		msgs = append(msgs, fantasy.NewUserMessage(h.Question), fantasy.Message{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{fantasy.TextPart{Text: h.Answer}}})
+	}
+	// The suffix is transient. Keep it out of the history, summary and tool routing.
+	if hint := f.Profile.Hint(prompt); hint != "" {
+		prompt = "本轮示范方式：" + hint + "\n本轮原话：" + prompt
 	}
 	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: prompt, Messages: msgs, OnTextDelta: func(_, s string) error { return delta(s) }})
 	return err

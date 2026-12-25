@@ -70,8 +70,20 @@ func (p Profile) Story(stage string) string {
 	}
 	return read("storybook") + hints[band]
 }
+
+// Base is stable across questions. Parent restrictions stay at system priority.
+func (p Profile) Base() string {
+	base := hints[p.band]
+	for _, rule := range []struct{ id, title string }{{"english", "英语启蒙"}, {"speak", "学说话"}, {"why", "十万个为什么"}} {
+		if !p.Enabled(rule.id) {
+			base += "家长已关闭「" + rule.title + "」专项教学，保持日常中文聊天。"
+		}
+	}
+	return base
+}
+
+// Hint reads at most one bundled teaching prompt for the current question.
 func (p Profile) Hint(q string) string {
-	hint := hints[p.band]
 	for _, rule := range []struct {
 		name    string
 		matches []string
@@ -83,11 +95,11 @@ func (p Profile) Hint(q string) string {
 		for _, word := range rule.matches {
 			if strings.Contains(q, word) {
 				if !p.Enabled(rule.name) {
-					return hint + "家长关闭了这项专项教学，保持日常中文聊天，不开展该课程。"
+					return ""
 				}
-				return hint + read(rule.name)
+				return read(rule.name)
 			}
 		}
 	}
-	return hint
+	return ""
 }

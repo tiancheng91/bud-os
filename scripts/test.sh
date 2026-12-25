@@ -14,3 +14,5 @@ java -cp out/catalog.jar RecommendationsTestKt
 kotlinc "$src"/{ui/child/BudMotion,playback/Clock,playback/VolumeScale,voice/ConversationPolicy,voice/SpeechEnvelope,voice/WakeBuffer}.kt tests/{PowerVoice,BudMotion}Test.kt -include-runtime -d out/policy.jar
 java -cp out/policy.jar BudMotionTestKt
 java -cp out/policy.jar PowerVoiceTestKt
+kotlinc "$src"/learning/Rhymes.kt "$src"/catalog/Song.kt tests/LessonPlanTest.kt -include-runtime -d out/lessons.jar
+java -jar out/lessons.jar

@@ -3,6 +3,16 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 fun main() {
+    val directory = java.nio.file.Files.createTempDirectory("bud-lesson").toFile()
+    try {
+        val journal = directory.resolve("growth.db").absolutePath
+        val lessons = Mobile.planLessons(journal, """{"months":8,"enabled":["sounds"],"topic":"duck","minutes":5,"today":100}""")
+        check("小鸭在唱歌" in lessons && !java.io.File(journal).exists())
+        Mobile.recordLesson(journal, """{"day":100,"topic":"duck","skill":"sounds","line":"小鸭在唱歌。嘎嘎，嘎嘎。","manual":true}""")
+        check("小鸭在唱歌" in Mobile.recentLessons(journal,101))
+        Mobile.clearLessons(journal)
+        check(Mobile.recentLessons(journal,101)=="[]")
+    } finally { directory.deleteRecursively() }
     val plan = Mobile.planReminder("""{"op":"reminder_set","at":"today/09:00","note":"喝水"}""",
         "[]", "Asia/Shanghai", 28800L, 0L)
     check(plan.contains("\"due\":3600000")) { plan }

@@ -2,10 +2,16 @@ package providers
 
 import (
 	"bud/config"
+	"bud/skills"
 	"bud/tools"
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -89,5 +95,47 @@ func TestSummaryIsolation(t *testing.T) {
 	err = f.Stream(context.Background(), old, "月亮在哪里？", func(string) error { return nil }, func(string, tools.Action) (string, error) { t.Fatal("summary authorized a tool"); return "", nil })
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Capture the actual OpenAI-compatible wire messages, not just the prompt builder.
+type capturePrefix struct{ calls [][]json.RawMessage }
+
+func (c *capturePrefix) RoundTrip(r *http.Request) (*http.Response, error) {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	var body struct{ Messages []json.RawMessage }
+	if err = json.Unmarshal(raw, &body); err != nil {
+		return nil, err
+	}
+	c.calls = append(c.calls, body.Messages)
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	return (fixture{}).RoundTrip(r)
+}
+
+func TestSkillPrefix(t *testing.T) {
+	cap := &capturePrefix{}
+	p, _ := skills.New("words", "speak,why,english")
+	f := Flash{Profile: p, Transport: cap, Target: config.Target{URL: "https://mock.invalid", Service: config.Service{Model: "deepseek-flash"}}}
+	history := []Exchange{{Question: "你在吗", Answer: "在呀"}}
+	for _, q := range []string{"你好", "为什么会下雨", "小狗的英文", "教我说小猫"} {
+		if err := f.Stream(context.Background(), history, q, func(string) error { return nil }, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(cap.calls) != 4 {
+		t.Fatal(len(cap.calls))
+	}
+	for i, call := range cap.calls {
+		if len(call) != 4 || !reflect.DeepEqual(call[:3], cap.calls[0][:3]) {
+			t.Fatalf("prefix changed on turn %d", i)
+		}
+		for j, key := range []string{"十万个为什么", "英语启蒙", "不催跟读"} {
+			if strings.Contains(string(call[3]), key) != (i == j+1) {
+				t.Fatalf("hint %s on turn %d", key, i)
+			}
+		}
 	}
 }

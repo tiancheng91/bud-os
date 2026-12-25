@@ -27,6 +27,8 @@ import android.widget.*
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     enum class Page(val title: String) {
         REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
+        LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
+        GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
         USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
         SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
@@ -37,11 +39,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private val timeout = Runnable { leave() }
     private val prefs = s.prefs
     private var page = Page.MAIN
+    private var birthdayOrigin = Page.SKILLS
     private var powerOrigin = Page.MAIN
     private var pin: ParentPin? = null
     private var authorized = false
     private var closed = false
     private val power = PowerSettings(home, s, this)
+    private val learning by lazy { LearningSettings(home, s, this) }
     private val voice = VoiceSettings(home, s, this)
     private val library = LibrarySettings(home, s, this)
     private var requestCode = -1
@@ -124,7 +128,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         if (!authorized) return leave()
         if (pin != null) return show(Page.SYSTEM)
         when (page) {
-            Page.BIRTHDAY, Page.REMINDERS -> show(Page.SKILLS)
+            Page.BIRTHDAY -> show(birthdayOrigin)
+            Page.LESSONS, Page.TOPICS, Page.GROWTH, Page.LESSON_CACHE -> show(Page.LEARNING)
+            Page.REMINDERS -> show(Page.SKILLS)
             Page.MAIN -> leave()
             Page.POWER -> show(powerOrigin)
             Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
@@ -147,6 +153,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun show(dest: Page) {
         if (!authorized || closed) return
+        if (dest == Page.BIRTHDAY && page != Page.BIRTHDAY) birthdayOrigin = page
         if (dest == Page.POWER && (page == Page.VOICE || page == Page.MAIN)) powerOrigin = page
         reset()
         page = dest
@@ -185,6 +192,11 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                             Uri.parse("package:${home.packageName}")),46)
                     }) toast("请在系统设置中允许闹钟和提醒")
                 }
+                Page.LEARNING -> learning.render(this)
+                Page.LESSONS -> learning.skills(this)
+                Page.TOPICS -> learning.topics(this)
+                Page.GROWTH -> GrowthPage(home, this@ParentPanel).render(this)
+                Page.LESSON_CACHE -> learning.cache(this)
                 Page.USAGE -> UsagePage(home).render(this)
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power.render(this)
@@ -246,6 +258,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 else toast("故事结束后等待 10 秒，无回应自动跳过")
                 show(page)
             }
+            item(R.drawable.u_sparkles, "启蒙与成长", "陪我学、成长记录") { show(Page.LEARNING) }
             item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
             item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
             item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }

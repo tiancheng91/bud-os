@@ -93,7 +93,7 @@ func TestBridge(t *testing.T) {
 	for i, c := range []struct{ q, want string }{
 		{"月亮为什么弯弯的？", "text=月亮绕着地球转，;text=我们看到的亮面会变化。;done"},
 		{"测试切歌", "receipt=ok;text=已收到播放器回执。;done"},
-		{"测试异常", "error=unavailable"}, {"你好芽芽，放儿歌", "op:play_category"},
+		{"你好芽芽，陪我学", "op:learn"}, {"测试异常", "error=unavailable"}, {"你好芽芽，放儿歌", "op:play_category"},
 		{"不要换下一首", "没有执行操作"}, {"你好芽芽", "empty="}, {"暂停然后下一首", "没有执行操作"}, {"“下一首”", "没有执行操作"},
 	} {
 		id := int64(i + 1)

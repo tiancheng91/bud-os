@@ -4,7 +4,13 @@
 
 基于 Kotlin 原生 Views 和 Go Fantasy 的轻量 Android 桌面。包名为 `net.appsvc.bud`，可直接作为普通应用打开。运行不依赖电脑、私有服务器或 API Key。首次构建需要下载依赖。
 
-[版本记录](CHANGELOG.md) · [语音状态与打断流程](docs/voice-states.md) · **0.15.0 实机测试版**。本地播放、收藏、推荐和本地故事互动无需联网。在线对话与「芽芽讲故事」默认关闭，分别授权。点右上角的小锁，展开后再点一次进入家长中心。
+[版本记录](CHANGELOG.md) · [陪我学使用说明](docs/design/learning.md) · [业务与设备分工](docs/design/architecture.md) · [语音状态与打断流程](docs/voice-states.md) · **0.16.0 实机测试版**。本地播放、收藏、推荐和本地故事互动无需联网。在线对话与「芽芽讲故事」默认关闭，分别授权。点右上角的小锁，展开后再点一次进入家长中心。
+
+## 陪我学
+
+「选内容 → 启蒙 → 陪我学」默认陪伴 5 分钟，按年龄安排儿歌、声音模仿、咿呀学语、认识世界、学说话和短故事，英语启蒙可由家长开启。关麦、无密钥也能听本机儿歌和亲子共读。
+
+家长中心的「启蒙与成长」有三个独立选项，默认都关闭。**AI 编排**只在混合陪伴开始时请求一次计划。**学习语音合成**只朗读当前卡片，独立缓存上限 100 MiB。**记录陪伴内容**在本机保留近 30 天的播完与共读记录，供复习选题使用。示范后留出模仿时间，不录跟读、不打分。
 
 ## 手绘主题
 
@@ -16,8 +22,8 @@
 
 | 构建命令 | 输出 | 设备配置 |
 | --- | --- | --- |
-| `make apk` | out/BudOS-0.15.0-debug.apk | 通用版支持 ARMv7 和 ARM64，显示系统栏，按屏幕安全区域排版 |
-| `make apk DEVICE=d10` | out/BudOS-0.15.0-d10-debug.apk | 创维 D10 候选配置，仅 ARMv7，竖屏全屏、麦克风及按键覆盖，待真机确认 |
+| `make apk` | out/BudOS-0.16.0-debug.apk | 通用版支持 ARMv7 和 ARM64，显示系统栏，按屏幕安全区域排版 |
+| `make apk DEVICE=d10` | out/BudOS-0.16.0-d10-debug.apk | 创维 D10 候选配置，仅 ARMv7，竖屏全屏、麦克风及按键覆盖，待真机确认 |
 
 64 位 ARM 设备请选择通用版。通用 APK 包含 `arm64-v8a` 与 `armeabi-v7a` 两套 Go、ONNX Runtime 和 sherpa-onnx JNI 库。CI 校验 ELF 架构和 ARM64 加载段的 16 KB 对齐。当前运行测试使用 ARMv7 模拟器，ARM64 和 16 KB 页设备仍需实测。
 
@@ -60,13 +66,13 @@
 | 无法调音量 | 调不了。 |
 | 登记或取消提醒 | 记好啦！／取消啦！ |
 
-只复用表里的 11 句。唤醒、点播各自在同一引擎内轮换。音量百分比、时间、问答和故事不按字数缓存。提醒正文只随单次任务保存。
+常用应答仅复用表里的 11 句。启蒙示范使用单独的 100 MiB 缓存。唤醒、点播各自在同一引擎内轮换。音量百分比、时间、问答和故事不按字数缓存。提醒正文只随单次任务保存。
 
 ## 语音与隐私
 
 - 在「AI 语音与对话」保存 DeepSeek 密钥，打开「允许在线对话」和「本地语音唤醒」，授予录音权限。说“你好芽芽”，或切到「自己选」后点首页或播放页的芽芽。「宝宝听」仍需唤醒词或设备对话键。进入家长中心（含 PIN 页）时暂停唤醒词识别，离开时按原设置恢复。唤醒后有效整句发送至 DeepSeek 识别，Flash 负责对话，使用海星音色朗读。升级前若选了其他朗读服务，在线对话会自动关闭，家长可确认后重新开启。更换密钥后需再次授权。开启后可能产生费用。
 - Agent 只集成 Fantasy。[芽芽的性格](agent/providers/bud.txt)固定在系统提示词中，Mock 以固定回复验证协议，不能用来评估真实语气。PicoClaw 只在独立实验中编译，详见[框架对比与实测](docs/agent-comparison.md)。
-- Agent 的上下文只在内存中按整轮追加。长对话可在后台摘要，内置的 [DeepSeek 配置](config/deepseek.yaml) 已开启 `background_summary`，通常累计 16 轮后在后台合并最早 12 轮，保留最近 4 轮，长对话可提前触发。直接命中的本地指令和失败请求不写入模型上下文。取消仅结束当前轮，关麦、休眠、引擎关闭或成功更新配置清空上下文。SQLite 保留曲库、收藏和收听记录，尚无跨会话的儿童偏好档案。
+- Agent 的上下文只在内存中按整轮追加。长对话可在后台摘要，内置的 [DeepSeek 配置](config/deepseek.yaml) 已开启 `background_summary`，通常累计 16 轮后在后台合并最早 12 轮，保留最近 4 轮，长对话可提前触发。直接命中的本地指令和失败请求不写入模型上下文。取消仅结束当前轮，关麦、休眠、引擎关闭或成功更新配置清空上下文。曲库、家长选择保留的历史与成长记录分别存储。普通聊天不会读取启蒙记录或家长保存的对话。
 - 家长中心的「AI 语音与对话 → 对话记录」默认关闭。启用后本机加密保存最近 50 轮已完成的问答和操作文字，不保存麦克风录音，不用于给模型补充记忆。关闭只停记，清空需要再次确认。
 - “你好芽芽，放儿歌”会等文件准备好，简短确认后开始播放。“换一首”静默执行。“声音小一点”按系统回执播报实际百分比，静音时只显示文字。固定短句按音色缓存在设备上，首次合成失败或过慢仍可放歌。
 - 默认关麦。开启后在设备上识别“你好芽芽”。首页和播放页的耳朵图标代表等待本地唤醒词，对话页收音波形随声音变化。直接接指令可以跳过应答。只说唤醒词时等约 0.9 秒，已授权在线对话时用当前音色播放唤醒应答，首次合成可能产生费用。未授权不发送音频。启用“播放时仅按键唤醒”只暂停关键词推理，不关录音器。
@@ -131,6 +137,8 @@
 
 ## 构建环境
 
+Go 的 SQLite 驱动使用 cgo，主机测试需要 C 编译器，Android 目标使用 NDK。
+
 本次在 Linux x86_64 上使用 Go 1.27.5、JDK 21、Kotlin CLI 2.2.21、Android Platform 35、Build Tools 36.1.0、NDK 27.2.12479018、platform-tools。需要 Bash、make、curl、tar、bzip2、zip、unzip、shasum、Python 3、C 编译器。Go 模块校验和及 gomobile、gobind 的 tool 版本锁在 agent/go.mod 和 go.sum。建议使用完整 JDK，并让 kotlinc 来自同一版本解压目录。构建直接用 Android SDK 命令行工具。
 
 ```bash
@@ -146,7 +154,7 @@ make all
 ```
 
 - 可选网页测试 `python3 tests/transfer_browser.py`。需要 Python Playwright 和 Chromium，可用 `CHROMIUM_BIN` 指定程序路径。使用本地回环端口和临时文件存储，不访问真实设备。
-- `make test` 验证 Go 依赖，运行 vet、race、协议、Python SQLite 迁移和 Kotlin 时钟、曲库、搜索、推荐测试。
+- `make test` 验证 Go 依赖，运行 vet、race、协议、Go SQLite 临时库与迁移和 Kotlin 时钟、曲库、搜索、推荐测试。
 - `make bind` 生成 out/empty.aar 及 android/libs/agent.aar。空桥只含 ARMv7，Agent 按 DEVICE 选择 ABI，最低 API 23。核心为 Fantasy 和 providers/openaicompat。
 - `make prepare` 下载校验 sherpa-onnx 1.12.23 、TEN VAD 和中文唤醒模型，选取 chunk-8 的 INT8 encoder、joiner 与 FP32 decoder。已附生成好的关键词和原文。若需复核，在 Python 虚拟环境安装 sherpa-onnx==1.12.39、pypinyin==0.56.0、sentencepiece==0.2.3、click 后执行 `REGEN=1 make prepare`。此处 Python 仅用于词元转换。
 - `make apk` 按上表输出调试包 并验证签名。out/debug.jks 在本地生成，签名不同的本地重建包无法覆盖安装此次提供的 APK。构建不会安装到设备。
@@ -172,6 +180,8 @@ scripts/player-test.sh
 | 目录 | 用途 |
 | --- | --- |
 | agent/mobile | gomobile 窄接口，单轮生命周期、回执和队列 |
+| agent/learning | 选题、七种启蒙活动、计划校验与本机成长记录 |
+| agent/catalog、agent/storage | 曲库扫描写入、分页、统计和加密历史的 SQLite 存储 |
 | agent/dialog | 流式文本接口、短期上下文与异步摘要 |
 | agent/providers | 整句、2pass、PCM 合成、Fantasy 与 SSE 夹具 |
 | agent/config、config | 本地配置、配对引用、远程选择与安全测试 |
@@ -193,7 +203,8 @@ APK 仅内置不含密钥的 deepseek.yaml。不要把 secrets.yaml、密钥、�
 | `ui/child` | 宝宝听、自己选、曲库、播放和对话页面 |
 | `ui/parent` | 密码界面、家长设置和管理入口 |
 | `ui` | 两套界面共享的屏幕尺寸与布局规则 |
-| `catalog` | 歌曲、目录扫描、SQLite、标签、匹配、推荐和点歌 |
+| `catalog` | Android 文件授权、标签提取、曲库桥接、匹配、推荐和点歌 |
+| `learning` | 学习界面数据、家长开关、播放调度和完成事件 |
 | `playback` | 休眠计时、打断恢复和故事互动 |
 | `voice` | 录音、唤醒和语音活动检测 |
 | `parent` | 本机密钥管理和临时 Wi-Fi 传歌 |

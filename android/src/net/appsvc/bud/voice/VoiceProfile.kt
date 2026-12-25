@@ -33,6 +33,10 @@ internal object VoiceProfile {
     }
 
     fun open(context: Context, callback: Callback) = authorized(context, callback, ONLINE)
+    fun openPlanner(context: Context, callback: Callback) =
+        authorized(context, callback, net.appsvc.bud.learning.LearningPrefs.AI)
+    fun openLesson(context: Context, callback: Callback) =
+        authorized(context, callback, net.appsvc.bud.learning.LearningPrefs.VOICE)
     fun openStory(context: Context, callback: Callback) = authorized(context, callback, CLOUD)
 
     fun band(prefs: SharedPreferences) = ChildAge.band(ChildAge.months(prefs.getString(ChildAge.KEY, null)))

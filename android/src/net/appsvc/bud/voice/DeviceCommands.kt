@@ -27,6 +27,9 @@ internal class DeviceCommands(private val session: Session) {
         if (key.isBlank() || !handled.add(key)) return
         lastOp = data.optString("op")
         when (lastOp) {
+            "learn" -> {
+                if (!startLearning()) sendReceipt(id, key, "denied")
+            }
             "cloud_story" -> {
                 if (!startRequestedStory(data.optString("note"))) sendReceipt(id, key, "请在桌面开启芽芽讲故事。")
             }
