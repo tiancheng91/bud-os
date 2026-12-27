@@ -36,7 +36,7 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
     fun start(follow:Boolean, afterWake:Boolean=false, seconds:Int=8, tail:ShortArray=ShortArray(0), followDeadline:Long=Long.MAX_VALUE) {
         reset()
         frames=0
-        deadline=if(follow)followDeadline else Long.MAX_VALUE
+        deadline=followDeadline
         awaitingCommand=afterWake && !follow
         waitFrames=seconds.coerceIn(1,20)*50
         heard=false
@@ -66,7 +66,8 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
         if(!detector.empty()){
             val chunk=detector.front()
             val lead=if(chunk.start<3200)prefix else ShortArray(0)
-            val result=if(chunk.samples.size in 2560..240000 && chunk.samples.size+lead.size<=240000)
+            val result=if(chunk.samples.size in 2560..240000 && chunk.samples.size+lead.size<=240000 &&
+                ConversationPolicy.hasSpeechBody(chunk.samples))
                 wav(chunk.samples,lead) else null
             reset()
             return result

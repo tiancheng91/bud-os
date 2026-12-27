@@ -2,7 +2,7 @@
 
 ## 轮次
 
-生命周期为 Mobile.openVoice(profile, deepseekBytes, stage, callback) → Engine.setSkills(band, enabledCSV) → Engine.startMediaTurn(递增 Long, cacheDir, canPause) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开内置的 deepseek.yaml，识别、对话和朗读使用同一份 DeepSeek 凭据。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
+生命周期为 Mobile.openVoice(profile, deepseekBytes, stage, callback) → Engine.setSkills(band, enabledCSV) → Engine.startSpeechTurn(递增 Long, cacheDir, canPause, fromWake) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开内置的 deepseek.yaml，识别、对话和朗读使用同一份 DeepSeek 凭据。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
 
 | 输入 | 契约 |
 | --- | --- |
@@ -46,7 +46,7 @@ Android 在有播放、待播或可恢复的临时暂停时授权本轮 pause_me
 普通接话默认 8 秒，点歌不超过 5 秒，控制不超过 4 秒，均受家长设置限制。等待期按单调时钟和帧数限制，已开始的语句可说完。超时后回到唤醒词或按键模式。
 
 
-TEN VAD 只处理唤醒后的指令和明确开启的会话。600 ms 环形缓冲最多保留命中唤醒词前 200 ms 和随后调度、消除回声的等待片段。只在检测到紧接的有效语音后附带，静音单独不会提交。最短语音 160 ms，尾静音 640 ms，单次完整 WAV 最长 15 秒。过期回调按轮次和录音器代次丢弃。追问在播放完毕并预留 180 ms 尾音后开始。处理和播报期间继续本地 KWS。唤醒词命中优先停止回答或故事，作废旧轮次，已授权在线对话时再接收新指令。支持按键和触摸打断。详见[语音流程图](voice-states.md)。
+TEN VAD 只处理唤醒后的指令和明确开启的会话。600 ms 环形缓冲最多保留命中唤醒词前 200 ms 和随后调度、消除回声的等待片段。只在检测到紧接的有效语音后附带，静音单独不会提交。新语音需至少 8 个有效的 20 ms 帧，唤醒前缀不参与计数，最短语音 160 ms，尾静音 640 ms，单次完整 WAV 最长 15 秒。过期回调按轮次和录音器代次丢弃。追问在播放完毕并预留 180 ms 尾音后开始。处理和播报期间继续本地 KWS。唤醒词命中优先停止回答或故事，作废旧轮次，已授权在线对话时再接收新指令。支持按键和触摸打断。详见[语音流程图](voice-states.md)。
 
 音量工具 volume 接受 target 为 media 或 voice，change 为 up、down、set、mute、unmute。仅 set 接受整数 percent（0 到 100）。保留旧 target 字段兼容旧指令，两者都操作系统 STREAM_MUSIC。按系统真实档位计算，回执为 volume:实际百分比 或 denied。应用内按键和语音不能把档位提高到家长上限以上。家长滑杆可直接设置系统档位。
 

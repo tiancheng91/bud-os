@@ -48,6 +48,12 @@ fun main(){
             check(VolumeScale.percent(index,max)<=cap)
         }
     }
+    check(!ConversationPolicy.hasSpeechBody(FloatArray(16000)))
+    check(!ConversationPolicy.hasSpeechBody(FloatArray(16000){.07f}))
+    check(!ConversationPolicy.hasSpeechBody(FloatArray(16000){if(it==1200) .8f else 0f}))
+    fun voiced(n:Int) = FloatArray(16000){if(it>=320*n) 0f else if(it%50<25) .03f else -.03f}
+    check(!ConversationPolicy.hasSpeechBody(voiced(7)))
+    check(ConversationPolicy.hasSpeechBody(voiced(8)))
     val ring=WakeBuffer()
     repeat(40){k->ring.append(ShortArray(320){k.toShort()})}
     ring.keyword()

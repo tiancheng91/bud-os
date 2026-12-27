@@ -49,13 +49,13 @@ internal class VoiceAgent(
         }
     }
 
-    fun submit(id: Long, wav: ByteArray, canPause: Boolean) {
+    fun submit(id: Long, wav: ByteArray, canPause: Boolean, fromWake: Boolean) {
         worker.execute {
             try {
                 if (!current(id) || !online) return@execute
                 val agent = chatEngine()
                 if (!current(id) || !online) return@execute
-                agent.startMediaTurn(id, context.cacheDir.absolutePath, canPause)
+                agent.startSpeechTurn(id, context.cacheDir.absolutePath, canPause, fromWake)
                 agent.submitWav(id, wav)
             } catch (_: Exception) {
                 report(id, "请家长检查语音设置和密钥")

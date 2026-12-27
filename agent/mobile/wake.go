@@ -53,10 +53,16 @@ func (e *Engine) StartVoiceTurn(id int64, dir string) error {
 
 // StartMediaTurn allows a model-requested pause only while playback is active.
 func (e *Engine) StartMediaTurn(id int64, dir string, canPause bool) error {
+	return e.StartSpeechTurn(id, dir, canPause, false)
+}
+
+// StartSpeechTurn marks just the first utterance after a keyword or wake reply.
+// This flag never carries over to subsequent or manually initiated questions.
+func (e *Engine) StartSpeechTurn(id int64, dir string, canPause, fromWake bool) error {
 	if !filepath.IsAbs(dir) {
 		return invalid
 	}
-	return e.startTurn(id, dir, canPause)
+	return e.startTurn(id, dir, canPause, fromWake)
 }
 
 func (t *turn) replyToCommand(op, receipt string) {

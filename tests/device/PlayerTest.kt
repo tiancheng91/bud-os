@@ -745,6 +745,14 @@ class PlayerTest:Instrumentation() {
             awaitState("manual capture"){session.capturing && root.keepScreenOn && find("正在聆听")!=null}
             val running=bud.javaClass.getDeclaredField("active").apply{isAccessible=true}
             awaitState("old mascot detached"){!running.getBoolean(bud) && !bud.isAttachedToWindow}
+            val emptyId=number.getLong(session)
+            emit(emptyId,"empty")
+            emit(emptyId,"done")
+            awaitState("empty transcript ends without follow-up"){
+                session.chat.isEmpty() && !session.capturing && !session.following
+            }
+            runOnMainSync { session.beginChat() }
+            awaitState("capture after ignored input"){session.capturing}
             val id=number.getLong(session)
             emit(id,"final",org.json.JSONObject.quote("播放儿歌"))
             emit(id,"command","""{"op":"play_category","category":"kids","command_id":"local-play"}""")

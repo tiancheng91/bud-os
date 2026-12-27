@@ -32,7 +32,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     @Volatile private var followDeadline=Long.MAX_VALUE
     @Synchronized fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8) {
         seconds=timeout
-        followDeadline=if(follow) android.os.SystemClock.elapsedRealtime()+timeout*1000L else Long.MAX_VALUE
+        followDeadline=android.os.SystemClock.elapsedRealtime()+timeout.coerceIn(1,20)*1000L
         level = 0f
         captureId = id
         mode = when { follow -> "follow"; afterWake -> "command"; else -> "start" }

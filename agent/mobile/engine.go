@@ -64,6 +64,7 @@ type turn struct {
 	seq      int64
 	cacheDir string
 	canPause bool
+	fromWake bool
 }
 
 var stale = errors.New("inactive or already submitted")
@@ -133,9 +134,9 @@ func (e *Engine) SetContextMode(mode string) error {
 }
 
 func (e *Engine) StartTurn(id int64) error {
-	return e.startTurn(id, "", false)
+	return e.startTurn(id, "", false, false)
 }
-func (e *Engine) startTurn(id int64, dir string, canPause bool) error {
+func (e *Engine) startTurn(id int64, dir string, canPause, fromWake bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed || id <= e.last {
@@ -146,6 +147,7 @@ func (e *Engine) startTurn(id int64, dir string, canPause bool) error {
 	t := &turn{Engine: e, id: id, ctx: ctx, cancel: cancel, plan: e.next, inputs: make(chan input, 24), events: make(chan providers.ASREvent, 32), ack: make(chan string, 1)}
 	t.cacheDir = dir
 	t.canPause = canPause
+	t.fromWake = fromWake
 	e.last = id
 	e.current = t
 	go t.run()
@@ -330,7 +332,7 @@ func (t *turn) listen() (string, error) {
 }
 func (t *turn) answer(text string) error {
 	text = tools.Clean(text)
-	if text == "" || len(text) > maxInputBytes {
+	if len(text) > maxInputBytes || !validUtterance(text, t.fromWake) {
 		t.emit("empty", nil)
 		return nil
 	}

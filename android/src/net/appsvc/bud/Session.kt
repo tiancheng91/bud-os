@@ -703,6 +703,7 @@ class Session: Service() {
     private var acceptedInstruction=false
     private var pausedByVoice=false
     private var followWhenReady:Long?=null
+    private var wakeInputId = -1L
     internal fun takePlayerRequest():Boolean=openPlayer.also{openPlayer=false}
     val capturing get()=phase==Phase.COMMAND || phase==Phase.FOLLOW
     val following get()=phase==Phase.FOLLOW
@@ -751,7 +752,9 @@ class Session: Service() {
         callback.wake(id)
     }
     private fun finishOutput(id:Long, wake:Boolean){
-        val delay=runCatching{voiceOutput.finish(id)}.getOrDefault(0L)
+        val drain=runCatching{voiceOutput.finish(id)}.getOrDefault(0L)
+        // Keep reading and discarding the loudspeaker tail before arming VAD.
+        val delay = if (wake && drain > 0) drain + 120L else drain
         h.postDelayed({
             if(disposed || asleep || id!=turn)return@postDelayed
             voiceOutput.stop()
@@ -759,7 +762,7 @@ class Session: Service() {
             if(cloudStory || !online || !listening || clock.expired(now()))endChat()
             else if(wake){
                 chat="我在听，你想听什么？"
-                capture()
+                capture(afterReply=true)
             }else followAfterReply(id)
         },delay)
     }
@@ -781,9 +784,10 @@ class Session: Service() {
             h.postDelayed({if(id==turn && !asleep && !disposed)capture(follow=true,seconds=seconds)},160)
         }else capture(follow=true,seconds=seconds)
     }
-    private fun capture(follow:Boolean=false,afterWake:Boolean=false,seconds:Int=8){
+    private fun capture(follow:Boolean=false,afterWake:Boolean=false,seconds:Int=8,afterReply:Boolean=false){
         if (Reminders.signaling) { endChat(); return }
         if(!listening || (!online && !afterWake) || asleep || disposed){endChat();return}
+        wakeInputId = if (afterWake || afterReply) turn else -1L
         phase=if(follow)Phase.FOLLOW else Phase.COMMAND
         updateWakePolicy()
         ear?.listen(turn,follow,afterWake,seconds)
@@ -965,6 +969,7 @@ class Session: Service() {
     }
     private fun submit(wav:ByteArray){
         if(!online || !capturing){wav.fill(0);endChat();return}
+        val fromWake = wakeInputId == turn
         phase=Phase.PROCESSING
         commands.begin()
         val id=++turn
@@ -974,7 +979,7 @@ class Session: Service() {
         val canPause=playing || autoPlay || snapshot.pending(version)
         mediaVersion=if(canPause) version else -1L
         chat="正在识别…";refresh?.invoke()
-        callback.submit(id, wav, canPause)
+        callback.submit(id, wav, canPause, fromWake)
     }
     // A prepared player waits for the short spoken acknowledgement to drain.
     // The main looper owns both preparation and cancellation.
@@ -1051,7 +1056,11 @@ class Session: Service() {
                 if (foreground) hold()
                 chat = "回答中…"
             }
-            "empty" -> chat = "没听清，请再说一次"
+            "empty" -> {
+                // Invalidate the trailing done event so it cannot open another follow-up.
+                endChat()
+                return
+            }
             "brief", "wake_reply" -> chat = event.optString("payload")
             "text" -> chat = (if (chat == "回答中…") "" else chat) + event.optString("payload")
             "error" -> notice(when {
