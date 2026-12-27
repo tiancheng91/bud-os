@@ -88,7 +88,7 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
         if(closed)return "[]"
         connected = true
         val rows=JSONArray()
-        session.songs.forEach {
+        session.allSongs.forEach {
             rows.put(listOf(names[it.category],it.title,it.artist,it.album,it.genre).filter(String::isNotBlank).joinToString(" · "))
         }
         return rows.toString()

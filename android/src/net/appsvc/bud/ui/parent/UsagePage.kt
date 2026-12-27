@@ -47,7 +47,9 @@ internal class UsagePage(home: Home) : ParentViews(home) {
             note("语音识别音频    ${data.audioLabel}")
             note("识别计费估算    ${data.seconds} 秒")
             if (data.priorSeconds > 0) note("含旧版累计的 ${data.priorSeconds} 个计费秒，旧版未记录音频原始时长。")
-            note("模型输入    ${data.input} tokens（缓存命中 ${data.cached}）")
+            note("模型输入    ${data.input} tokens")
+            note("未命中 ${data.uncached}　缓存命中 ${data.cached}")
+            if (data.input > 0) note("命中率 ${data.cached * 100 / data.input}% · 命中部分按较低单价计费，已包含在输入中。")
             note("模型输出    ${data.output} tokens")
         }
         note("识别音频按成功返回的请求累计，计费按每次向上取整到秒。等待唤醒和本地检测不计入。")

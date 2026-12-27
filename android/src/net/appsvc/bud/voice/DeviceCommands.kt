@@ -62,6 +62,7 @@ internal class DeviceCommands(private val session: Session) {
             "volume" -> return changeVolume(data.optString("target"), data.optString("change"), data.optInt("percent",-1))
             "play_category" -> {
                 val category = listOf("kids", "music", "story").indexOf(data.optString("category"))
+                if (!access.allows(category)) return "denied"
                 val song = songs.firstOrNull { it.category == category } ?: return "empty"
                 play(song)
             }

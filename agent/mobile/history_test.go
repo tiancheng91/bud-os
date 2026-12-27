@@ -58,3 +58,42 @@ func TestConversationHistory(t *testing.T) {
 		t.Fatal("history retained after close")
 	}
 }
+
+func TestAndroidContextModes(t *testing.T) {
+	for _, mode := range []string{"off", "short", "long"} {
+		t.Run(mode, func(t *testing.T) {
+			e, events := setup(t)
+			defer e.Close()
+			if e.SetContextMode("bad") == nil {
+				t.Fatal("unknown mode accepted")
+			}
+			check(t, e.SetContextMode(mode))
+			replayed := 0
+			for i := int64(1); i <= 9; i++ {
+				e.mu.Lock()
+				summary, turns := e.window.Snapshot()
+				e.mu.Unlock()
+				if summary != "" || (mode == "short" && len(turns) > 2) {
+					t.Fatal("invalid context")
+				}
+				for j, pair := range turns {
+					if pair.Question != fmt.Sprintf("月亮在哪里%d", int(i)-len(turns)+j) {
+						t.Fatal("unexpected order")
+					}
+				}
+				replayed += len(turns)
+				check(t, e.StartTurn(i))
+				check(t, e.SubmitText(i, fmt.Sprintf("月亮在哪里%d", i)))
+				if got := collect(t, e, events, i); !strings.Contains(got, "done") {
+					t.Fatal(got)
+				}
+			}
+			if replayed != map[string]int{"off": 0, "short": 15, "long": 36}[mode] {
+				t.Fatalf("replayed %d exchanges", replayed)
+			}
+			if e.SetContextMode("off") == nil {
+				t.Fatal("live mode change accepted")
+			}
+		})
+	}
+}

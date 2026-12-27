@@ -2,6 +2,7 @@
 package net.appsvc.bud.ui.parent
 
 import net.appsvc.bud.Home
+import net.appsvc.bud.access.window
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 
@@ -26,7 +27,7 @@ import android.widget.*
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     enum class Page(val title: String) {
-        REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
+        ACCESS("可用时间与内容"), REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
         LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
         GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
         USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
@@ -44,6 +45,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var pin: ParentPin? = null
     private var authorized = false
     private var closed = false
+    private val access = AccessSettings(home, s, this)
     private val power = PowerSettings(home, s, this)
     private val learning by lazy { LearningSettings(home, s, this) }
     private val voice = VoiceSettings(home, s, this)
@@ -109,7 +111,12 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var replies: ReplySettings? = null
     private var volumes: ParentVolumes? = null
     fun refreshVolume() = volumes?.refresh()
+    fun onRestricted() {
+        if (isCurrent(Page.REPLIES) || isCurrent(Page.TRANSFER)) show(Page.MAIN)
+    }
+
     private fun reset() {
+        access.close()
         replies?.close()
         replies = null
         volumes = null
@@ -182,6 +189,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             pad(margin, 2)
             when (page) {
                 Page.MAIN -> overview()
+                Page.ACCESS -> access.render(this)
                 Page.REPLIES -> ReplySettings(home, s).also { replies = it }.render(this) { show(Page.REPLIES) }
                 Page.SKILLS -> CompanionSettings(home,s) { show(page) }.show(this,
                     { show(Page.BIRTHDAY) }, { show(Page.REMINDERS) })
@@ -249,6 +257,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         card { item(R.drawable.u_book, "使用帮助", "看懂当前设置") { show(Page.HELP) } }
         note("日常使用")
         card {
+            item(R.drawable.u_sun, "可用时间与内容", prefs.window().label) { show(Page.ACCESS) }
             item(R.drawable.u_moon, "唤醒与休眠", sleepSummary) { show(Page.POWER) }
             item(R.drawable.u_headphones, "播放音量", "系统媒体") { show(Page.VOLUME) }
             item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction")) {

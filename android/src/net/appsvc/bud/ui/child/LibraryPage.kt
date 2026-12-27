@@ -74,7 +74,7 @@ internal class LibraryPage(
 
     /** 0–2 browse the folders, 3 favorites, 4 direct search, 5 the active queue, 6 a recommendation preview. */
     fun open(category: Int): View {
-        this.category = category
+        this.category = if (category in 0..2 && !s.shelf(category)) s.firstShelf ?: 3 else category
         root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(color("#e4f4ec"), color(cream), color(cream)))
         val margin = maxOf(gap, dp((width - 850) / 2))
@@ -160,6 +160,8 @@ internal class LibraryPage(
             }, square, square)
             tabs.visibility = if(category==RECOMMENDED) View.GONE else View.VISIBLE
             listOf("儿歌", "音乐", "故事", "收藏", "启蒙").forEachIndexed { index, label ->
+                if (index in 0..2 && !s.shelf(index) || index == 4 && !s.access.lessons) return@forEachIndexed
+                if (index == 3 && !s.access.kids && !s.access.music && !s.access.stories) return@forEachIndexed
                 val active = category == index
                 val tab = text(label, if (small) 13 else 15, if (active) cream else ink).apply {
                     gravity = Gravity.CENTER
@@ -302,6 +304,7 @@ internal class LibraryPage(
         if (cloud) cloudShelf()
         if (browsing && !albumsOnly && albums.isNotEmpty()) albumShelf()
         when {
+            cloud && !s.access.stories -> Unit
             cloud && items.isEmpty() -> {
                 intro.addView(text("这里还没有本地故事",14,muted).apply { gravity=Gravity.CENTER },match,square)
             }

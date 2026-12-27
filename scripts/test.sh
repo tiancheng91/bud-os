@@ -16,3 +16,5 @@ java -cp out/policy.jar BudMotionTestKt
 java -cp out/policy.jar PowerVoiceTestKt
 kotlinc "$src"/learning/Rhymes.kt "$src"/catalog/Song.kt tests/LessonPlanTest.kt -include-runtime -d out/lessons.jar
 java -jar out/lessons.jar
+kotlinc "$src"/access/PlayWindow.kt tests/AccessTest.kt -include-runtime -d out/access.jar
+java -jar out/access.jar

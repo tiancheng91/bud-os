@@ -2,6 +2,8 @@
 package net.appsvc.bud
 
 import net.appsvc.bud.device.DeviceProfile
+import net.appsvc.bud.access.AccessSchedule
+import net.appsvc.bud.access.window
 import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.ui.child.BudView
 import net.appsvc.bud.power.BudAdmin
@@ -126,7 +128,8 @@ class Home : Activity(), ServiceConnection {
         service?.onVolume=::refreshVolume
         service?.refresh={
             if(visible){
-                if(service?.asleep==true) {
+                if(service?.restricted==true) panel?.onRestricted()
+                if(service?.asleep==true && service?.restricted!=true) {
                     lock()
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
                 }
@@ -147,6 +150,7 @@ class Home : Activity(), ServiceConnection {
     override fun onResume(){
         super.onResume()
         visible=true
+        AccessSchedule.reconcile(this)
         contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
         activate()
         refreshVolume()
@@ -183,6 +187,13 @@ class Home : Activity(), ServiceConnection {
     }
     private fun activate(fromInput:Boolean=false){
         val s=service ?: return
+        if(s.restricted){
+            s.visibility(true,dimmed)
+            if(page!=Page.HOME){stopPage();page=Page.HOME}
+            scheduleDim()
+            draw()
+            return
+        }
         if(s.asleep && !fromInput){draw();return}
         if(fromInput)s.touch()
         s.visibility(true,false)
@@ -191,7 +202,7 @@ class Home : Activity(), ServiceConnection {
     }
     // Consume the first tap so it cannot also start a track or enter settings.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked==MotionEvent.ACTION_DOWN && service?.asleep==true) {
+        if (event.actionMasked==MotionEvent.ACTION_DOWN && service?.asleep==true && service?.restricted!=true) {
             clearDim()
             activate(true)
             return true
@@ -201,7 +212,7 @@ class Home : Activity(), ServiceConnection {
     override fun onUserInteraction(){
         super.onUserInteraction()
         panel?.touch()
-        if(service?.asleep==true)activate(true) else service?.touch()
+        if(service?.restricted!=true) { if(service?.asleep==true)activate(true) else service?.touch() }
         scheduleDim()
     }
     private fun scheduleDim(){
@@ -276,11 +287,16 @@ class Home : Activity(), ServiceConnection {
         open(Page.HOME)
     }
     internal fun library(index:Int){
+        val s=service ?: return
+        if(s.restricted)return
         fromQueue=index==5
-        category=index
+        category=if(index in 0..2 && !s.shelf(index)) s.firstShelf ?: run {
+            if(s.access.lessons) learning() else toast("请家长先开启内容")
+            return
+        } else index
         open(Page.LIBRARY)
     }
-    internal fun learning() = open(Page.LEARNING)
+    internal fun learning() { if(service?.access?.lessons==true && service?.restricted==false)open(Page.LEARNING) }
     internal fun tellStory(topic: String) {
         category=2
         service?.tellStory(topic)
@@ -298,6 +314,7 @@ class Home : Activity(), ServiceConnection {
             dimmed -> light()
             s?.story!=null -> s.pause()
             !s?.chat.isNullOrEmpty() -> s?.endChat()
+            page==Page.LEARNING && s?.firstShelf==null -> goHome()
             page==Page.LEARNING -> library(category)
             page==Page.LIBRARY -> catalog?.navigateBack() ?: goHome()
             page==Page.PLAYER && previousList!=null -> library(previousList!!)
@@ -307,6 +324,7 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onKeyDown(k:Int,e:KeyEvent):Boolean{
         val s=service ?: return super.onKeyDown(k,e)
+        if(s.restricted)return super.onKeyDown(k,e)
         val action=s.device.key(k)
         if(action.isEmpty())return super.onKeyDown(k,e)
         if(panel!=null && action!="louder" && action!="quieter")return true
@@ -336,7 +354,10 @@ class Home : Activity(), ServiceConnection {
             page=Page.PLAYER
         }
         val v=Viewport(root.width,root.height,resources.displayMetrics.density)
+        if(s.restricted || page==Page.LEARNING && !s.access.lessons) page=Page.HOME
         val mode=when{
+            s.restricted && dimmed->"dark"
+            s.restricted->"rest"
             s.asleep->"sleep"
             dimmed->"dark"
             s.story!=null->"story"
@@ -354,6 +375,21 @@ class Home : Activity(), ServiceConnection {
         val old=lastSong
         val song=s.selected
         val view=when(mode){
+            "rest"->LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER
+                setBackgroundColor(Color.parseColor("#122c32"))
+                addView(TextView(this@Home).apply {
+                    text="芽芽休息啦\n"+s.prefs.window().label+" 可以玩"
+                    textSize=19f
+                    gravity=Gravity.CENTER
+                    setTextColor(Color.parseColor("#deeee2"))
+                })
+                addView(Button(this@Home).apply {
+                    text="家长中心"
+                    setOnClickListener { parents() }
+                })
+            }
             "sleep"->TextView(this).apply{
                 setBackgroundColor(Color.BLACK)
                 setTextColor(Color.parseColor("#9facaa"))

@@ -95,6 +95,7 @@ internal class ReplySettings(home: Home, private val session: Session) : ParentV
     }
 
     private fun start(index: Int?) {
+        if (session.restricted) { toast("休息时间暂停生成与试听"); return }
         val source = bank ?: return
         if (busy || closed) return
         busy = true

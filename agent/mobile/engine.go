@@ -40,6 +40,7 @@ type Engine struct {
 	current            *turn
 	last               int64
 	window             dialog.Window
+	contextMode        string
 	closed             bool
 	timeout            time.Duration
 }
@@ -115,6 +116,22 @@ func (e *Engine) Configure(raw, bindings, credentialsJSON string, audio, text, p
 	e.window.Reset()
 	return nil
 }
+// SetContextMode is immutable after the first turn, like the skill profile.
+// The Android client explicitly selects short by default. Other clients keep
+// the existing long mode unless configured before their first turn.
+func (e *Engine) SetContextMode(mode string) error {
+	if mode != "off" && mode != "short" && mode != "long" {
+		return invalid
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.last != 0 || e.closed || e.current != nil {
+		return stale
+	}
+	e.contextMode = mode
+	return nil
+}
+
 func (e *Engine) StartTurn(id int64) error {
 	return e.startTurn(id, "", false)
 }
@@ -389,7 +406,7 @@ func (t *turn) answer(text string) error {
 		return stale
 	}
 	var history []providers.Exchange
-	if t.plan.Revision == t.next.Revision {
+	if t.contextMode != "off" && t.plan.Revision == t.next.Revision {
 		model.Summary, history = t.window.Snapshot()
 	}
 	t.mu.Unlock()
@@ -501,11 +518,19 @@ func (t *turn) answer(text string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.current == t && t.ctx.Err() == nil && t.plan.Revision == t.next.Revision {
-		var summarize dialog.Summarize
-		if t.plan.BackgroundSummary {
-			summarize = model.Summarize
+		pair := providers.Exchange{Question: text, Answer: answer.String()}
+		switch t.contextMode {
+		case "off":
+			return nil
+		case "short":
+			t.window.AddRecent(pair)
+		default:
+			var summarize dialog.Summarize
+			if t.plan.BackgroundSummary {
+				summarize = model.Summarize
+			}
+			t.window.Add(pair, summarize)
 		}
-		t.window.Add(providers.Exchange{Question: text, Answer: answer.String()}, summarize)
 	}
 	return nil
 }

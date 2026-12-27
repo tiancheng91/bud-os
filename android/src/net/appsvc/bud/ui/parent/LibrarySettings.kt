@@ -28,10 +28,11 @@ internal class LibrarySettings(
     }
 
     fun render(body: LinearLayout) = with(body) {
-        note("本地曲库 · 共 ${s.songs.size} 首")
+        note("本地曲库 · 共 ${s.allSongs.size} 首")
         card {
             item(R.drawable.u_folder, "授权芽芽总目录") { directory(9) }
             item(R.drawable.u_upload, "Wi-Fi 传歌") {
+                if (s.restricted) { toast("休息时间不能传歌"); return@item }
                 val tree = prefs.getString("root", null)
                 if (tree == null) toast("请先授权芽芽总目录")
                 else if (home.contentResolver.persistedUriPermissions.none { it.uri.toString() == tree && it.isWritePermission })

@@ -207,9 +207,12 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
             if(small)18 else 21,"#ffdc73",::primaryAction)
         put(play,dp(if(small)174 else 210),minOf(dp(72),maxOf(touch,(lowerHeight*.26f).toInt())))
         fill(line(true).apply {
-            fill(chip(R.drawable.u_library,"选内容"){home.library(0)})
-            put(View(home).apply{setBackgroundColor(color("#cad4c9"))},dp(1),dp(17))
-            fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
+            if (session.firstShelf != null) fill(chip(R.drawable.u_library,"选内容"){home.library(0)})
+            if (session.access.kids) {
+                put(View(home).apply{setBackgroundColor(color("#cad4c9"))},dp(1),dp(17))
+                fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
+            } else if (session.access.lessons) fill(chip(R.drawable.u_sparkles,"陪我学"){home.learning()})
+            else if(session.firstShelf==null) fill(label("请家长开启内容",15,muted))
         })
     }
     private fun choose() = lower().apply {
@@ -217,7 +220,8 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         val inks=listOf("#72400f","#145949","#533985")
         fill(line(true).apply{
             for(i in categories.indices){
-                if(i>0)space(dp(if(small)7 else 11))
+                if(!session.shelf(i))continue
+                if(childCount>0)space(dp(if(small)7 else 11))
                 fill(line().apply {
                     background=box(colors[i],if(small)16 else 22)
                     pad(dp(5),dp(7))
@@ -226,12 +230,19 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                     tap(categories[i]){home.library(i)}
                 })
             }
+            if (childCount==0) {
+                if(session.access.lessons) fill(chip(R.drawable.u_sparkles,"陪我学"){home.learning()})
+                else fill(label("请家长开启内容",15,muted))
+            }
         },1.55f)
         if(viewport.showShortcuts) {
             fill(line(true).apply {
-                fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
-                put(View(home).apply{setBackgroundColor(color("#d4d9ca"))},dp(1),dp(19))
-                fill(chip(R.drawable.u_liked,"收藏",accent="#ed735f"){home.library(3)})
+                if (session.access.kids) {
+                    fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
+                    put(View(home).apply{setBackgroundColor(color("#d4d9ca"))},dp(1),dp(19))
+                }
+                if (session.access.kids || session.access.music || session.access.stories)
+                    fill(chip(R.drawable.u_liked,"收藏",accent="#ed735f"){home.library(3)})
             },.95f)
         } else space(dp(9))
         fill(miniPlayer(),1.03f)

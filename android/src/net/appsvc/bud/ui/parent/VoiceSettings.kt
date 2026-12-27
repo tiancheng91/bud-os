@@ -113,7 +113,23 @@ internal class VoiceSettings(
                     panel.refreshSettings()
                 }
             }
-            note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读。长对话会在后台生成摘要，可能产生费用。")
+            note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读，可能产生费用。")
+        }
+        note("对话上下文")
+        card {
+            val mode = VoiceProfile.mode(prefs)
+            gap(8)
+            choices(listOf("仅本轮", "最近两轮", "长对话"), VoiceProfile.modes.indexOf(mode)) {
+                prefs.edit().putString(VoiceProfile.CONTEXT, VoiceProfile.modes[it]).apply()
+                s.resetVoice()
+                panel.refreshSettings()
+            }
+            note(when (mode) {
+                "off" -> "只发送本轮问题和必要规则。追问时需要把话题说完整。"
+                "long" -> "保留更多问答，长对话会另行请求摘要，可能增加费用。"
+                else -> "最多带上最近两轮完整问答，过长时少带，不请求摘要。"
+            })
+            note("切换会清空当前上下文。下方的对话记录仅存本机，不会发给模型。")
         }
         card {
             item(R.drawable.u_book, "允许芽芽讲故事", checked = flag(VoiceProfile.CLOUD)) {

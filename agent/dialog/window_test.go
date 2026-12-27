@@ -109,3 +109,16 @@ func TestFailedSummaryDoesNotRetryEveryTurn(t *testing.T) {
 		t.Fatal("retried immediately or lost history")
 	}
 }
+
+func TestRecentBudget(t *testing.T) {
+	var w Window
+	w.AddRecent(pair(1))
+	w.AddRecent(pair(2))
+	if _, turns := w.Snapshot(); len(turns) != 1 || turns[0].Question != "2" {
+		t.Fatal("old exchange survived the budget")
+	}
+	w.AddRecent(providers.Exchange{Question: "3", Answer: strings.Repeat("字", 600)})
+	if summary, turns := w.Snapshot(); len(turns) != 0 || summary != "" || w.pending != nil {
+		t.Fatal("oversized answer must not be partly replayed or summarized")
+	}
+}

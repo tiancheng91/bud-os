@@ -122,3 +122,21 @@ func (w *Window) Add(pair providers.Exchange, summarize Summarize) {
 		j.ready <- s
 	}()
 }
+
+// AddRecent retains only complete, adjacent exchanges. No summarizer runs in
+// this mode. Drop oversized exchanges instead of quoting incomplete answers.
+func (w *Window) AddRecent(pair providers.Exchange) {
+	if pair.Question == "" || pair.Answer == "" {
+		return
+	}
+	old := w.turns
+	w.Reset()
+	w.turns = []providers.Exchange{pair}
+	if cost(w.turns) > 512 {
+		w.turns = nil
+		return
+	}
+	if n := len(old); n > 0 && cost(old[n-1:])+cost(w.turns) <= 512 {
+		w.turns = []providers.Exchange{old[n-1], pair}
+	}
+}

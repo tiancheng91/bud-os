@@ -2,6 +2,8 @@
 package net.appsvc.bud
 
 import net.appsvc.bud.reminders.Reminders
+import net.appsvc.bud.access.*
+import android.net.wifi.WifiManager
 import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.learning.LearningRun
 
@@ -45,6 +47,63 @@ class Session: Service() {
     internal val conversations by lazy { net.appsvc.bud.parent.ConversationHistory(this,io,h) }
     private val db by lazy { Library(this) }
     val prefs by lazy { getSharedPreferences("bud",0) }
+    internal var restricted = false
+        private set
+    internal var access = MediaAccess()
+        private set
+    internal fun shelf(category: Int) = access.shelf(category, prefs.getBoolean(VoiceProfile.CLOUD,false))
+    internal val firstShelf get() = (0..2).firstOrNull(::shelf)
+    @Volatile internal var allSongs = listOf<Song>()
+        private set
+
+    private fun filterLibrary(items: List<Song>) {
+        allSongs = items
+        songs = items.filter { access.allows(it.category) }
+    }
+
+    internal fun mediaChanged() {
+        access = prefs.mediaAccess()
+        filterLibrary(allSongs)
+        queue = queue.filter { access.allows(it.category) }
+        if (!access.lessons && learning != null) endChat()
+        if (selected?.let { !access.allows(it.category) } == true) {
+            snapshot.discard()
+            version++
+            cancelStory()
+            save()
+            releasePlayer()
+            selected = null
+            bookmark = 0
+            length = 0
+            counted = false
+            recommending = false
+            promote()
+        }
+        if (selected == null) {
+            selected = queue.firstOrNull() ?: songs.firstOrNull()
+            if (queue.isEmpty()) queue = songs.filter { it.category == selected?.category }
+        }
+        sync()
+    }
+
+    private val boundary = Runnable { AccessSchedule.reconcile(this) }
+    private val wifiReceiver = AccessReceiver()
+    private fun applyWindow(blocked: Boolean, at: Long?) {
+        h.removeCallbacks(boundary)
+        if (at != null) h.postDelayed(boundary, (at - System.currentTimeMillis()).coerceAtLeast(1))
+        if (restricted == blocked) return
+        restricted = blocked
+        if (blocked) {
+            if (!asleep) sleep() else refresh?.invoke()
+        } else {
+            if (visible) {
+                touch()
+                syncMic()
+            }
+            refresh?.invoke()
+        }
+    }
+
     private val am by lazy { getSystemService(AudioManager::class.java) }
     private val lock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"bud:session").apply { setReferenceCounted(false) } }
     private val media by lazy { MediaSession(this,"BudOS") }
@@ -179,6 +238,10 @@ class Session: Service() {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
+        access = prefs.mediaAccess()
+        registerReceiver(wifiReceiver, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION))
+        AccessSchedule.listener = ::applyWindow
+        AccessSchedule.activate(this)
         reload()
         schedule()
     }
@@ -216,7 +279,8 @@ class Session: Service() {
                 }
                 val items=db.songs()
                 val last=prefs.getString("last",null)
-                val initial=items.find{it.uri==last} ?: items.firstOrNull()
+                val allowed = prefs.mediaAccess()
+                val initial=items.find{it.uri==last && allowed.allows(it.category)} ?: items.firstOrNull{allowed.allows(it.category)}
                 Triple(items, db.history().toMutableMap(), initial?.let{it to db.position(it)})
             }
             h.post {
@@ -224,24 +288,25 @@ class Session: Service() {
                 if(!current())return@post
                 if(list.isSuccess){
                     val (items,stats,initial)=list.getOrThrow()
-                    songs=items
+                    filterLibrary(items)
                     history=stats
                     if(root!=null && selected!=null) {
                         val replacement=songs.find{it.uri==selected?.uri}
                         if(replacement==null){pause();releasePlayer();bookmark=0;length=0;snapshot.discard();counted=false;promote()}
                         selected=replacement
                     }
-                    if(selected==null && initial!=null){
+                    if(selected==null && initial!=null && access.allows(initial.first.category)){
                         selected=initial.first
                         bookmark=initial.second
                     }
+                    if(selected==null) selected=songs.firstOrNull()
                     val byUri=songs.associateBy{it.uri}
                     queue=queue.mapNotNull{byUri[it.uri]}
                     if(queue.isEmpty() || queue.none{it.uri==selected?.uri}){
                         recommending=false
                         queue=songs.filter { it.category==selected?.category }
                     }
-                    status=if(root==null) "" else "已扫描 "+songs.count{cat==-1||it.category==cat}+" 项"
+                    status=if(root==null) "" else "已扫描 "+items.count{cat==-1||it.category==cat}+" 项"
                 }else status="无法读取，请重新授权目录"
                 refresh?.invoke()
             }
@@ -255,8 +320,8 @@ class Session: Service() {
                 val updated=result.getOrNull()
                 if(updated==null)status="曲库保存失败"
                 else {
-                    songs=updated
-                    updated.find{it.uri==song.uri}?.let{replacement->
+                    filterLibrary(updated)
+                    songs.find{it.uri==song.uri}?.let{replacement->
                         if(selected?.uri==song.uri)selected=replacement
                         queue=queue.map{if(it.uri==song.uri)replacement else it}
                     }
@@ -299,6 +364,7 @@ class Session: Service() {
         h.postDelayed(job,600)
     }
     fun touch(){
+        if(restricted)return
         if(asleep||clock.expired(now())){
             if(!asleep)sleep()
             clock=Clock(now(),idleMinutes);asleep=false;updateCharging()
@@ -412,14 +478,14 @@ class Session: Service() {
         else skip(1,manual=false)
     }
     fun play(item:Song,remaining:Int=songs.count{it.category==item.category},restore:Boolean=item.category==2,subset:List<Song>?=null,radio:Boolean=false){
-        if(asleep||clock.expired(now()))return
+        if(asleep || restricted || !access.allows(item.category) || clock.expired(now()))return
         if(cloudStory || learning!=null)endChat()
         cancelStory()
         version++;snapshot.discard()
         save();releasePlayer()
         if(remaining<=0){status="没有可播放的文件";promote();sync();return}
         recommending=radio
-        queue=subset ?: songs.filter{it.category==item.category}
+        queue=subset?.filter { access.allows(it.category) } ?: songs.filter{it.category==item.category}
         if(selected?.uri!=item.uri || !restore){bookmark=0;length=0}
         selected=item;status="";counted=false
         val p=MediaPlayer()
@@ -473,6 +539,7 @@ class Session: Service() {
         refresh?.invoke()
     }
     fun resume(){
+        if(restricted || selected?.let { !access.allows(it.category) } == true)return
         if(cloudStory || learning!=null)return
         if(story!=null){continueStory();return}
         if(asleep||clock.expired(now()))return
@@ -773,7 +840,7 @@ class Session: Service() {
         },180)
     }
     internal fun startLearning(skill: String = ""): Boolean {
-        if (disposed || asleep || !visible || inParentPanel || clock.expired(now()) ||
+        if (!access.lessons || restricted || disposed || asleep || !visible || inParentPanel || clock.expired(now()) ||
             learning!=null || Reminders.signaling) return false
         val allowed = LearningPrefs.enabled(prefs)
         if (allowed.isEmpty() || skill.isNotEmpty() && skill !in allowed) return false
@@ -1044,6 +1111,8 @@ class Session: Service() {
         refresh?.invoke()
     }
     override fun onDestroy(){
+        AccessSchedule.listener = null
+        unregisterReceiver(wifiReceiver)
         Reminders.listener = null
         unregisterReceiver(screen)
         disposed=true;refresh=null

@@ -1,6 +1,7 @@
 package net.appsvc.bud.voice
 
 import android.content.Context
+import net.appsvc.bud.access.window
 import android.content.SharedPreferences
 import mobile.Callback
 import mobile.Engine
@@ -20,6 +21,9 @@ internal enum class Stage(val id:String, val title:String, val hint:String) {
 
 /** Voice input and topic-only story generation require separate parental consent. */
 internal object VoiceProfile {
+    const val CONTEXT = "chatContext"
+    val modes = listOf("off","short","long")
+    fun mode(prefs: SharedPreferences) = prefs.getString(CONTEXT, null)?.takeIf { it in modes } ?: "short"
     const val CHEERFUL = "cheerfulReplies"
     const val ONLINE = "onlineVoice"
     const val CLOUD = "cloudStories"
@@ -43,6 +47,7 @@ internal object VoiceProfile {
 
     private fun authorized(context: Context, callback: Callback, grant: String): Engine {
         val prefs = context.getSharedPreferences("bud", Context.MODE_PRIVATE)
+        check(prefs.window().allows(java.util.Calendar.getInstance()))
         check(prefs.getBoolean(grant, false) && !prefs.getBoolean(LEGACY_READER, false))
         val profile = context.assets.open("deepseek.yaml").bufferedReader().use { it.readText() }
         val stage = Stage.read(prefs)
@@ -51,6 +56,7 @@ internal object VoiceProfile {
         return ParentKey(context).withKey { Mobile.openVoice(profile, it, stage.id, callback) }.also {
             try {
                 if (callback is mobile.PlaybackGate) it.setPlaybackGate(callback)
+                it.setContextMode(mode(prefs))
                 it.setUsageSink(UsageLog.get(context))
                 it.setSkills(band(prefs), enabled.joinToString(","))
                 it.setReplyStyle(prefs.getBoolean(CHEERFUL,true),true)

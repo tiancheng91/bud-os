@@ -45,7 +45,7 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
             space(dp(10))
             put(label(if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
                 "亲子共读 · 儿歌从本机播放",if(small)13 else 16,muted,false))
-            val enabled=LearningPrefs.enabled(prefs).toList()
+            val enabled=LearningPrefs.enabled(prefs).filter { it!="nursery" || session.access.kids }
             val columns=if(wide)3 else 2
             enabled.chunked(columns).forEachIndexed { i,row ->
                 space(dp(10))
