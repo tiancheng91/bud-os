@@ -22,7 +22,7 @@ internal enum class Stage(val id:String, val title:String, val hint:String) {
 /** Voice input and topic-only story generation require separate parental consent. */
 internal object VoiceProfile {
     const val CONTEXT = "chatContext"
-    val modes = listOf("off","short","auto","long")
+    val modes = listOf("off","auto")
     fun mode(prefs: SharedPreferences) = prefs.getString(CONTEXT, null)?.takeIf { it in modes } ?: "auto"
     const val CHEERFUL = "cheerfulReplies"
     const val ONLINE = "onlineVoice"

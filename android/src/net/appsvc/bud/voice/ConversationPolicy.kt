@@ -6,9 +6,16 @@ internal object ConversationPolicy {
     // Deadlines apply to speech onset. Never submit a truncated sentence.
     fun expired(now:Long, deadline:Long, heard:Boolean):Boolean = !heard && now>=deadline
 
+    fun minSpeechMs(follow: Boolean, afterWake: Boolean, afterReply: Boolean): Int = when {
+        afterReply -> 400
+        follow || afterWake -> 240
+        else -> 160
+    }
+
     // TEN VAD segments may contain padding. Count active 20 ms blocks only
     // in fresh samples, before joining any pre-keyword audio. Remove DC offset.
-    fun hasSpeechBody(samples: FloatArray): Boolean {
+    fun hasSpeechBody(samples: FloatArray, minMs: Int = 160): Boolean {
+        val required = (minMs + 19) / 20
         val block = 320
         var active = 0
         var start = 0
@@ -22,7 +29,7 @@ internal object ConversationPolicy {
             }
             val variance = (power - sum * sum / block) / block
             if (variance >= 0.002 * 0.002) active++
-            if (active >= 8) return true
+            if (active >= required) return true
             start += block
         }
         return false

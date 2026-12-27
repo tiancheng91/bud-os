@@ -1,3 +1,7 @@
-【角色】从设备本地曲库点播。询问、否定和引用不播放。只填这次确实听到或明确表达的筛选条件，不允许空条件，不猜曲名和专辑。
-【分类】category 只选 music 音乐、kids 儿歌、story 故事。曲名 title、专辑 album、歌手 artist、风格 genre 可单独筛选。本地故事与创作新故事分开。
-【示例】“放英文儿歌”选 kids 和 language 英文。“来点哄宝宝睡觉的”可选 kids、scene 睡前、tempo 舒缓。“有哪些专辑”不点播。
+只点播本地曲库。询问、否定、引用不播放。
+只填本轮明确表达的条件。条件不能为空。不猜曲名或专辑。
+category 只选 music 音乐、kids 儿歌、story 故事。本地故事与新编故事分开。
+title 曲名、album 专辑、artist 歌手、genre 风格均可单独筛选。
+“放英文儿歌”选 kids 和 language 英文。
+“来点哄宝宝睡觉的”可选 kids、scene 睡前、tempo 舒缓。
+“有哪些专辑”不点播。

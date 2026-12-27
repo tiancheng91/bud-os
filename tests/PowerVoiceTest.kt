@@ -1,3 +1,4 @@
+import net.appsvc.bud.ui.QuietInput
 import net.appsvc.bud.playback.Clock
 import net.appsvc.bud.playback.VolumeScale
 import net.appsvc.bud.voice.ConversationPolicy
@@ -5,6 +6,33 @@ import net.appsvc.bud.voice.SpeechEnvelope
 import net.appsvc.bud.voice.WakeBuffer
 
 fun main(){
+    val input = QuietInput(8f,55f)
+    fun tap(x:Float,time:Long):Boolean {
+        input.start(x,5f,time)
+        return input.finish(x,5f,time+50)
+    }
+    check(!tap(6f,100) && tap(8f,300))
+    check(!tap(5f,400) && !tap(5f,950))
+    check(!tap(100f,1150))
+    input.start(100f,5f,1320)
+    input.move(140f,5f)
+    check(!input.finish(100f,5f,1380))
+    check(!tap(100f,1510))
+    input.cancelTouch()
+    check(!tap(100f,1700))
+    check(!input.press(82,1900))
+    check(!input.press(82,1990))
+    input.release(82)
+    check(input.press(82,2170))
+    input.release(82)
+    check(!input.press(79,2400))
+    input.release(79)
+    check(!input.press(82,2600))
+    input.release(82)
+    check(!input.press(82,3050))
+    input.reset()
+    check(!input.press(82,3100))
+    println("PASS quiet screen taps, drag rejection, key timing, release and reset")
     val clock=Clock(0)
     clock.timer(0,30)
     clock.touch(900000)
@@ -54,6 +82,13 @@ fun main(){
     fun voiced(n:Int) = FloatArray(16000){if(it>=320*n) 0f else if(it%50<25) .03f else -.03f}
     check(!ConversationPolicy.hasSpeechBody(voiced(7)))
     check(ConversationPolicy.hasSpeechBody(voiced(8)))
+    for ((mode,ms) in listOf(Triple(false,false,false) to 160, Triple(false,true,false) to 240,
+        Triple(true,false,false) to 240, Triple(false,false,true) to 400)) {
+        val limit=ConversationPolicy.minSpeechMs(mode.first,mode.second,mode.third)
+        check(limit==ms)
+        check(!ConversationPolicy.hasSpeechBody(voiced(ms/20-1),limit))
+        check(ConversationPolicy.hasSpeechBody(voiced(ms/20),limit))
+    }
     val ring=WakeBuffer()
     repeat(40){k->ring.append(ShortArray(320){k.toShort()})}
     ring.keyword()

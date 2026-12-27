@@ -7,6 +7,7 @@ from profile import resolve, filename, ROOT
 base, small = resolve("generic"), resolve("d10")
 assert base["keys"]["24"] == small["keys"]["24"] == "louder"
 assert small["keys"]["79"] == "talk" and "79" not in base["keys"]
+assert small["keys"]["82"] == "talk" and "82" not in base["keys"]
 assert small["abis"] == ["armeabi-v7a"] and "arm64-v8a" in base["abis"]
 assert base["display"]["fit"]=="contain" and small["display"]["fit"]=="fill"
 assert small["audio"]["bufferMs"]==200 and small["power"]["idleMinutes"]==15

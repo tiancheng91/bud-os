@@ -28,6 +28,7 @@ func OpenVoice(raw string, deepseek []byte, stage string, cb Callback) (*Engine,
 	e := newEngine(cb)
 	e.next = plan
 	e.stage = stage
+	e.contextMode = "auto"
 	return e, nil
 }
 

@@ -59,6 +59,22 @@ func TestConversationHistory(t *testing.T) {
 	}
 }
 
+func TestAutoKeepsActualMessage(t *testing.T) {
+	e, s := setup(t)
+	check(t, e.SetContextMode("auto"))
+	q := "月亮为什么会变弯"
+	check(t, e.StartTurn(1))
+	check(t, e.SubmitText(1, q))
+	log := collect(t, e, s, 1)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_, turns := e.window.Snapshot()
+	if !strings.Contains(log, "final="+q+";") || strings.Contains(log, "本轮示范方式") || len(turns) != 1 ||
+		!strings.Contains(turns[0].Question, "十万个为什么") || !strings.HasSuffix(turns[0].Question, "本轮原话："+q) {
+		t.Fatal("lost prompt or leaked hints to the parent event")
+	}
+}
+
 func TestAndroidContextModes(t *testing.T) {
 	for _, mode := range []string{"off", "short", "auto", "long"} {
 		t.Run(mode, func(t *testing.T) {

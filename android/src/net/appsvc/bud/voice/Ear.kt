@@ -30,12 +30,12 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     @Volatile private var captureId = 0L
     @Volatile private var seconds=8
     @Volatile private var followDeadline=Long.MAX_VALUE
-    @Synchronized fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8) {
+    @Synchronized fun listen(id: Long, follow: Boolean, afterWake: Boolean, timeout:Int=8, afterReply:Boolean=false) {
         seconds=timeout
         followDeadline=android.os.SystemClock.elapsedRealtime()+timeout.coerceIn(1,20)*1000L
         level = 0f
         captureId = id
-        mode = when { follow -> "follow"; afterWake -> "command"; else -> "start" }
+        mode = when { follow -> "follow"; afterWake -> "command"; afterReply -> "afterReply"; else -> "start" }
     }
     @Volatile private var storyReply: (() -> Unit)? = null
     @Synchronized fun reset() { storyReply=null; captureId=0L; mode = "wake" }
@@ -160,11 +160,11 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             }
                         }
                     }
-                    "start","follow","command","capture" -> {
+                    "start","follow","command","afterReply","capture" -> {
                         if(state!="capture"){
                             activeId=id
                             gate.start(state=="follow",state=="command",seconds,
-                                if(state=="command")tail.take() else ShortArray(0),followDeadline)
+                                if(state=="command")tail.take() else ShortArray(0),followDeadline,afterReply=state=="afterReply")
                             tail.clear()
                             if(!advance(state,id,"capture"))continue
                         }

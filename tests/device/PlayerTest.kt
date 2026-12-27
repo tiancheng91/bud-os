@@ -158,6 +158,9 @@ class PlayerTest:Instrumentation() {
                 return count
             }
             check(count()==0 && !gate.needsReply){"manual silence"}
+            gate.start(false,afterReply=true)
+            repeat(400) { check(gate.accept(FloatArray(320))==null && !gate.needsReply) }
+            check(gate.finished)
             gate.start(false,true)
             val zero=FloatArray(320)
             repeat(44) { check(gate.accept(zero)==null && !gate.finished) }
@@ -315,6 +318,11 @@ class PlayerTest:Instrumentation() {
                 check(runCatching{session.setIdleMinutes(0)}.isFailure)
             }
             session.prefs.edit().putBoolean("reduceMotion",true).apply()
+            awaitState("quiet by default"){find("黑屏听音，麦克风已关闭，双击打开桌面")!=null}
+            capture("quiet")
+            click("黑屏听音，麦克风已关闭，双击打开桌面")
+            awaitState("desktop revealed"){find("展开家长入口")!=null}
+            session.prefs.edit().putBoolean("quietScreen",false).apply()
             capture("desktop")
             runOnMainSync { check(find("麦克风已关闭")!=null) }
             click("推荐歌单")
@@ -438,6 +446,12 @@ class PlayerTest:Instrumentation() {
             click("唤醒与休眠","返回")
             runOnMainSync { check(find("对话记录")!=null) }
             capture("voice-settings")
+            check(VoiceProfile.mode(session.prefs) == "auto")
+            check(find("自动")!=null && find("最近两轮")==null && find("长对话")==null)
+            click("关闭")
+            check(VoiceProfile.mode(session.prefs) == "off")
+            click("自动")
+            check(VoiceProfile.mode(session.prefs) == "auto")
             click("常用应答")
             capture("replies")
             runOnMainSync {
@@ -891,7 +905,7 @@ class PlayerTest:Instrumentation() {
             runOnMainSync{check(find("已休眠 · 麦克风已关\n点一下唤醒")!=null)}
             capture("sleep")
         }finally{
-            session.prefs.edit().remove("pin").remove("baby").remove("reduceMotion").apply()
+            session.prefs.edit().remove("pin").remove("baby").remove("reduceMotion").remove("quietScreen").apply()
             ctx.unbindService(conn)
             runOnMainSync{screen.finish()}
             withLibrary(ctx){db->

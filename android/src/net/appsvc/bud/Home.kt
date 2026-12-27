@@ -3,6 +3,8 @@ package net.appsvc.bud
 
 import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.access.AccessSchedule
+import net.appsvc.bud.ui.QuietInput
+import net.appsvc.bud.ui.child.QuietOrb
 import net.appsvc.bud.ui.child.SleepPage
 import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.ui.child.BudView
@@ -48,6 +50,46 @@ class Home : Activity(), ServiceConnection {
     private var nextSway=0L
     private var nextGreeting=0L
     private var dimmed=false
+    private lateinit var surface: FrameLayout
+    private var revealed=false
+    private var blackBars=true
+    private val input by lazy {
+        val config=ViewConfiguration.get(this)
+        QuietInput(config.scaledTouchSlop.toFloat(),config.scaledDoubleTapSlop.toFloat())
+    }
+    private val singleTalk=Runnable {
+        val s=service ?: return@Runnable
+        if(visible && hasWindowFocus() && panel==null && !s.restricted && !s.asleep && !dimmed && !revealed &&
+            s.prefs.getBoolean("quietScreen",true) && (s.chat.isNotEmpty() || s.listening && s.prefs.getBoolean("onlineVoice",false))) {
+            s.beginChat()
+        }
+    }
+    private fun cancelInput() {
+        h.removeCallbacks(singleTalk)
+        input.reset()
+    }
+    private fun hideDesktop() {
+        cancelInput()
+        revealed=false
+    }
+    private fun revealDesktop() {
+        val s=service ?: return
+        if(!visible || panel!=null || s.restricted || s.asleep)return
+        cancelInput()
+        revealed=true
+        clearDim()
+        s.touch()
+        scheduleDim()
+        draw()
+    }
+    private fun barsOnBlack(black:Boolean) {
+        if(blackBars==black)return
+        blackBars=black
+        val color=if(black) Color.BLACK else Color.parseColor("#fff9eb")
+        root.setBackgroundColor(color)
+        surface.setBackgroundColor(color)
+        systemBars()
+    }
     private var lastScreen=""
     private val mascot get()=root.findViewWithTag<BudView>(BudView.TAG)
     private val doze=Runnable {
@@ -60,11 +102,12 @@ class Home : Activity(), ServiceConnection {
         page=Page.entries.getOrElse(state?.getInt("page")?:0){Page.HOME}
         category=state?.getInt("category")?:0
         fromQueue=category==5
-        root=FrameLayout(this).apply{setBackgroundColor(Color.parseColor("#fff9eb"))}
+        root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
         val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#fff9eb"))
+            setBackgroundColor(Color.BLACK)
             addView(root, FrameLayout.LayoutParams(-1,-1))
         }
+        surface=frame
         // Measure every child, including the PIN keypad, in the safe rectangle.
         // Older Android versions already inset a non-fullscreen decor.
         if (Build.VERSION.SDK_INT >= 30) {
@@ -92,7 +135,7 @@ class Home : Activity(), ServiceConnection {
     private fun systemBars(){
         if (Build.VERSION.SDK_INT >= 30) {
             val bars = window.insetsController ?: return
-            if (fullScreen) {
+            if (fullScreen || blackBars) {
                 bars.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 bars.hide(WindowInsets.Type.systemBars())
             } else {
@@ -103,7 +146,7 @@ class Home : Activity(), ServiceConnection {
                 window.statusBarColor = Color.TRANSPARENT
                 window.navigationBarColor = Color.TRANSPARENT
             }
-        } else if (fullScreen) {
+        } else if (fullScreen || blackBars) {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         } else {
@@ -115,7 +158,7 @@ class Home : Activity(), ServiceConnection {
     override fun onWindowFocusChanged(focused:Boolean){
         super.onWindowFocusChanged(focused)
         if(focused)refreshVolume()
-        if(focused && fullScreen)systemBars()
+        if(focused)systemBars() else cancelInput()
         if(focused && visible && !dimmed && panel==null)scheduleDim()
     }
     override fun onSaveInstanceState(out:Bundle) {
@@ -126,14 +169,24 @@ class Home : Activity(), ServiceConnection {
     override fun onServiceConnected(n:ComponentName,b:IBinder){
         service=(b as Session.Local).session
         service?.onVolume=::refreshVolume
+        service?.onVoiceWake={
+            if(visible && panel==null) {
+                hideDesktop()
+                if(dimmed && service?.prefs?.getBoolean("wakeLights",true)==true) {
+                    clearDim()
+                    scheduleDim()
+                }
+            }
+        }
         service?.refresh={
             if(visible){
                 if(service?.restricted==true) panel?.onRestricted()
+                if(service?.asleep==true || service?.restricted==true) hideDesktop()
                 if(service?.asleep==true && service?.restricted!=true) {
                     lock()
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
                 }
-                if(dimmed && service?.learning==null && service?.cloudStory!=true && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
+                if(dimmed && service?.prefs?.getBoolean("quietScreen",true)==false && service?.learning==null && service?.cloudStory!=true && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
                 draw()
             }
         }
@@ -158,6 +211,7 @@ class Home : Activity(), ServiceConnection {
     override fun onPause(){
         contentResolver.unregisterContentObserver(volumeObserver)
         visible=false
+        hideDesktop()
         mascot?.pauseMotion()
         service?.visibility(false,dimmed || !getSystemService(PowerManager::class.java).isInteractive)
         root.keepScreenOn=false
@@ -173,6 +227,7 @@ class Home : Activity(), ServiceConnection {
         lock()
         service?.refresh=null
         service?.onVolume=null
+        service?.onVoiceWake=null
         catalog?.close()
         h.removeCallbacksAndMessages(null)
         unbindService(this)
@@ -180,6 +235,7 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onNewIntent(i:Intent){
         super.onNewIntent(i)
+        hideDesktop()
         lock()
         clearDim()
         activate()
@@ -202,6 +258,24 @@ class Home : Activity(), ServiceConnection {
     }
     // Consume the first tap so it cannot also start a track or enter settings.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val s=service
+        if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
+            // Consume both taps completely. The second UP never reaches a desktop button.
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    h.removeCallbacks(singleTalk)
+                    if(dimmed || s.asleep) {
+                        clearDim()
+                        activate(true)
+                    } else onUserInteraction()
+                    input.start(event.x,event.y,event.eventTime)
+                }
+                MotionEvent.ACTION_MOVE -> input.move(event.x,event.y)
+                MotionEvent.ACTION_UP -> if(input.finish(event.x,event.y,event.eventTime)) revealDesktop()
+                else -> input.cancelTouch()
+            }
+            return true
+        }
         if (event.actionMasked==MotionEvent.ACTION_DOWN && service?.asleep==true && service?.restricted!=true) {
             clearDim()
             activate(true)
@@ -230,6 +304,7 @@ class Home : Activity(), ServiceConnection {
         if(!visible || dimmed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
         h.removeCallbacks(doze)
         h.removeCallbacks(darken)
+        hideDesktop()
         dimmed=true
         service?.visibility(true,true)
         window.attributes=window.attributes.apply{screenBrightness=.01f}
@@ -264,6 +339,8 @@ class Home : Activity(), ServiceConnection {
         h.removeCallbacks(doze)
         stopPage()
         page=Page.HOME
+        cancelInput()
+        barsOnBlack(false)
         val gate=ParentPanel(this,s){panel=null;goHome()}
         panel=gate
         root.removeAllViews()
@@ -314,6 +391,7 @@ class Home : Activity(), ServiceConnection {
             dimmed -> light()
             s?.story!=null -> s.pause()
             !s?.chat.isNullOrEmpty() -> s?.endChat()
+            lastScreen=="quiet" -> Unit
             page==Page.LEARNING && s?.firstShelf==null -> goHome()
             page==Page.LEARNING -> library(category)
             page==Page.LIBRARY -> catalog?.navigateBack() ?: goHome()
@@ -328,6 +406,19 @@ class Home : Activity(), ServiceConnection {
         val action=s.device.key(k)
         if(action.isEmpty())return super.onKeyDown(k,e)
         if(panel!=null && action!="louder" && action!="quieter")return true
+        if(action=="talk" && s.prefs.getBoolean("quietScreen",true)) {
+            if(e.repeatCount!=0)return true
+            if(input.press(k,e.eventTime)) {
+                revealDesktop()
+            } else {
+                h.removeCallbacks(singleTalk)
+                revealed=false
+                clearDim()
+                if(s.asleep)activate(true) else draw()
+                h.postDelayed(singleTalk,QuietInput.WINDOW)
+            }
+            return true
+        }
         if(dimmed && action=="talk")light()
         when(action){
             "louder" -> s.volume(1)
@@ -338,6 +429,13 @@ class Home : Activity(), ServiceConnection {
             "previous" -> if(e.repeatCount==0)s.skip(-1)
         }
         return true
+    }
+    override fun onKeyUp(k:Int,e:KeyEvent):Boolean {
+        if(service?.device?.key(k)=="talk" && service?.prefs?.getBoolean("quietScreen",true)==true) {
+            if(e.isCanceled) cancelInput() else input.release(k)
+            return true
+        }
+        return super.onKeyUp(k,e)
     }
     internal fun toast(msg:String)=Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
 
@@ -362,13 +460,19 @@ class Home : Activity(), ServiceConnection {
             dimmed->"dark"
             s.restricted->"rest"
             s.asleep->"sleep"
+            !revealed && s.prefs.getBoolean("quietScreen",true)->"quiet"
             s.story!=null->"story"
             s.learning!=null->"lesson"
             s.cloudStory->"narration"
             s.chat.isNotEmpty()->"chat"
             else->page.name
         }
+        barsOnBlack(mode=="quiet" || mode=="dark")
         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
+        if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
+            (root.getChildAt(0) as QuietOrb).update()
+            return
+        }
         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
         if ((mode=="sleep" || mode=="rest") && lastScreen==mode && root.childCount>0 &&
             root.getChildAt(0).measuredWidth==root.width && root.getChildAt(0).measuredHeight==root.height) return
@@ -379,6 +483,7 @@ class Home : Activity(), ServiceConnection {
         val old=lastSong
         val song=s.selected
         val view=when(mode){
+            "quiet"->QuietOrb(this,s,::revealDesktop)
             "rest","sleep"->SleepPage(this,s,v).build { clearDim();activate(true) }
             "dark"->View(this).apply{
                 setBackgroundColor(Color.BLACK)

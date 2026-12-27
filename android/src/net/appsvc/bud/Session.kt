@@ -197,6 +197,7 @@ class Session: Service() {
     private var recommending=false
     private val focus=AudioManager.OnAudioFocusChangeListener { if(it<0) h.post { if(!disposed) pause() } }
     var refresh:(()->Unit)?=null
+    internal var onVoiceWake:(()->Unit)?=null
     @Volatile var songs=listOf<Song>();private set
     var selected:Song?=null;private set
     var playing=false;private set
@@ -666,6 +667,7 @@ class Session: Service() {
                         ear?.reset()
                         return@postMic
                     }
+                    onVoiceWake?.invoke()
                     beginChat(false)
                     val current=turn
                     // Let the local loudspeaker tail decay after the player has paused.
@@ -790,12 +792,13 @@ class Session: Service() {
         wakeInputId = if (afterWake || afterReply) turn else -1L
         phase=if(follow)Phase.FOLLOW else Phase.COMMAND
         updateWakePolicy()
-        ear?.listen(turn,follow,afterWake,seconds)
+        ear?.listen(turn,follow,afterWake,seconds,afterReply)
         refresh?.invoke()
     }
     internal fun onInterruptKeyword(id: Long) {
         if (!isCurrentTurn(id) || clock.expired(now())) return
         if (phase==Phase.NOTICE && !wakeSuppressed) {
+            onVoiceWake?.invoke()
             Reminders.dismissPlayback()
             if (online) {
                 ++turn
@@ -819,6 +822,7 @@ class Session: Service() {
         Reminders.dismissPlayback()
         // Story permission alone never permits uploading a spoken command.
         if (!online) { endChat(); return }
+        if(keyword) onVoiceWake?.invoke()
         val guard = keyword && (speaking || playing || learning?.singing==true)
         val previous=turn++
         val next=turn

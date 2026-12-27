@@ -17,7 +17,7 @@ type input struct {
 }
 
 func New(exec bridge.Execute, allowed tools.Action) fantasy.AgentTool {
-	return fantasy.NewAgentTool(Name, "仅按当前明确指令调节 media 系统媒体或 voice 芽芽朗读音量。change 为 up、down、mute、unmute 或 set。仅 set 需要 0 到 100 的整数 percent。", func(ctx context.Context, q input, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
+	return fantasy.NewAgentTool(Name, "只按本轮明确指令调音量。media 调系统媒体。voice 调芽芽朗读。change 为 up、down、mute、unmute 或 set。仅 set 需要 0 到 100 的整数 percent。", func(ctx context.Context, q input, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 		a := tools.Action{Op: Name, Target: q.Target, Change: q.Change, Percent: q.Percent}
 		if allowed.Op != Name || !allowed.Valid() || a.Target != allowed.Target || a.Change != allowed.Change || (allowed.Percent != nil && (a.Percent == nil || *a.Percent != *allowed.Percent)) {
 			return fantasy.NewTextErrorResponse("拒绝"), nil

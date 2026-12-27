@@ -1,6 +1,6 @@
 {
   "abis": ["armeabi-v7a"],
   "display": {"immersive": true, "orientation": "portrait", "fit": "fill"},
-  "keys": {"79": "talk"},
+  "keys": {"79": "talk", "82": "talk"},
   "audio": {"source": "voice_recognition", "bufferMs": 200}
 }

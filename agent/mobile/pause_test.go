@@ -55,8 +55,8 @@ func TestPauseUsesModel(t *testing.T) {
 		active, offer, decide bool
 	}{
 		{"关闭音乐", true, true, true}, {"退出儿歌", true, true, true}, {"取消播放", true, true, true},
-		{"暂停", true, true, true}, {"把歌关了吧", true, true, true}, {"让音乐休息一下", true, true, true},
-		{"关闭儿歌", true, true, true}, {"暂停故事", true, true, true}, {"关闭儿歌", true, true, false},
+		{"把歌关了吧", true, true, true}, {"让音乐休息一下", true, true, true},
+		{"关闭儿歌", true, true, true}, {"关闭儿歌", true, true, false},
 		{"为什么要暂停音乐？", true, false, false}, {"退出聊天", true, false, false},
 		{"取消暂停", true, false, false}, {"暂停", false, false, false},
 	} {
@@ -70,5 +70,24 @@ func TestPauseUsesModel(t *testing.T) {
 		if requests.Load()-before != 1 || !strings.Contains(log, "done=") || strings.Contains(log, "op:pause") != c.decide || c.decide && (strings.Count(log, "command=") != 1 || strings.Contains(log, "text=") || strings.Contains(log, "brief=")) {
 			t.Fatalf("%q calls=%d log=%s", c.q, requests.Load()-before, log)
 		}
+	}
+}
+
+func TestExplicitPauseSkipsChat(t *testing.T) {
+	e, s := setup(t)
+	dir := t.TempDir()
+	for i, q := range []string{"暂停", "停止播放", "暂停故事", "暂停儿歌"} {
+		id := int64(i + 1)
+		check(t, e.StartMediaTurn(id, dir, true))
+		check(t, e.SubmitText(id, q))
+		log := collect(t, e, s, id)
+		if strings.Count(log, "op:pause") != 1 || !strings.Contains(log, "receipt=ok") || strings.Contains(log, "text=") || strings.Contains(log, "brief=") {
+			t.Fatal(log)
+		}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, history := e.window.Snapshot(); len(history) != 0 {
+		t.Fatal("local pause entered chat history")
 	}
 }

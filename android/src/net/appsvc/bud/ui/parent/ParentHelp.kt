@@ -36,6 +36,8 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
             put(label("$speech\n${dim} 秒后暗屏。$sleep", font - 1).apply { setLineSpacing(0f, 1.2f) })
         })
         note("点问题看说明，再点一次收起")
+        question("为什么屏幕中间只有一团微光？",
+            "这是黑屏听音。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长可在「唤醒与休眠」关闭黑屏听音。")
         question("第一次用，怎么给宝宝放儿歌？",
             "在「曲库管理」授权芽芽总目录，把文件放到里面的「儿歌」文件夹，再点「重扫曲库」。也可以用同一网络下的电脑打开「Wi-Fi 传歌」显示的网址。\n\n在「首页与动效」选「宝宝听」，在首页选歌或续播。只听本地音乐可关麦，不用配密钥。")
         question("陪伴阶段怎么选？",

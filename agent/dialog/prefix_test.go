@@ -44,8 +44,24 @@ func verifyPrefix(t *testing.T, auto bool) {
 	var last []json.RawMessage
 	defer window.Reset()
 	var tools, system json.RawMessage
-	for i := 1; i <= 28; i++ {
+	rounds := 28
+	if auto {
+		rounds = 57
+	}
+	for i := 1; i <= rounds; i++ {
 		question := fmt.Sprintf("第%d问，月亮在哪里？", i)
+		if auto {
+			switch i % 8 {
+			case 1:
+				question = "月亮为什么会变弯？"
+			case 3:
+				question = "用英文怎么说月亮？"
+			case 5:
+				question = "音量怎么调？"
+			case 7:
+				question = "教我说月亮"
+			}
+		}
 		summary, history := window.Snapshot()
 		model := providers.Flash{Target: config.Target{URL: srv.URL, Service: config.Service{Model: "deepseek-flash"}}, Summary: summary}
 		var agent Agent = Local{Model: model, History: history}
@@ -66,8 +82,8 @@ func verifyPrefix(t *testing.T, auto bool) {
 			t.Fatalf("turn %d: changed tool or system prefix", i)
 		}
 		expected := 2 * i
-		if auto && i > 12 {
-			expected = 2 * (5 + (i-13)%8)
+		if auto && i > 32 {
+			expected = 2 * (9 + (i-33)%24)
 		} else if !auto && i > 16 {
 			expected = 2*(i-12) + 1
 		}
@@ -82,11 +98,12 @@ func verifyPrefix(t *testing.T, auto bool) {
 		last = current
 		pair := providers.Exchange{Question: question, Answer: answer.String()}
 		if auto {
+			pair.Question = model.UserMessage(question)
 			window.AddAuto(pair, time.Now())
 			if window.pending != nil || summary != "" {
 				t.Fatal("unexpected auto summary")
 			}
-			if i >= 12 && (i-12)%8 == 0 {
+			if i >= 32 && (i-32)%24 == 0 {
 				last = nil
 			}
 			continue

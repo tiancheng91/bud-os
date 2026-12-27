@@ -33,6 +33,10 @@ const (
 	keep      = 4
 	batchSize = 12
 	maxTurns  = 64
+
+	autoTurns  = 32
+	autoKeep   = 8
+	autoBudget = 4096
 )
 
 func (w *Window) Reset() {
@@ -151,11 +155,11 @@ func (w *Window) AddAuto(pair providers.Exchange, now time.Time) {
 	w.lastAuto = now
 	w.turns = append(w.turns, pair)
 	n := len(w.turns)
-	if n < 12 && cost(w.turns) < 1536 {
+	if n < autoTurns && cost(w.turns) < autoBudget {
 		return
 	}
 	start := n
-	for start > 0 && n-start < keep && cost(w.turns[start-1:]) <= 768 {
+	for start > 0 && n-start < autoKeep && cost(w.turns[start-1:]) < autoBudget {
 		start--
 	}
 	w.turns = append([]providers.Exchange(nil), w.turns[start:]...)

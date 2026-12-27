@@ -377,6 +377,10 @@ func (t *turn) answer(text string) error {
 		}
 		return err
 	}
+	if t.canPause && tools.DirectPause(text) {
+		_, err := execute("rule", tools.Action{Op: "pause"})
+		return err
+	}
 	action, blocked := tools.Rule(text)
 	if blocked {
 		t.emit("text", "没有执行操作。")
@@ -528,6 +532,7 @@ func (t *turn) answer(text string) error {
 		case "off":
 			return nil
 		case "auto":
+			pair.Question = model.UserMessage(text)
 			t.window.AddAuto(pair, time.Now())
 		case "short":
 			t.window.AddRecent(pair)
