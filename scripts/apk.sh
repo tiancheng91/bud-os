@@ -16,6 +16,7 @@ rm -rf "$o"
 mkdir -p "$o"/{gen,classes,assets}
 abis=$(python3 devices/profile.py "$device" prepare "$o")
 cp -R android/assets/kws "$o/assets/"
+cp android/models/yaya-c.bin "$o/assets/kws/"
 cp config/deepseek.yaml "$o/assets/"
 for name in agent sherpa; do
     unzip -p android/libs/$name.aar classes.jar > "$o/$name.jar"
@@ -28,7 +29,7 @@ for arch in $abis; do
 done
 "$b/aapt2" compile --dir android/res -o "$o/res.zip"
 "$b/aapt2" link --manifest "$o/AndroidManifest.xml" -I "$platform" -A "$o/assets" --java "$o/gen" -o "$o/raw.apk" "$o/res.zip"
-javac -Xlint:-options --release 8 -d "$o/classes" "$o/gen/net/appsvc/bud/R.java"
+javac -Xlint:-options --release 8 -d "$o/classes" "$o/gen/net/appsvc/bud/R.java" android/java/net/appsvc/bud/voice/YaYaDetector.java
 jar cf "$o/r.jar" -C "$o/classes" .
 python3 - "$o/StoryClips.kt" <<'PYGEN'
 from pathlib import Path

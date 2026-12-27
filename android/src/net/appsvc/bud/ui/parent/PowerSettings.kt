@@ -65,12 +65,8 @@ internal class PowerSettings(
             })
         }
         card {
-            val quiet=prefs.getBoolean("quietScreen",true)
-            item(R.drawable.u_moon,"黑屏听音",checked=quiet) {
-                set("quietScreen",!quiet)
-                panel.refreshSettings()
-            }
-            note("启动、按对话键或喊醒时只显示中央微光。双击屏幕或连按两次对话键进入原界面。暗屏后自动恢复。")
+            with(panel) { this@card.animationSwitch() }
+            note("开启时显示黑屏听音微光，双击屏幕或连按两次对话键进入桌面。关闭后单按对话键直接回首页，不启动对话。")
             note("不会自动开麦或延长亮屏时间。系统锁屏时请先解锁。")
         }
         note("播放与休眠")

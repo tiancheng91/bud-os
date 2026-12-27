@@ -420,11 +420,21 @@ class Home : Activity(), ServiceConnection {
             }
             return true
         }
-        if(dimmed && action=="talk")light()
+        if (action=="talk") {
+            if (e.repeatCount != 0) return true
+            // With the overlay disabled one press navigates, never starts capture.
+            cancelInput()
+            clearDim()
+            if (s.asleep) activate(true)
+            if (s.chat.isNotEmpty() || s.learning != null || s.cloudStory) s.endChat()
+            if (s.story != null) s.pause()
+            s.takePlayerRequest()
+            goHome()
+            return true
+        }
         when(action){
             "louder" -> s.volume(1)
             "quieter" -> s.volume(-1)
-            "talk" -> if(e.repeatCount==0)s.beginChat()
             "toggle" -> if(e.repeatCount==0)s.toggle()
             "next" -> if(e.repeatCount==0)s.skip(1)
             "previous" -> if(e.repeatCount==0)s.skip(-1)
@@ -432,8 +442,8 @@ class Home : Activity(), ServiceConnection {
         return true
     }
     override fun onKeyUp(k:Int,e:KeyEvent):Boolean {
-        if(service?.device?.key(k)=="talk" && service?.prefs?.getBoolean("quietScreen",true)==true) {
-            if(e.isCanceled) cancelInput() else input.release(k)
+        if(service?.device?.key(k)=="talk" && service?.restricted==false) {
+            if(e.isCanceled || service?.prefs?.getBoolean("quietScreen",true)!=true) cancelInput() else input.release(k)
             return true
         }
         return super.onKeyUp(k,e)

@@ -66,7 +66,11 @@ with ZipFile(Path('out') / filename(device)) as apk:
                 check_elf(apk.read(path), abi)
             except AssertionError as error:
                 raise AssertionError(f"{path}: wrong ABI or invalid segment alignment") from error
+    weights = apk.read("assets/kws/yaya-c.bin")
+    assert weights == Path("android/models/yaya-c.bin").read_bytes()
+    assert weights[:4] == b"YAY1" and len(weights) == 123784
     assert {f for f in files if f.startswith("assets/")} == {
+        "assets/kws/yaya-c.bin",
         "assets/device.json", "assets/deepseek.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",
         *{f"assets/kws/{part}-epoch-13-avg-2-chunk-8-left-64{suffix}.onnx"

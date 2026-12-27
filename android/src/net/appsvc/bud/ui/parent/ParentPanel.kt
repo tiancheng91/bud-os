@@ -6,6 +6,7 @@ import net.appsvc.bud.access.window
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.voice.KwsTrial
+import net.appsvc.bud.voice.WakeModel
 
 import android.Manifest
 import android.content.Intent
@@ -168,7 +169,6 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun show(dest: Page) {
         if (!authorized || closed) return
-        if (dest == Page.DEVELOPER && s.device.id != "d10") return
         if (dest == Page.HISTORY && page != Page.HISTORY) historyOrigin = page
         if (dest == Page.USAGE && page != Page.HISTORY) usageDate = null
         if (dest == Page.BIRTHDAY && page != Page.BIRTHDAY) birthdayOrigin = page
@@ -271,6 +271,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         note("日常使用")
         card {
             item(R.drawable.u_sun, "可用时间与内容", prefs.window().label) { show(Page.ACCESS) }
+            animationSwitch()
             item(R.drawable.u_moon, "唤醒与休眠", sleepSummary) { show(Page.POWER) }
             item(R.drawable.u_headphones, "播放音量", "系统媒体") { show(Page.VOLUME) }
             item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction")) {
@@ -297,12 +298,34 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
             item(R.drawable.u_lock, "安全与系统") { show(Page.SYSTEM) }
-            if (s.device.id == "d10") item(R.drawable.u_settings, "开发者选项", "唤醒对比") { show(Page.DEVELOPER) }
+            item(R.drawable.u_settings, "开发者选项", s.wakeModel.title) { show(Page.DEVELOPER) }
         }
         action("锁定并返回首页", onClick = ::leave)
     }
 
+    fun LinearLayout.animationSwitch() {
+        val enabled = prefs.getBoolean("quietScreen", true)
+        item(R.drawable.u_moon, "息屏动画", checked = enabled) {
+            set("quietScreen", !enabled)
+            refreshSettings()
+        }
+    }
+
     private fun LinearLayout.developer() {
+        note("本地唤醒模型")
+        card {
+            val current = s.wakeModel
+            choices(WakeModel.entries.map { it.title }, current.ordinal) { index ->
+                s.selectWakeModel(WakeModel.entries[index])
+                refreshSettings()
+            }
+            note(if (current == WakeModel.SHERPA) "默认模型。可随时切换到轻量版进行对比。"
+                else "实验版，专门识别「你好芽芽」。相似短句误触发较少，轻声或远处呼唤可能漏听。")
+            note("切换后退出家长中心即可测试。只在本地识别，不会自动开启麦克风。")
+        }
+        if (!flag("mic")) note("本地语音唤醒未开启。请先到「唤醒与休眠」开启。")
+        if (s.device.id != "d10") return
+        note("切换模型会清空本次门控对比统计。")
         val enabled = flag(KwsTrial.KEY)
         card {
             item(R.drawable.u_mic, "KWS 静音门控", checked = enabled) {
@@ -322,7 +345,6 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             action("清零两组统计") { s.clearKwsTrials(); refreshSettings() }
         }
-        if (!flag("mic")) note("本地语音唤醒未开启。请先到「唤醒与休眠」开启。")
         note("退出家长中心后，在相同环境下分别测试。播放和对话不计入。跳过比例已扣除补入的音频，不代表省电比例。")
     }
 

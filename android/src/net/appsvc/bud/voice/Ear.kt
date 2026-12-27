@@ -4,7 +4,6 @@ import net.appsvc.bud.device.DeviceProfile
 
 import android.content.res.AssetManager
 import android.media.*
-import com.k2fsa.sherpa.onnx.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.NoiseSuppressor
@@ -16,6 +15,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     private val alive = AtomicBoolean(true)
     @Volatile private var mode = "wake"
     @Volatile private var record: AudioRecord? = null
+    @Volatile var requestedModel = WakeModel.SHERPA
     @Volatile var suppressWake=false
     @Volatile var standbyTrial: KwsTrial? = null
     private fun attach(create:()->AudioEffect?):AudioEffect? {
@@ -61,34 +61,19 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
         alive.set(false)
         runCatching { record?.stop() }
     }
-    private fun spotter(): KeywordSpotter {
-        val cfg = KeywordSpotterConfig()
-        cfg.modelConfig.apply {
-            numThreads = 1
-            provider = "cpu"
-            tokens = "kws/tokens.txt"
-            transducer.encoder = "kws/encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx"
-            transducer.decoder = "kws/decoder-epoch-13-avg-2-chunk-8-left-64.onnx"
-            transducer.joiner = "kws/joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx"
-        }
-        cfg.keywordsFile = "kws/keywords.txt"
-        cfg.numTrailingBlanks = 1
-        cfg.keywordsScore = 1.5f
-        cfg.keywordsThreshold = .25f
-        return KeywordSpotter(assets,cfg)
-    }
     @android.annotation.SuppressLint("MissingPermission")
     fun run() {
-        var kws: KeywordSpotter? = null
-        var stream: OnlineStream? = null
+        var active: WakeEngine? = null
         var gate:SpeechGate?=null
         var aec:AudioEffect?=null
         var ns:AudioEffect?=null
         val tail=WakeBuffer()
         try {
             if (!alive.get()) return
-            kws=spotter()
-            stream=kws.createStream("")
+            var model = requestedModel
+            var engine = WakeEngine.open(assets, model)
+            active = engine
+            val preRollFrame = ShortArray(320)
             gate=SpeechGate(assets,device.vadThreshold)
             val min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
             check(min>0)
@@ -122,9 +107,20 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                 if (storyReply==null || mode!="wake") responseFrames=0
                 val state=mode
                 val id=captureId
+                val selected = requestedModel
+                if (selected != model && (state == "wake" || state == "interrupt")) {
+                    active = null
+                    engine.close()
+                    engine = WakeEngine.open(assets, selected)
+                    active = engine
+                    model = selected
+                    tail.clear()
+                    silence?.reset()
+                    muted = false
+                }
                 if((previousMode!=state || previousId!=id) && (state=="wake" || state=="interrupt")){
                     tail.clear()
-                    kws.reset(stream)
+                    engine.reset()
                 }
                 val trial = if (state=="wake" && !suppressWake && storyReply==null) standbyTrial else null
                 if (previousTrial !== trial) {
@@ -148,11 +144,12 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         }
                         if(suppressWake){
                             tail.clear()
-                            if(!muted)kws.reset(stream)
+                            if(!muted)engine.reset()
                             muted=true
                             continue
                         }
                         muted=false
+                        var hit = false
                         if (trial != null) {
                             val replay = if (trial.enabled && silence != null) silence.step(frame) else 0
                             trial.count(replay)
@@ -163,26 +160,24 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             if (replay > 0) {
                                 // A long silence separates utterances. Never decode an old
                                 // partial keyword across that gap or replay into the VAD.
-                                if (replay == 30) kws.reset(stream)
-                                val prefix = tail.recent(replay)
-                                stream.acceptWaveform(prefix,16000)
-                                prefix.fill(0f)
+                                if (replay == 30) engine.reset()
+                                for (back in replay downTo 1) {
+                                    if (tail.copyFrame(back, preRollFrame) && engine.accept(preRollFrame)) {
+                                        hit = true
+                                        break
+                                    }
+                                }
+                                preRollFrame.fill(0)
                             }
                         }
                         tail.append(frame)
-                        for(i in frame.indices) samples[i]=frame[i]/32768f
-                        stream.acceptWaveform(samples,16000)
-                        while(kws.isReady(stream)) {
-                            kws.decode(stream)
-                            if(kws.getResult(stream).keyword.isNotEmpty()){
-                                kws.reset(stream)
-                                if(!claimKeyword(state,id))break
-                                trial?.hit()
-                                tail.keyword()
-                                if(state=="interrupt")signal("interrupt",null,id)
-                                else signal("wake",null,null)
-                                break
-                            }
+                        if (hit || engine.accept(frame)) {
+                            engine.reset()
+                            if (model != requestedModel || !claimKeyword(state,id)) continue
+                            trial?.hit()
+                            tail.keyword()
+                            if(state=="interrupt")signal("interrupt",null,id)
+                            else signal("wake",null,null)
                         }
                     }
                     "start","follow","command","afterReply","capture" -> {
@@ -204,7 +199,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         val speech=gate.accept(samples)
                         if(!heard && gate.heard)signal("speech",null,activeId)
                         if(gate.finished && advance("capture",activeId,"busy")){
-                            kws.reset(stream)
+                            engine.reset()
                             when {
                                 speech!=null -> signal("wav",speech,activeId)
                                 gate.needsReply -> signal("ack",null,activeId)
@@ -224,8 +219,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             gate?.release()
             record?.release()
             record=null
-            stream?.release()
-            kws?.release()
+            active?.close()
         }
     }
 }

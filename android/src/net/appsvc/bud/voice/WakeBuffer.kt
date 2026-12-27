@@ -13,14 +13,12 @@ internal class WakeBuffer {
         if(retained>0)retained=minOf(size,retained+frame.size)
     }
     // Read-only KWS pre-roll. Never extend the tail reserved for direct commands.
-    fun recent(frames: Int): FloatArray {
-        val count = minOf(size, frames * 320)
-        var index = (next + ring.size - count) % ring.size
-        return FloatArray(count) {
-            val value = ring[index] / 32768f
-            if (++index == ring.size) index = 0
-            value
-        }
+    fun copyFrame(back: Int, dest: ShortArray): Boolean {
+        require(dest.size == 320)
+        if (back !in 1..(size / 320)) return false
+        val index = (next + ring.size - back * 320) % ring.size
+        ring.copyInto(dest, 0, index, index + 320)
+        return true
     }
     fun keyword(){
         // Limit pre-keyword spill. The remaining capacity bridges the dispatch/echo guard.
