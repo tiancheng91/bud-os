@@ -163,6 +163,13 @@ func (fixture) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, ErrProtocol
 	}
 	last := req.Messages[len(req.Messages)-1]
+	// Match fixture responses to the utterance only, after the HTTP tests have
+	// captured the complete on-wire message with any transient instructions.
+	if raw, ok := last.Content.(string); ok && last.Role == "user" && strings.HasPrefix(raw, "本轮示范方式：") {
+		if _, question, found := strings.Cut(raw, "\n本轮原话："); found {
+			last.Content = question
+		}
+	}
 	var b strings.Builder
 	chunk := func(d any, finish any) {
 		j, _ := json.Marshal(map[string]any{"id": "chatcmpl-bud", "object": "chat.completion.chunk", "model": "deepseek-flash", "choices": []any{map[string]any{"index": 0, "delta": d, "finish_reason": finish}}})

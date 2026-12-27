@@ -93,7 +93,7 @@ func (h *History) Append(day string, sealed []byte) error {
 
 // Only Android can recover the local day from the original sealed payload.
 func (h *History) Legacy() ([]SealedTurn, error) {
-	return h.query("SELECT id,sealed FROM turns WHERE day IS NULL ORDER BY id")
+	return h.query("SELECT id,sealed FROM turns WHERE day IS NULL ORDER BY id DESC")
 }
 
 func (h *History) SetDay(id int64, day string) error {
