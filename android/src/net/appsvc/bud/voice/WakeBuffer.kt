@@ -12,6 +12,16 @@ internal class WakeBuffer {
         size=minOf(ring.size,size+frame.size)
         if(retained>0)retained=minOf(size,retained+frame.size)
     }
+    // Read-only KWS pre-roll. Never extend the tail reserved for direct commands.
+    fun recent(frames: Int): FloatArray {
+        val count = minOf(size, frames * 320)
+        var index = (next + ring.size - count) % ring.size
+        return FloatArray(count) {
+            val value = ring[index] / 32768f
+            if (++index == ring.size) index = 0
+            value
+        }
+    }
     fun keyword(){
         // Limit pre-keyword spill. The remaining capacity bridges the dispatch/echo guard.
         retained=minOf(size,3200)

@@ -23,6 +23,10 @@ import net.appsvc.bud.playback.VolumeController
 import net.appsvc.bud.voice.ConversationPolicy
 import net.appsvc.bud.voice.Phase
 import net.appsvc.bud.voice.Ear
+import net.appsvc.bud.voice.KwsTrial
+import net.appsvc.bud.voice.ActiveTime
+import net.appsvc.bud.voice.PlayStart
+import net.appsvc.bud.voice.UsageLog
 import net.appsvc.bud.voice.VoiceProfile
 import net.appsvc.bud.voice.VoiceOutput
 
@@ -79,7 +83,7 @@ class Session: Service() {
             selected = null
             bookmark = 0
             length = 0
-            counted = false
+            playStart = PlayStart()
             recommending = false
             promote()
         }
@@ -122,6 +126,28 @@ class Session: Service() {
         applyPowerPolicy()
     }
 
+    private val activeTime = ActiveTime()
+    private val checkpointTime = Runnable { updateTime(true) }
+    private fun updateTime(checkpoint: Boolean = false) {
+        h.removeCallbacks(checkpointTime)
+        if (disposed || asleep || restricted || inParentPanel || !visible || dark) activeTime.stopBrowsing()
+        val ongoing = !disposed && !asleep && !restricted && (playing || story != null || chat.isNotEmpty())
+        val delay = activeTime.update(now(), System.currentTimeMillis(), ongoing, checkpoint) { at, ms ->
+            UsageLog.get(this).activeTime(at, ms)
+        }
+        if (delay > 0) h.postDelayed(checkpointTime, delay)
+    }
+    internal fun childInput() {
+        if (visible && !dark && !restricted && !asleep && !inParentPanel) {
+            activeTime.browse(now())
+            updateTime()
+        }
+    }
+    internal fun readActivity(day: String, callback: (net.appsvc.bud.voice.ActivityDay?) -> Unit) {
+        updateTime(true)
+        UsageLog.get(this).activity(day, callback)
+    }
+
     private var visible=false
     private var dark=false
     internal val canShowCard get()=visible && !dark && !asleep
@@ -135,6 +161,7 @@ class Session: Service() {
     fun visibility(foreground:Boolean, dim:Boolean){
         visible=foreground
         dark=dim
+        updateTime()
         if ((!visible || dark) && learning?.visualOnly == true) endChat()
         if(foreground && clock.expired(now()) && !asleep)sleep()
         syncMic()
@@ -166,7 +193,8 @@ class Session: Service() {
     @Volatile private var turn=0L
     private var version=0L
     private var player:MediaPlayer?=null
-    var story:StoryInteraction?=null;private set
+    var story:StoryInteraction?=null
+        private set(value) { field = value; updateTime() }
     private var foreground=false
     private var ready=false
     private var autoPlay=false
@@ -177,6 +205,7 @@ class Session: Service() {
         override fun onReceive(context:Context,intent:Intent) {
             if(intent.action==Intent.ACTION_SCREEN_OFF){
                 dark=true
+                updateTime()
                 if (learning?.visualOnly == true) endChat()
                 if(screenMicOnly && ear!=null)microphone(false)
             }else if(!asleep){
@@ -193,17 +222,25 @@ class Session: Service() {
     fun toggleRepeat() { repeatOne = !repeatOne; refresh?.invoke() }
     val lastInQueue get()=selected?.uri==queue.lastOrNull()?.uri
     private var history=mutableMapOf<String,Listening>()
-    private var counted=false
+    private var playStart=PlayStart()
     private var recommending=false
     private val focus=AudioManager.OnAudioFocusChangeListener { if(it<0) h.post { if(!disposed) pause() } }
     var refresh:(()->Unit)?=null
     internal var onVoiceWake:(()->Unit)?=null
     @Volatile var songs=listOf<Song>();private set
     var selected:Song?=null;private set
-    var playing=false;private set
+    var playing=false
+        private set(value) {
+            if (field != value) { field = value; updateTime() }
+        }
     var asleep=false;private set
     var status="";private set
-    var chat="";private set
+    var chat=""
+        private set(value) {
+            val changed = field.isEmpty() != value.isEmpty()
+            field = value
+            if (changed) updateTime()
+        }
     var listening=false;private set
     // Keep the scrubber usable even when we release the decoder on pause.
     private var bookmark = 0
@@ -223,6 +260,7 @@ class Session: Service() {
     override fun onCreate(){
         super.onCreate()
         VoiceProfile.migrate(prefs)
+        if (device.id == "d10") clearKwsTrials()
         conversations.startCleanup()
         Reminders.listener = { active ->
             if (active && (capturing || learning!=null)) endChat()
@@ -298,7 +336,7 @@ class Session: Service() {
                     history=stats
                     if(root!=null && selected!=null) {
                         val replacement=songs.find{it.uri==selected?.uri}
-                        if(replacement==null){pause();releasePlayer();bookmark=0;length=0;snapshot.discard();counted=false;promote()}
+                        if(replacement==null){pause();releasePlayer();bookmark=0;length=0;snapshot.discard();playStart=PlayStart();promote()}
                         selected=replacement
                     }
                     if(selected==null && initial!=null && access.allows(initial.first.category)){
@@ -431,11 +469,26 @@ class Session: Service() {
     private var inParentPanel = false
     internal fun parentPanelVisible(visible: Boolean) {
         inParentPanel = visible
+        updateTime(true)
         updateWakePolicy()
         if (visible && chat.isNotEmpty()) endChat()
     }
+    internal var kwsTrials: List<KwsTrial> = emptyList()
+        private set
+    internal fun clearKwsTrials() {
+        if (device.id != "d10") return
+        kwsTrials = listOf(KwsTrial(false), KwsTrial(true))
+        updateWakePolicy()
+    }
     private fun updateWakePolicy(){
-        ear?.suppressWake=wakeSuppressed
+        val source = ear ?: return
+        val suppressed = wakeSuppressed
+        source.suppressWake = suppressed
+        if (device.id != "d10") return
+        val playback = playing || story != null || cloudStory || learning != null || Reminders.signaling
+        source.standbyTrial = if (KwsTrial.eligible(device.id, suppressed, playback, phase == Phase.STANDBY)) {
+            kwsTrials.getOrNull(if (prefs.getBoolean(KwsTrial.KEY, false)) 1 else 0)
+        } else null
     }
     private fun sync(){
         updateWakePolicy()
@@ -493,7 +546,7 @@ class Session: Service() {
         recommending=radio
         queue=subset?.filter { access.allows(it.category) } ?: songs.filter{it.category==item.category}
         if(selected?.uri!=item.uri || !restore){bookmark=0;length=0}
-        selected=item;status="";counted=false
+        selected=item;status="";playStart=PlayStart()
         val p=MediaPlayer()
         player=p;autoPlay=true
         promote()
@@ -550,9 +603,9 @@ class Session: Service() {
         if(story!=null){continueStory();return}
         if(asleep||clock.expired(now()))return
         if(player==null){
-            val wasCounted=counted
+            val previousStart=playStart
             selected?.let{play(it,remaining=queue.size,restore=true,subset=queue,radio=recommending)}
-            counted=wasCounted
+            playStart=previousStart
             return
         }
         autoPlay=true
@@ -561,7 +614,10 @@ class Session: Service() {
         if(am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="暂时不能播放";releasePlayer();promote();sync();return}
         volume()
         player?.start();playing=true;lastSave=now()
-        if(!counted){feedback(false);counted=true}
+        if(playStart.firstStart()){
+            selected?.let { UsageLog.get(this).started(it.category, it.uri) }
+            feedback(false)
+        }
         promote();sync()
     }
     fun pause(forVoice:Boolean=false){
@@ -1115,7 +1171,8 @@ class Session: Service() {
     }
     fun sleep(){
         if(asleep)return
-        asleep=true;counted=false;openPlayer=false;openHome=false
+        asleep=true;playStart=PlayStart();openPlayer=false;openHome=false
+        updateTime(true)
         clock.timer(now(),0)
         scanEpoch++
         pendingScan?.let{h.removeCallbacks(it)}

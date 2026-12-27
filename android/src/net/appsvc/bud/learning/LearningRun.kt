@@ -203,6 +203,7 @@ internal class LearningRun(
                 runCatching {
                     volume()
                     p.start()
+                    net.appsvc.bud.voice.UsageLog.get(host).started(song.category, song.uri)
                     display("正在播放儿歌")
                     // Leave time for the spoken activities even with a long local compilation.
                     if (enabled.size > 1) schedule(75_000L)

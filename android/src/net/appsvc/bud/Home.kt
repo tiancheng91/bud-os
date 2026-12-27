@@ -286,6 +286,7 @@ class Home : Activity(), ServiceConnection {
     override fun onUserInteraction(){
         super.onUserInteraction()
         panel?.touch()
+        if (panel == null) service?.childInput()
         if(service?.restricted!=true) { if(service?.asleep==true)activate(true) else service?.touch() }
         scheduleDim()
     }

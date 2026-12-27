@@ -5,7 +5,83 @@ import net.appsvc.bud.voice.ConversationPolicy
 import net.appsvc.bud.voice.SpeechEnvelope
 import net.appsvc.bud.voice.WakeBuffer
 
+import net.appsvc.bud.voice.KwsTrial
+import net.appsvc.bud.voice.KwsSilenceGate
+import net.appsvc.bud.voice.ActiveTime
+import net.appsvc.bud.voice.PlayStart
+import net.appsvc.bud.voice.splitHours
+import java.util.TimeZone
+import java.util.Calendar
+
+private fun testStandby() {
+    check(KwsTrial.eligible("d10",false,false,true))
+    check(!KwsTrial.eligible("generic",false,false,true))
+    check(!KwsTrial.eligible("d10",true,false,true))
+    check(!KwsTrial.eligible("d10",false,true,true))
+    check(!KwsTrial.eligible("d10",false,false,false))
+    val gate=KwsSilenceGate()
+    val quiet=ShortArray(320){900} // DC bias, no voice
+    val sound=ShortArray(320){if(it%2==0) 48 else -48}
+    val stats=KwsTrial(true)
+    fun frame(pcm:ShortArray)=gate.step(pcm).also { stats.count(it) }
+    repeat(75){check(frame(quiet)==0)}
+    repeat(90){check(frame(quiet)==-1)}
+    check(frame(sound)==30 && stats.skipped==60L && stats.frames==166L)
+    repeat(75){check(frame(quiet)==0)}
+    repeat(4){check(frame(quiet)==-1)}
+    check(frame(sound)==4 && stats.skipped==60L)
+    repeat(100){frame(quiet)}
+    gate.reset()
+    check(frame(sound)==0)
+    val full=ShortArray(320){if(it%2==0) Short.MAX_VALUE else Short.MIN_VALUE}
+    repeat(200){ check(frame(full)==0) }
+    val ring=WakeBuffer()
+    repeat(44){n->ring.append(ShortArray(320){n.toShort()})}
+    val history=ring.recent(30)
+    check(history.size==9600 && history.first()==14/32768f && history.last()==43/32768f)
+    check(ring.recent(3).first()==41/32768f)
+    ring.keyword()
+    check(ring.take().size==3200 && ring.recent(30).isEmpty())
+    println("PASS D10 standby gate, DC, hold, pre-roll, bypass and net frames")
+}
+
+private fun testActivity() {
+    val clock = ActiveTime()
+    var total = 0L
+    fun step(t:Long,on:Boolean,save:Boolean=false) = clock.update(t,t,on,save) { _,ms -> total+=ms }
+    check(step(0,false)==0L)
+    clock.browse(1000)
+    check(step(1000,false)==30000L)
+    step(5000,true)
+    step(9000,true,true)
+    step(15000,true)
+    step(35000,false)
+    check(total==34000L)
+    clock.browse(40000)
+    step(40000,false)
+    step(90000,false,true)
+    check(total==64000L)
+    step(100000,true)
+    step(120000,false)
+    step(130000,true)
+    step(140000,false)
+    check(total==94000L)
+    val token=PlayStart()
+    check(token.firstStart() && !token.firstStart() && PlayStart().firstStart())
+    val zone=TimeZone.getTimeZone("Asia/Shanghai")
+    val date=Calendar.getInstance(zone).apply {clear();set(2026,11,28,23,59,50)}
+    val parts=mutableListOf<Triple<Int,Int,Long>>()
+    splitHours(date.timeInMillis,25000L,zone) { at,hour,ms ->
+        date.timeInMillis=at
+        parts+=Triple(date.get(Calendar.DAY_OF_MONTH),hour,ms)
+    }
+    check(parts==listOf(Triple(28,23,10000L),Triple(29,0,15000L)))
+    println("PASS active time union, pause/resume, replay, expiry and local midnight")
+}
+
 fun main(){
+    testStandby()
+    testActivity()
     val input = QuietInput(8f,55f)
     fun tap(x:Float,time:Long):Boolean {
         input.start(x,5f,time)

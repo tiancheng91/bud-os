@@ -33,7 +33,7 @@ type DailyUsage struct {
 type Usage struct{ db *sql.DB }
 
 func OpenUsage(path string) (*Usage, error) {
-	db, err := Open(path, usageSchema)
+	db, err := Open(path, usageSchema+activitySchema)
 	if err != nil {
 		return nil, err
 	}

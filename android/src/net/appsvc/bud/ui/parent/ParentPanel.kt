@@ -5,6 +5,7 @@ import net.appsvc.bud.Home
 import net.appsvc.bud.access.window
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
+import net.appsvc.bud.voice.KwsTrial
 
 import android.Manifest
 import android.content.Intent
@@ -31,7 +32,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
         GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
         USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
-        SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
+        ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
         TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
     }
@@ -110,6 +111,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private var replies: ReplySettings? = null
     private val usage = UsagePage(home, this)
+    private val activityPage = ActivityPage(home, s)
     var usageDate: Long? = null
     private var historyOrigin = Page.VOICE
     private var volumes: ParentVolumes? = null
@@ -120,6 +122,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private fun reset() {
         usage.close()
+        activityPage.close()
         access.close()
         replies?.close()
         replies = null
@@ -165,6 +168,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun show(dest: Page) {
         if (!authorized || closed) return
+        if (dest == Page.DEVELOPER && s.device.id != "d10") return
         if (dest == Page.HISTORY && page != Page.HISTORY) historyOrigin = page
         if (dest == Page.USAGE && page != Page.HISTORY) usageDate = null
         if (dest == Page.BIRTHDAY && page != Page.BIRTHDAY) birthdayOrigin = page
@@ -196,6 +200,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             pad(margin, 2)
             when (page) {
                 Page.MAIN -> overview()
+                Page.DEVELOPER -> developer()
                 Page.ACCESS -> access.render(this)
                 Page.REPLIES -> ReplySettings(home, s).also { replies = it }.render(this) { show(Page.REPLIES) }
                 Page.SKILLS -> CompanionSettings(home,s) { show(page) }.show(this,
@@ -213,6 +218,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.GROWTH -> GrowthPage(home, this@ParentPanel).render(this)
                 Page.LESSON_CACHE -> learning.cache(this)
                 Page.USAGE -> usage.render(this)
+                Page.ACTIVITY -> activityPage.render(this)
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power.render(this)
                 Page.SCREEN -> power.display(this)
@@ -277,6 +283,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             item(R.drawable.u_sparkles, "启蒙与成长", "陪我学、成长记录") { show(Page.LEARNING) }
             item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
             item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
+            item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
             item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
         }
         note("内容与设备")
@@ -290,8 +297,33 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
             item(R.drawable.u_lock, "安全与系统") { show(Page.SYSTEM) }
+            if (s.device.id == "d10") item(R.drawable.u_settings, "开发者选项", "唤醒对比") { show(Page.DEVELOPER) }
         }
         action("锁定并返回首页", onClick = ::leave)
+    }
+
+    private fun LinearLayout.developer() {
+        val enabled = flag(KwsTrial.KEY)
+        card {
+            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled) {
+                set(KwsTrial.KEY, !enabled)
+                refreshSettings()
+            }
+            note("仅在待机时生效。安静 1.5 秒后暂停唤醒词推理，听到声音时补入最多 0.6 秒音频。麦克风仍开着，轻声或远处呼唤可能漏听。")
+        }
+        note("待机对比 · 本次服务运行期间")
+        card {
+            for (trial in s.kwsTrials) {
+                val total = trial.frames
+                val percent = if (total == 0L) "—" else "${trial.skipped*100/total}%"
+                val mode = if (trial.enabled) "开启" else "关闭"
+                put(label("门控$mode", bold = true))
+                note("待机 ${total/50} 秒　跳过 $percent　命中 ${trial.hits} 次")
+            }
+            action("清零两组统计") { s.clearKwsTrials(); refreshSettings() }
+        }
+        if (!flag("mic")) note("本地语音唤醒未开启。请先到「唤醒与休眠」开启。")
+        note("退出家长中心后，在相同环境下分别测试。播放和对话不计入。跳过比例已扣除补入的音频，不代表省电比例。")
     }
 
     fun external(vararg actions: String) {

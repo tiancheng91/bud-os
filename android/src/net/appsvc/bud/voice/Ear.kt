@@ -17,6 +17,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     @Volatile private var mode = "wake"
     @Volatile private var record: AudioRecord? = null
     @Volatile var suppressWake=false
+    @Volatile var standbyTrial: KwsTrial? = null
     private fun attach(create:()->AudioEffect?):AudioEffect? {
         val effect=runCatching(create).getOrNull() ?: return null
         if(runCatching{effect.enabled || effect.setEnabled(true)==AudioEffect.SUCCESS}.getOrDefault(false))return effect
@@ -106,6 +107,8 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             var muted=false
             var activeId=0L
             var responseFrames=0
+            val silence = if (device.id == "d10") KwsSilenceGate() else null
+            var previousTrial: KwsTrial? = null
             var previousMode=""
             var previousId=0L
             while(alive.get()) {
@@ -122,6 +125,11 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                 if((previousMode!=state || previousId!=id) && (state=="wake" || state=="interrupt")){
                     tail.clear()
                     kws.reset(stream)
+                }
+                val trial = if (state=="wake" && !suppressWake && storyReply==null) standbyTrial else null
+                if (previousTrial !== trial) {
+                    silence?.reset()
+                    previousTrial = trial
                 }
                 previousMode=state
                 previousId=id
@@ -145,6 +153,22 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             continue
                         }
                         muted=false
+                        if (trial != null) {
+                            val replay = if (trial.enabled && silence != null) silence.step(frame) else 0
+                            trial.count(replay)
+                            if (replay < 0) {
+                                tail.append(frame)
+                                continue
+                            }
+                            if (replay > 0) {
+                                // A long silence separates utterances. Never decode an old
+                                // partial keyword across that gap or replay into the VAD.
+                                if (replay == 30) kws.reset(stream)
+                                val prefix = tail.recent(replay)
+                                stream.acceptWaveform(prefix,16000)
+                                prefix.fill(0f)
+                            }
+                        }
                         tail.append(frame)
                         for(i in frame.indices) samples[i]=frame[i]/32768f
                         stream.acceptWaveform(samples,16000)
@@ -153,6 +177,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                             if(kws.getResult(stream).keyword.isNotEmpty()){
                                 kws.reset(stream)
                                 if(!claimKeyword(state,id))break
+                                trial?.hit()
                                 tail.keyword()
                                 if(state=="interrupt")signal("interrupt",null,id)
                                 else signal("wake",null,null)
