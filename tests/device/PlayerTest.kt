@@ -253,6 +253,9 @@ class PlayerTest:Instrumentation() {
             db.updateTags(uri,"芽芽专辑","","","双语")
             db.songs().single{it.uri==uri}.also{check(it.language=="双语"&&it.scene=="磨耳朵")}
         }
+        // Keep the disposable playback fixture independent of wall time and Wi-Fi.
+        ctx.getSharedPreferences("bud",0).edit().putBoolean("access.enabled",false)
+            .putBoolean("access.wifi",false).commit()
         val screen=startActivitySync(Intent(ctx,Home::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         check(ctx.bindService(Intent(ctx,Session::class.java),conn,Context.BIND_AUTO_CREATE))
         check(latch.await(25,TimeUnit.SECONDS))

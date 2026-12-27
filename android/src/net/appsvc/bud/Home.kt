@@ -3,7 +3,7 @@ package net.appsvc.bud
 
 import net.appsvc.bud.device.DeviceProfile
 import net.appsvc.bud.access.AccessSchedule
-import net.appsvc.bud.access.window
+import net.appsvc.bud.ui.child.SleepPage
 import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.ui.child.BudView
 import net.appsvc.bud.power.BudAdmin
@@ -356,10 +356,9 @@ class Home : Activity(), ServiceConnection {
         val v=Viewport(root.width,root.height,resources.displayMetrics.density)
         if(s.restricted || page==Page.LEARNING && !s.access.lessons) page=Page.HOME
         val mode=when{
-            s.restricted && dimmed->"dark"
+            dimmed->"dark"
             s.restricted->"rest"
             s.asleep->"sleep"
-            dimmed->"dark"
             s.story!=null->"story"
             s.learning!=null->"lesson"
             s.cloudStory->"narration"
@@ -368,6 +367,8 @@ class Home : Activity(), ServiceConnection {
         }
         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
+        if ((mode=="sleep" || mode=="rest") && lastScreen==mode && root.childCount>0 &&
+            root.getChildAt(0).measuredWidth==root.width && root.getChildAt(0).measuredHeight==root.height) return
         if(mode=="dark" && lastScreen==mode)return
         if((mode=="chat" || mode=="narration") && lastScreen==mode && dialogPage!=null){dialogPage?.update();return}
         if(mode==Page.LIBRARY.name && catalog!=null){catalog?.refresh();return}
@@ -375,28 +376,7 @@ class Home : Activity(), ServiceConnection {
         val old=lastSong
         val song=s.selected
         val view=when(mode){
-            "rest"->LinearLayout(this).apply {
-                orientation=LinearLayout.VERTICAL
-                gravity=Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#122c32"))
-                addView(TextView(this@Home).apply {
-                    text="芽芽休息啦\n"+s.prefs.window().label+" 可以玩"
-                    textSize=19f
-                    gravity=Gravity.CENTER
-                    setTextColor(Color.parseColor("#deeee2"))
-                })
-                addView(Button(this@Home).apply {
-                    text="家长中心"
-                    setOnClickListener { parents() }
-                })
-            }
-            "sleep"->TextView(this).apply{
-                setBackgroundColor(Color.BLACK)
-                setTextColor(Color.parseColor("#9facaa"))
-                gravity=Gravity.CENTER
-                text="已休眠 · 麦克风已关\n点一下唤醒"
-                setOnClickListener{clearDim();activate(true)}
-            }
+            "rest","sleep"->SleepPage(this,s,v).build { clearDim();activate(true) }
             "dark"->View(this).apply{
                 setBackgroundColor(Color.BLACK)
                 contentDescription="点按恢复亮度"

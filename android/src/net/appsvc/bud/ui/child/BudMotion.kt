@@ -4,7 +4,7 @@ import kotlin.random.Random
 
 /** Time-based motion. A still pose has no frame clock. All times are uptime in ms. */
 internal class BudMotion(private val random: Random = Random.Default) {
-    enum class Mood { IDLE, MUSIC, LISTEN, THINK, TALK, DROWSY }
+    enum class Mood { IDLE, MUSIC, LISTEN, THINK, TALK, DROWSY, SLEEP }
     private enum class Action(val duration: Int) {
         BLINK(210), TILT(1560), LEAF(960), SWAY(1840), TAP(520)
     }
@@ -22,6 +22,13 @@ internal class BudMotion(private val random: Random = Random.Default) {
     var mouth = 1f
         private set
     var eyes = 1f
+        private set
+
+    var tuck = 0f
+        private set
+    var breath = 0f
+        private set
+    var yawn = 0f
         private set
 
     private var action: Action? = null
@@ -47,10 +54,14 @@ internal class BudMotion(private val random: Random = Random.Default) {
         fromLeaf = leaf
         fromEyes = eyes
         mood = next
+        tuck = 0f
+        breath = 0f
+        yawn = 0f
         action = null
         started = now
         transition = when {
             !animate -> 0
+            next == Mood.SLEEP -> 2200
             next == Mood.DROWSY -> 1050
             next == Mood.LISTEN -> 430
             next == Mood.THINK -> 880
@@ -95,6 +106,25 @@ internal class BudMotion(private val random: Random = Random.Default) {
             }
         }
         val elapsed = (now - started).coerceAtLeast(0)
+        if (mood == Mood.SLEEP) {
+            // Close the eyes first, let the blanket follow the nod, then settle.
+            val t = if (animate && transition > 0) elapsed.toFloat() else 10200f
+            val nod = ease((t - 620f) / 1580f)
+            closed = ease((t - 280f) / 950f)
+            yawn = pulse(t / 1500f, .44f, .5f)
+            mouth = 0f
+            tuck = ease((t - 980f) / 1220f)
+            val cycle = ((t - 2200f).coerceAtLeast(0f) % 4000f) / 4000f
+            breath = if (t < 10200f) pulse(cycle, .42f, .58f) else 0f
+            tilt = -8f * nod + 2f * yawn
+            lift = 13f * nod - 5f * yawn - 2.6f * breath
+            leaf = -13f * ease((t - 850f) / 1350f) + 5f * yawn + 2f * breath
+            return when {
+                t < 2200f -> 50L
+                t < 10200f -> 125L
+                else -> -1L
+            }
+        }
         val moving = animate && elapsed < transition
         val f = if (moving) ease(elapsed.toFloat() / transition) else 1f
         val listening = mood == Mood.LISTEN

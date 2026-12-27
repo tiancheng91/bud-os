@@ -25,6 +25,8 @@ internal class BudView(
     companion object { const val TAG = "bud-mascot" }
 
     private val pose = BudMotion()
+    private var night: NightScene? = null
+    private var enteredSleep = false
     private var active = false
     private var enabledMotion = false
     private var base = Mood.IDLE
@@ -52,11 +54,12 @@ internal class BudView(
     fun display(value: Mood) {
         if (base == value) return
         base = value
+        if (value == Mood.SLEEP) night = NightScene()
         change()
     }
 
     fun doze(value: Boolean) {
-        if (value == drowsy) return
+        if (base == Mood.SLEEP || value == drowsy) return
         drowsy = value
         change()
     }
@@ -97,8 +100,9 @@ internal class BudView(
         } else if (!active) {
             active = true
             enabledMotion = motion && context.allowsMotion()
-            val animateOnEntry = base == Mood.LISTEN || base == Mood.TALK || base == Mood.THINK
+            val animateOnEntry = (base == Mood.SLEEP && !enteredSleep) || base == Mood.LISTEN || base == Mood.TALK || base == Mood.THINK
             pose.enter(if (drowsy) Mood.DROWSY else base, SystemClock.uptimeMillis(), enabledMotion && animateOnEntry)
+            if (base == Mood.SLEEP) enteredSleep = true
             restart()
         }
     }
@@ -125,15 +129,18 @@ internal class BudView(
     }
 
     override fun onDraw(c: Canvas) {
-        val scale = minOf(width/268f, height/264f)
+        val sleeping = base == Mood.SLEEP
+        val scale = if (sleeping) minOf(width/360f, height/304f) else minOf(width/268f, height/264f)
         c.save()
         c.translate((width-260*scale)/2f, (height-255*scale)/2f)
         c.scale(scale, scale)
         paint.style = Paint.Style.FILL
         paint.color = 0x3837773f
         c.drawOval(38f,225f,220f,247f,paint)
+        if (sleeping) night?.sky(c)
+        c.save()
         c.rotate(-6f,130f,135f)
-        body.draw(c)
+        if (!sleeping) body.draw(c)
         c.translate(0f,pose.lift)
         c.rotate(pose.tilt,130f,150f)
         head.draw(c)
@@ -147,7 +154,10 @@ internal class BudView(
         eye(c,98f)
         eye(c,163f)
         paint.color = 0xff282e32.toInt()
-        if (pose.mouth < .28f) {
+        if (sleeping && pose.yawn > .12f) {
+            val h = 3f + 8f * pose.yawn
+            c.drawOval(124f,151f-h,137f,151f+h,paint)
+        } else if (pose.mouth < .28f) {
             arc(c,130.5f,148f,12f,9f,4f)
         } else {
             c.save()
@@ -158,13 +168,15 @@ internal class BudView(
             c.restore()
         }
         c.restore()
+        if (sleeping) night?.blanket(c, pose.tuck, pose.breath)
+        c.restore()
     }
 
     private fun eye(c: Canvas, x: Float) {
         paint.color = 0xff282e32.toInt()
         val open = 1f - pose.closed
         if (open < .23f) {
-            arc(c,x,133f,9f,if (pose.mood == Mood.DROWSY) 9f else -10f,4f)
+            arc(c,x,133f,9f,if (pose.mood == Mood.DROWSY || pose.mood == Mood.SLEEP) 9f else -10f,4f)
         } else {
             val half = 12f * open * pose.eyes
             c.drawOval(x-8,132-half,x+8,132+half,paint)
