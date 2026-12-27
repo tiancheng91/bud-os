@@ -17,6 +17,11 @@ import (
 
 // Compare the actual provider request, without claiming a server cache hit.
 func TestAppendOnlyPrefix(t *testing.T) {
+	t.Run("auto", func(t *testing.T) { verifyPrefix(t, true) })
+	t.Run("long", func(t *testing.T) { verifyPrefix(t, false) })
+}
+
+func verifyPrefix(t *testing.T, auto bool) {
 	type request struct {
 		Messages []json.RawMessage
 		Tools    json.RawMessage
@@ -61,7 +66,9 @@ func TestAppendOnlyPrefix(t *testing.T) {
 			t.Fatalf("turn %d: changed tool or system prefix", i)
 		}
 		expected := 2 * i
-		if i > 16 {
+		if auto && i > 12 {
+			expected = 2 * (5 + (i-13)%8)
+		} else if !auto && i > 16 {
 			expected = 2*(i-12) + 1
 		}
 		if len(current) != expected {
@@ -73,7 +80,18 @@ func TestAppendOnlyPrefix(t *testing.T) {
 			}
 		}
 		last = current
-		window.Add(providers.Exchange{Question: question, Answer: answer.String()}, model.Summarize)
+		pair := providers.Exchange{Question: question, Answer: answer.String()}
+		if auto {
+			window.AddAuto(pair, time.Now())
+			if window.pending != nil || summary != "" {
+				t.Fatal("unexpected auto summary")
+			}
+			if i >= 12 && (i-12)%8 == 0 {
+				last = nil
+			}
+			continue
+		}
+		window.Add(pair, model.Summarize)
 		if i != 16 && i != 28 {
 			if window.pending != nil {
 				t.Fatalf("unexpected summary at %d", i)

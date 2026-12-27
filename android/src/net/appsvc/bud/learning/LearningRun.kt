@@ -55,7 +55,7 @@ internal class LearningRun(
     val visualOnly get() = !prefs.getBoolean(LearningPrefs.VOICE, false) && "nursery" !in enabled
 
     fun start(skill: String) {
-        val skills = LearningPrefs.enabled(prefs)
+        val skills = host.childSkills
         enabled = if (skill.isBlank()) skills else skills.intersect(setOf(skill))
         main.postDelayed(end, (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
         if (host.songs.none { it.category == 0 }) enabled = enabled - "nursery"

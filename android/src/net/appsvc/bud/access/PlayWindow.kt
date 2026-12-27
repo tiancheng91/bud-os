@@ -33,15 +33,24 @@ internal data class PlayWindow(val start: Int = 420, val end: Int = 1200, val en
 
 internal data class MediaAccess(
     val kids: Boolean = true, val music: Boolean = true,
-    val stories: Boolean = true, val lessons: Boolean = true
+    val stories: Boolean = true, val lessons: Boolean = true, val cloud: Boolean = false
 ) {
     fun allows(category: Int) = when (category) {
         0 -> kids
         1 -> music
         2 -> stories
         3 -> lessons
+        4 -> cloud
         else -> false
     }
-    fun shelf(category: Int, cloud: Boolean) = category in 0..2 &&
+    val local get() = kids || music || stories
+    val storyTitle get() = when {
+        stories && cloud -> "故事"
+        cloud -> "云故事"
+        stories -> "本地故事"
+        else -> ""
+    }
+    fun childSkill(skill: String) = lessons && (skill != "nursery" || kids)
+    fun shelf(category: Int) = category in 0..2 &&
         (allows(category) || category == 2 && cloud)
 }

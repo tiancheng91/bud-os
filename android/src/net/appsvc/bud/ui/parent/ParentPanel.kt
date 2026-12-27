@@ -109,6 +109,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     private var replies: ReplySettings? = null
+    private val usage = UsagePage(home, this)
+    var usageDate: Long? = null
+    private var historyOrigin = Page.VOICE
     private var volumes: ParentVolumes? = null
     fun refreshVolume() = volumes?.refresh()
     fun onRestricted() {
@@ -116,6 +119,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     private fun reset() {
+        usage.close()
         access.close()
         replies?.close()
         replies = null
@@ -141,7 +145,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             Page.MAIN -> leave()
             Page.POWER -> show(powerOrigin)
             Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
-            Page.REPLIES, Page.KEY, Page.HISTORY -> show(Page.VOICE)
+            Page.HISTORY -> show(historyOrigin)
+            Page.REPLIES, Page.KEY -> show(Page.VOICE)
             Page.TAGS, Page.TRANSFER -> show(Page.LIBRARY)
             else -> show(Page.MAIN)
         }
@@ -160,6 +165,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun show(dest: Page) {
         if (!authorized || closed) return
+        if (dest == Page.HISTORY && page != Page.HISTORY) historyOrigin = page
+        if (dest == Page.USAGE && page != Page.HISTORY) usageDate = null
         if (dest == Page.BIRTHDAY && page != Page.BIRTHDAY) birthdayOrigin = page
         if (dest == Page.POWER && (page == Page.VOICE || page == Page.MAIN)) powerOrigin = page
         reset()
@@ -205,7 +212,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.TOPICS -> learning.topics(this)
                 Page.GROWTH -> GrowthPage(home, this@ParentPanel).render(this)
                 Page.LESSON_CACHE -> learning.cache(this)
-                Page.USAGE -> UsagePage(home).render(this)
+                Page.USAGE -> usage.render(this)
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power.render(this)
                 Page.SCREEN -> power.display(this)
@@ -219,7 +226,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.TAGS -> library.tags(this)
                 Page.TRANSFER -> library.transfer(this)
                 Page.KEY -> voice.key(this)
-                Page.HISTORY -> voice.history(this)
+                Page.HISTORY -> voice.history(this, if (historyOrigin == Page.USAGE) usageDate else null)
             }
             gap(16)
         }

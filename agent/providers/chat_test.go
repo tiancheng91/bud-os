@@ -139,3 +139,19 @@ func TestSkillPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestCompanionConstraints(t *testing.T) {
+	if len([]rune(budPrompt)) > 300 || deviceHelp("月亮是什么颜色") != "" {
+		t.Fatal("unrelated device help in ordinary conversation")
+	}
+	for _, phrase := range []string{"五岁以下", "先安慰", "首句切题", "不主动出题", "不编造共同经历", "查询不点播", "不代改家长设置", "不能代替看护"} {
+		if !strings.Contains(budPrompt, phrase) {
+			t.Error(phrase)
+		}
+	}
+	for q, want := range map[string]string{"倒计时怎么用": "10秒至24小时", "能设几个提醒": "最多5条", "关掉儿歌": "保留进度", "音量": "实际百分比", "讲故事": "本地分类"} {
+		if !strings.Contains(deviceHelp(q), want) {
+			t.Error(q)
+		}
+	}
+}

@@ -18,7 +18,7 @@ func TestPrompts(t *testing.T) {
 		}
 	}
 	p, _ := New("", "")
-	if p.Hint("学英语") != "" || !strings.Contains(p.Base(), "关闭") || p.Enabled("storybook") {
+	if p.Hint("学英语") != "" || !strings.Contains(p.Base(), "关闭") || !strings.Contains(p.Base(), "已关闭云故事") || p.Enabled("storybook") {
 		t.Fatal("opt-out")
 	}
 }

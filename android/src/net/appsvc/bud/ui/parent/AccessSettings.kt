@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
+import net.appsvc.bud.parent.ParentKey
 import net.appsvc.bud.access.AccessSchedule
 import net.appsvc.bud.access.PlayWindow
 import net.appsvc.bud.access.window
@@ -58,16 +59,20 @@ internal class AccessSettings(home: Home, private val s: Session, private val pa
         note("按设备本地时间执行。到点停播、关麦，保留家长入口和已设提醒。下次开放不会自动续播。")
         note("允许孩子使用的内容")
         card {
-            listOf("儿歌", "音乐", "本地故事", "陪我学").forEachIndexed { index, title ->
+            listOf("儿歌", "音乐", "本地故事", "陪我学", "云故事").forEachIndexed { index, title ->
                 val on = s.access.allows(index)
                 item(if (index < 2) R.drawable.u_music else R.drawable.u_book, title, checked = on) {
+                    if (index == 4 && !on && ParentKey(home).fingerprint == null) {
+                        toast("请先在 AI 语音与对话中保存 DeepSeek 密钥")
+                        return@item
+                    }
                     set("media.$index", !on)
                     s.mediaChanged()
                     panel.refreshSettings()
                 }
             }
             note("关闭后立即停止该类内容，并从曲库、收藏和语音点播中隐藏。文件和收藏记录会保留。")
-            item(R.drawable.u_book, "芽芽讲故事", "单独授权") { panel.show(ParentPanel.Page.VOICE) }
+            note("云故事由芽芽联网现编、朗读，会产生费用。点选和语音点播共用此开关。")
         }
     }
 }

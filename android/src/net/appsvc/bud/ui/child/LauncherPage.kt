@@ -71,7 +71,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         setBackgroundColor(color(cream))
         layer(line(wide).apply {
             put(scene(),viewport.heroWidth,heroHeight)
-            fill(if(baby) simple() else choose())
+            fill(if(!session.access.local) onlineOrLearning() else if(baby) simple() else choose())
         })
         layer(statusBar(),MATCH_PARENT,viewport.header,Gravity.TOP)
     }
@@ -193,6 +193,15 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
             if(!paused && !session.asleep)home.player()
         }
     }
+    private fun onlineOrLearning() = lower().apply {
+        fill(label("你好，我是芽芽",if(small) 19 else 26))
+        if (session.access.cloud) {
+            put(chip(R.drawable.u_book,"云故事","#534180","#e8e3fa"){home.library(2)},MATCH_PARENT,touch)
+            space(dp(10))
+        }
+        if (session.canLearn) put(chip(R.drawable.u_sparkles,"陪我学",ink,"#ffe199"){home.learning()},MATCH_PARENT,touch)
+        space(dp(10))
+    }
     private fun simple() = lower().apply {
         fill(line().apply {
             put(label(song?.title?:"你好，我是芽芽",if(small)20 else 27))
@@ -211,7 +220,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
             if (session.access.kids) {
                 put(View(home).apply{setBackgroundColor(color("#cad4c9"))},dp(1),dp(17))
                 fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
-            } else if (session.access.lessons) fill(chip(R.drawable.u_sparkles,"陪我学"){home.learning()})
+            } else if (session.canLearn) fill(chip(R.drawable.u_sparkles,"陪我学"){home.learning()})
             else if(session.firstShelf==null) fill(label("请家长开启内容",15,muted))
         })
     }
@@ -226,12 +235,13 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                     background=box(colors[i],if(small)16 else 22)
                     pad(dp(5),dp(7))
                     fill(icon(covers[i]))
-                    put(label(categories[i],if(small)15 else 19,inks[i]))
-                    tap(categories[i]){home.library(i)}
+                    val title = if(i==2) session.access.storyTitle else categories[i]
+                    put(label(title,if(small)15 else 19,inks[i]))
+                    tap(title){home.library(i)}
                 })
             }
             if (childCount==0) {
-                if(session.access.lessons) fill(chip(R.drawable.u_sparkles,"陪我学"){home.learning()})
+                if(session.canLearn) fill(chip(R.drawable.u_sparkles,"陪我学"){home.learning()})
                 else fill(label("请家长开启内容",15,muted))
             }
         },1.55f)
@@ -241,7 +251,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                     fill(chip(R.drawable.u_sparkles,"推荐歌单",accent="#c9801a"){home.library(LibraryPage.RECOMMENDED)})
                     put(View(home).apply{setBackgroundColor(color("#d4d9ca"))},dp(1),dp(19))
                 }
-                if (session.access.kids || session.access.music || session.access.stories)
+                if (session.access.local)
                     fill(chip(R.drawable.u_liked,"收藏",accent="#ed735f"){home.library(3)})
             },.95f)
         } else space(dp(9))

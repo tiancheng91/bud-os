@@ -25,12 +25,17 @@ internal class VoiceSettings(
 
     private var password: EditText? = null
 
+    private val dates = RecordDates(home,true)
+    private var request = 0
+
     fun clearInput() {
+        dates.close()
+        request++
         password?.text?.clear()
         password = null
     }
 
-    fun history(body: LinearLayout) = with(body) {
+    fun history(body: LinearLayout, initial: Long?) = with(body) {
         home.window.addFlags(FLAG_SECURE)
         val log = s.conversations
         card {
@@ -39,41 +44,58 @@ internal class VoiceSettings(
                 panel.refreshSettings()
             }
         }
-        note("仅在本机加密保留最近 50 轮。只存识别文字、回答或操作结果，不保存录音。关闭后停止新增，已保存的记录可手动清空。")
+        note("本机加密保留近 30 天的提问、最终回答或操作结果。无录音、提示词或模型上下文。关闭后停止新增，旧记录仍按期清理。")
         val entries = line()
-        put(entries)
-        entries.note("正在读取…")
-        log.recent { turns ->
-            if (!panel.isCurrent(Page.HISTORY) || !entries.isAttachedToWindow) return@recent
+        val clear = line()
+        val cursors = mutableListOf(0L)
+        fun load(date: String) {
+            val token = ++request
             entries.removeAllViews()
-            if (turns == null || log.failed) entries.note("部分记录未能保存或读取，请检查设备存储和安全设置。")
-            if (turns != null && turns.isEmpty()) entries.note("还没有对话记录")
-            if (turns == null || turns.isNotEmpty()) {
-                val clear = line()
-                entries.put(clear)
-                clear.action("清空记录") {
-                    clear.removeAllViews()
-                    clear.note("清空后无法恢复。")
-                    clear.action("确认清空") {
-                        clear.removeAllViews()
-                        log.clear { ok ->
-                            if (panel.isCurrent(Page.HISTORY) && entries.isAttachedToWindow) {
-                                if (!ok) toast("清空失败，请重试")
-                                panel.refreshSettings()
-                            }
-                        }
+            entries.note("正在读取…")
+            log.page(date,cursors.last()) { page ->
+                if (token != request || !panel.isCurrent(Page.HISTORY) || !entries.isAttachedToWindow) return@page
+                entries.removeAllViews()
+                if (page == null || log.failed) entries.note("部分记录未能保存或读取，请检查设备存储和安全设置。")
+                if (page == null) return@page
+                if (page.turns.isEmpty()) entries.note("还没有对话记录")
+                if (cursors.size > 1) entries.action("上一页") {
+                    cursors.removeAt(cursors.lastIndex)
+                    load(date)
+                }
+                val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA)
+                page.turns.forEach { turn ->
+                    entries.card {
+                        note(time.format(java.util.Date(turn.at)))
+                        put(label(turn.question, bold = true).apply { pad(5, 4) })
+                        put(label("芽芽  " + turn.response, font - 1, green).apply { pad(5, 10) })
                     }
-                    clear.action("取消") { panel.refreshSettings() }
+                }
+                if (page.next > 0) entries.action("下一页") {
+                    cursors.add(page.next)
+                    load(date)
                 }
             }
-            val format = java.text.SimpleDateFormat("MM月dd日 HH:mm", java.util.Locale.CHINA)
-            turns?.forEach { turn ->
-                entries.card {
-                    note(format.format(java.util.Date(turn.at)))
-                    put(label(turn.question, bold = true).apply { pad(5, 4) })
-                    put(label("芽芽  " + turn.response, font - 1, green).apply { pad(5, 10) })
+        }
+        dates.attach(body,initial) { date, _ ->
+            cursors.clear()
+            cursors.add(0L)
+            load(date)
+        }
+        put(entries)
+        put(clear)
+        clear.action("清空记录") {
+            clear.removeAllViews()
+            clear.note("清空所有日期的问答后无法恢复。每日用量不受影响。")
+            clear.action("确认清空") {
+                clear.removeAllViews()
+                log.clear { ok ->
+                    if (panel.isCurrent(Page.HISTORY) && entries.isAttachedToWindow) {
+                        if (!ok) toast("清空失败，请重试")
+                        panel.refreshSettings()
+                    }
                 }
             }
+            clear.action("取消") { panel.refreshSettings() }
         }
     }
 
@@ -119,28 +141,18 @@ internal class VoiceSettings(
         card {
             val mode = VoiceProfile.mode(prefs)
             gap(8)
-            choices(listOf("仅本轮", "最近两轮", "长对话"), VoiceProfile.modes.indexOf(mode)) {
+            choices(listOf("仅本轮", "最近两轮", "自动", "长对话"), VoiceProfile.modes.indexOf(mode)) {
                 prefs.edit().putString(VoiceProfile.CONTEXT, VoiceProfile.modes[it]).apply()
                 s.resetVoice()
                 panel.refreshSettings()
             }
             note(when (mode) {
                 "off" -> "只发送本轮问题和必要规则。追问时需要把话题说完整。"
+                "auto" -> "聊满 12 轮保留最近 4 轮，太长会提前精简。间隔 10 分钟重新开始，不请求摘要。"
                 "long" -> "保留更多问答，长对话会另行请求摘要，可能增加费用。"
                 else -> "最多带上最近两轮完整问答，过长时少带，不请求摘要。"
             })
             note("切换会清空当前上下文。下方的对话记录仅存本机，不会发给模型。")
-        }
-        card {
-            item(R.drawable.u_book, "允许芽芽讲故事", checked = flag(VoiceProfile.CLOUD)) {
-                if (!flag(VoiceProfile.CLOUD) && !saved) toast("请先保存 DeepSeek 密钥")
-                else {
-                    set(VoiceProfile.CLOUD, !flag(VoiceProfile.CLOUD))
-                    s.resetVoice()
-                    panel.refreshSettings()
-                }
-            }
-            note("每次联网现编一篇，无需开麦。可能占用较多 AI 语音生成额度。")
         }
         card {
             item(R.drawable.u_book, "对话记录", if (s.conversations.enabled) "保存中" else "未开启") {
@@ -163,6 +175,7 @@ internal class VoiceSettings(
             input.text.clear()
             set(VoiceProfile.ONLINE, false)
             set(VoiceProfile.CLOUD, false)
+            s.mediaChanged()
             set(LearningPrefs.VOICE, false)
             set(LearningPrefs.AI, false)
             s.resetVoice()

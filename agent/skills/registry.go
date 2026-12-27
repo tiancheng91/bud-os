@@ -74,6 +74,9 @@ func (p Profile) Story(stage string) string {
 // Base is stable across questions. Parent restrictions stay at system priority.
 func (p Profile) Base() string {
 	base := hints[p.band]
+	if !p.Enabled("storybook") {
+		base += "家长已关闭云故事，不编讲故事、不推荐此入口。"
+	}
 	for _, rule := range []struct{ id, title string }{{"english", "英语启蒙"}, {"speak", "学说话"}, {"why", "十万个为什么"}} {
 		if !p.Enabled(rule.id) {
 			base += "家长已关闭「" + rule.title + "」专项教学，保持日常中文聊天。"

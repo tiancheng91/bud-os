@@ -86,8 +86,8 @@ func TestUsageDaysAndBilling(t *testing.T) {
 	}
 	var count int
 	checkUsage(t, u.db.QueryRow("SELECT count(*) FROM daily").Scan(&count))
-	if count != 2 {
-		t.Fatalf("pruning left %d dates", count)
+	if count != 3 {
+		t.Fatalf("query removed older dates: %d", count)
 	}
 	// All UI fields are present, even for days without receipts.
 	encoded, err := json.Marshal(days[1])
@@ -119,5 +119,30 @@ func TestUsageConcurrent(t *testing.T) {
 	checkUsage(t, err)
 	if days[0] != (DailyUsage{Day: day, Uncached: 240, Cached: 100, Output: 140}) {
 		t.Fatal(days[0])
+	}
+}
+
+func TestUsageRetainedAcrossYears(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage.db")
+	u, err := OpenUsage(path)
+	checkUsage(t, err)
+	checkUsage(t, u.Add("2024-02-29", "llm", 100, 200, 10))
+	checkUsage(t, u.Add("2034-03-01", "turn", 1, 0, 0))
+	_, err = u.Recent("2034-03-01")
+	checkUsage(t, err)
+	checkUsage(t, u.Close())
+	u, err = OpenUsage(path)
+	checkUsage(t, err)
+	defer u.Close()
+	checkUsage(t, u.Add("2024-02-29", "llm", 5, 6, 7))
+	page, err := u.Recent("2024-03-01")
+	checkUsage(t, err)
+	if page[1] != (DailyUsage{Day: "2024-02-29", Uncached: 105, Cached: 206, Output: 17}) {
+		t.Fatal(page[1])
+	}
+	var n int
+	checkUsage(t, u.db.QueryRow("SELECT count(*) FROM daily").Scan(&n))
+	if n != 2 {
+		t.Fatal(n)
 	}
 }

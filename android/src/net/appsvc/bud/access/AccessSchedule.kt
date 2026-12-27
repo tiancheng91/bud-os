@@ -18,7 +18,7 @@ internal fun SharedPreferences.window() = PlayWindow(
 
 internal fun SharedPreferences.mediaAccess() = MediaAccess(
     getBoolean("media.0", true), getBoolean("media.1", true),
-    getBoolean("media.2", true), getBoolean("media.3", true)
+    getBoolean("media.2", true), getBoolean("media.3", true), getBoolean("media.4", false)
 )
 
 internal object AccessSchedule {

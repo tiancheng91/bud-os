@@ -24,6 +24,25 @@ import (
 //go:embed bud.txt
 var budPrompt string
 
+// Append device help only for relevant turns. Authorization always uses the
+// original utterance, before any help text or teaching hints are attached.
+func deviceHelp(q string) string {
+	var help string
+	for _, key := range []string{"提醒", "闹钟", "定时", "倒计时", "计时", "叫醒", "准时"} {
+		if strings.Contains(q, key) {
+			help += "提醒由家长开启，每次一条，支持纯计时、10秒至24小时倒计时、今天、明天或下个明确时刻。最多5条，同一事项同一时间不重复。查看报数量和最近一条，取消不明请家长选。登记成功才算设好。只响一次，先轻响再播报，语音未就绪只轻响。随媒体音量，静音可能听不到，省电或强停可能延迟漏响。不定时停歌、不建系统闹钟。"
+			break
+		}
+	}
+	for _, key := range []string{"听", "歌", "音乐", "故事", "播", "放", "音量", "大声", "小声", "静音", "关掉", "退出", "停", "继续", "换", "下一首", "上一首"} {
+		if strings.Contains(q, key) {
+			help += "音乐、儿歌、播放故事各找对应本地分类。播放中“关掉儿歌”“退出播放”暂停并保留进度，“不要停”不暂停。点播就绪才简短确认，切歌、暂停、继续成功时安静，音量只报实际百分比，失败简述原因。"
+			break
+		}
+	}
+	return help
+}
+
 type Exchange struct{ Question, Answer string }
 type Execute func(id string, a tools.Action) (string, error)
 type LLM interface {
@@ -65,7 +84,7 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 		msgs = append(msgs, fantasy.NewUserMessage(h.Question), fantasy.Message{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{fantasy.TextPart{Text: h.Answer}}})
 	}
 	// The suffix is transient. Keep it out of the history, summary and tool routing.
-	if hint := f.Profile.Hint(prompt); hint != "" {
+	if hint := deviceHelp(prompt) + f.Profile.Hint(prompt); hint != "" {
 		prompt = "本轮示范方式：" + hint + "\n本轮原话：" + prompt
 	}
 	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: prompt, Messages: msgs, OnTextDelta: func(_, s string) error { return delta(s) }})

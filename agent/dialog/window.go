@@ -16,6 +16,7 @@ type Window struct {
 	summary    string
 	pending    *job
 	retryAfter int
+	lastAuto   time.Time
 }
 
 type Summarize func(context.Context, string, []providers.Exchange) (string, error)
@@ -138,5 +139,31 @@ func (w *Window) AddRecent(pair providers.Exchange) {
 	}
 	if n := len(old); n > 0 && cost(old[n-1:])+cost(w.turns) <= 512 {
 		w.turns = []providers.Exchange{old[n-1], pair}
+	}
+}
+
+// Auto appends whole exchanges between rotations. The estimate is in runes
+// plus framing, independent of the provider's reported token counts.
+func (w *Window) AddAuto(pair providers.Exchange, now time.Time) {
+	if pair.Question == "" || pair.Answer == "" {
+		return
+	}
+	w.lastAuto = now
+	w.turns = append(w.turns, pair)
+	n := len(w.turns)
+	if n < 12 && cost(w.turns) < 1536 {
+		return
+	}
+	start := n
+	for start > 0 && n-start < keep && cost(w.turns[start-1:]) <= 768 {
+		start--
+	}
+	w.turns = append([]providers.Exchange(nil), w.turns[start:]...)
+}
+
+// ExpireIdle runs before building the next request, without a wake-up timer.
+func (w *Window) ExpireIdle(now time.Time) {
+	if !w.lastAuto.IsZero() && (now.Before(w.lastAuto) || now.Sub(w.lastAuto) >= 10*time.Minute) {
+		w.Reset()
 	}
 }

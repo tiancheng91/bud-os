@@ -379,9 +379,9 @@ class PlayerTest:Instrumentation() {
             }
             capture("usage")
             click("前一天")
-            runOnMainSync { check(find("对话 0 轮    讲故事 0 篇") != null && find("语音识别音频    0 秒") != null) }
+            awaitState("yesterday loaded"){find("对话 0 轮    讲故事 0 篇") != null && find("语音识别音频    0 秒") != null}
             click("今天")
-            runOnMainSync { check(find("语音生成    100 个计费字符") != null) }
+            awaitState("today loaded"){find("语音生成    100 个计费字符") != null}
             click("返回")
             val settingsBefore = session.prefs.all
             click("使用帮助", "什么时候能直接说话？")
@@ -449,7 +449,7 @@ class PlayerTest:Instrumentation() {
             click("欢快","返回")
             check(!session.prefs.getBoolean(VoiceProfile.ONLINE,false))
             check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
-            click("允许芽芽讲故事")
+            click("返回","可用时间与内容","云故事","返回","AI 语音与对话")
             check(!session.prefs.getBoolean(VoiceProfile.CLOUD,false))
             for((label,id) in listOf("学说话" to "speak","爱探索" to "explore","听儿歌" to "listen")){
                 click(label)
@@ -618,13 +618,14 @@ class PlayerTest:Instrumentation() {
                 session.prefs.edit().remove(LearningPrefs.AI).remove(LearningPrefs.VOICE).remove(LearningPrefs.MEMORY).apply()
             }
             click("返回")
-            awaitState("library after learning"){find("故事")!=null}
+            awaitState("library after learning"){find("本地故事")!=null}
 
-            click("故事")
+            click("本地故事")
             awaitState("cloud hidden until authorized"){find("请家人添加内容")!=null && find("芽芽讲故事")==null}
             click("返回")
             // Missing key exercises failure with no network, no ASR and no local story file.
             session.prefs.edit().putBoolean(VoiceProfile.CLOUD,true).apply()
+            runOnMainSync { session.mediaChanged() }
             click("故事")
             awaitState("cloud shelf attached"){find("芽芽讲故事")!=null}
             click("芽芽讲故事")
@@ -640,6 +641,7 @@ class PlayerTest:Instrumentation() {
             click("结束故事")
             awaitState("story shelf restored"){!session.cloudStory && !session.listening && find("芽芽讲故事")!=null}
             session.prefs.edit().remove(VoiceProfile.CLOUD).apply()
+            runOnMainSync { session.mediaChanged() }
             click("返回")
             runOnMainSync{session.beginChat()}
             awaitState("offline"){session.chat.contains("在线对话未开启") && !session.capturing}

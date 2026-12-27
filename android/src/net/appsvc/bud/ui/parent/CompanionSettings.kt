@@ -8,8 +8,6 @@ import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.voice.ChildAge
 import net.appsvc.bud.voice.Skill
-import net.appsvc.bud.voice.VoiceProfile
-import net.appsvc.bud.parent.ParentKey
 import net.appsvc.bud.reminders.Reminders
 
 internal class CompanionSettings(home: Home, private val s: Session, private val reload: () -> Unit) : ParentViews(home) {
@@ -38,17 +36,8 @@ internal class CompanionSettings(home: Home, private val s: Session, private val
             toggle(Skill.WHY,R.drawable.u_book)
             toggle(Skill.SPEAK,R.drawable.u_mic)
             toggle(Skill.ENGLISH,R.drawable.u_headphones)
-            val cloud = prefs.getBoolean(VoiceProfile.CLOUD,false)
-            item(R.drawable.u_book,"芽芽讲故事",checked = cloud) {
-                if (!cloud && ParentKey(home).fingerprint == null) message("请在 AI 语音与对话里先保存密钥")
-                else {
-                    prefs.edit().putBoolean(VoiceProfile.CLOUD,!cloud).apply()
-                    s.resetVoice()
-                    reload()
-                }
-            }
         }
-        note("关闭专项引导仍可普通聊天。芽芽讲故事可能占用较多 AI 语音生成额度。")
+        note("关闭专项引导仍可普通聊天。")
         note("生活小工具")
         card {
             toggle(Skill.CLOCK,R.drawable.u_sun)

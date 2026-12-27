@@ -31,7 +31,7 @@ internal class DeviceCommands(private val session: Session) {
                 if (!startLearning()) sendReceipt(id, key, "denied")
             }
             "cloud_story" -> {
-                if (!startRequestedStory(data.optString("note"))) sendReceipt(id, key, "请在桌面开启芽芽讲故事。")
+                if (!startRequestedStory(data.optString("note"))) sendReceipt(id, key, "我们换个内容吧。")
             }
             "reminder_set", "reminder_list", "reminder_cancel", "time_now", "date_now" -> {
                 Reminders.command(applicationContext, data, { isCurrentTurn(id) }) { result ->

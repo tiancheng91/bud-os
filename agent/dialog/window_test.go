@@ -122,3 +122,34 @@ func TestRecentBudget(t *testing.T) {
 		t.Fatal("oversized answer must not be partly replayed or summarized")
 	}
 }
+
+func TestAutoRotationAndIdle(t *testing.T) {
+	var w Window
+	now := time.Now()
+	for i := 1; i <= 20; i++ {
+		w.AddAuto(providers.Exchange{Question: fmt.Sprint(i), Answer: "嗯"}, now)
+		if i == 12 || i == 20 {
+			if len(w.turns) != 4 || w.turns[0].Question != fmt.Sprint(i-3) {
+				t.Fatalf("turn %d: wrong retained history", i)
+			}
+		}
+	}
+	w.ExpireIdle(now.Add(10*time.Minute - time.Second))
+	if len(w.turns) != 4 {
+		t.Fatal("expired too soon")
+	}
+	w.ExpireIdle(now.Add(10 * time.Minute))
+	if len(w.turns) != 0 {
+		t.Fatal("stale context")
+	}
+	for i := 1; i <= 5; i++ {
+		w.AddAuto(pair(i), now)
+	}
+	if len(w.turns) != 2 || w.turns[0].Question != "4" {
+		t.Fatal("long dialogue was not trimmed as whole exchanges")
+	}
+	w.AddAuto(providers.Exchange{Question: "长", Answer: strings.Repeat("芽", 1600)}, now)
+	if len(w.turns) != 0 {
+		t.Fatal("oversized exchange kept")
+	}
+}

@@ -60,7 +60,7 @@ func TestConversationHistory(t *testing.T) {
 }
 
 func TestAndroidContextModes(t *testing.T) {
-	for _, mode := range []string{"off", "short", "long"} {
+	for _, mode := range []string{"off", "short", "auto", "long"} {
 		t.Run(mode, func(t *testing.T) {
 			e, events := setup(t)
 			defer e.Close()
@@ -88,7 +88,7 @@ func TestAndroidContextModes(t *testing.T) {
 					t.Fatal(got)
 				}
 			}
-			if replayed != map[string]int{"off": 0, "short": 15, "long": 36}[mode] {
+			if replayed != map[string]int{"off": 0, "short": 15, "auto": 36, "long": 36}[mode] {
 				t.Fatalf("replayed %d exchanges", replayed)
 			}
 			if e.SetContextMode("off") == nil {

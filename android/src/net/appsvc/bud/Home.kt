@@ -291,12 +291,12 @@ class Home : Activity(), ServiceConnection {
         if(s.restricted)return
         fromQueue=index==5
         category=if(index in 0..2 && !s.shelf(index)) s.firstShelf ?: run {
-            if(s.access.lessons) learning() else toast("请家长先开启内容")
+            if(s.canLearn) learning() else toast("请家长先开启内容")
             return
         } else index
         open(Page.LIBRARY)
     }
-    internal fun learning() { if(service?.access?.lessons==true && service?.restricted==false)open(Page.LEARNING) }
+    internal fun learning() { if(service?.canLearn==true && service?.restricted==false)open(Page.LEARNING) }
     internal fun tellStory(topic: String) {
         category=2
         service?.tellStory(topic)
@@ -354,7 +354,10 @@ class Home : Activity(), ServiceConnection {
             page=Page.PLAYER
         }
         val v=Viewport(root.width,root.height,resources.displayMetrics.density)
-        if(s.restricted || page==Page.LEARNING && !s.access.lessons) page=Page.HOME
+        if(s.restricted || page==Page.LEARNING && !s.canLearn) page=Page.HOME
+        if (page==Page.PLAYER && s.selected==null) page=Page.HOME
+        if (page==Page.LIBRARY && (s.firstShelf==null || !s.access.local && category !in 0..2 ||
+                category==LibraryPage.RECOMMENDED && !s.access.kids)) page=Page.HOME
         val mode=when{
             dimmed->"dark"
             s.restricted->"rest"

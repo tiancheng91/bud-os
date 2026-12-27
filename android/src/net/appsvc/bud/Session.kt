@@ -51,21 +51,25 @@ class Session: Service() {
         private set
     internal var access = MediaAccess()
         private set
-    internal fun shelf(category: Int) = access.shelf(category, prefs.getBoolean(VoiceProfile.CLOUD,false))
+    internal fun shelf(category: Int) = access.shelf(category)
+    internal val childSkills get() = LearningPrefs.enabled(prefs).filterTo(linkedSetOf<String>(), access::childSkill)
+    internal val canLearn get() = access.lessons && childSkills.isNotEmpty()
     internal val firstShelf get() = (0..2).firstOrNull(::shelf)
     @Volatile internal var allSongs = listOf<Song>()
         private set
 
     private fun filterLibrary(items: List<Song>) {
         allSongs = items
-        songs = items.filter { access.allows(it.category) }
+        songs = items.filter { it.category in 0..2 && access.allows(it.category) }
     }
 
     internal fun mediaChanged() {
+        val before = access
         access = prefs.mediaAccess()
+        if (before.cloud != access.cloud) resetVoice()
         filterLibrary(allSongs)
         queue = queue.filter { access.allows(it.category) }
-        if (!access.lessons && learning != null) endChat()
+        if (learning != null && (!canLearn || before.kids != access.kids)) endChat()
         if (selected?.let { !access.allows(it.category) } == true) {
             snapshot.discard()
             version++
@@ -218,6 +222,7 @@ class Session: Service() {
     override fun onCreate(){
         super.onCreate()
         VoiceProfile.migrate(prefs)
+        conversations.startCleanup()
         Reminders.listener = { active ->
             if (active && (capturing || learning!=null)) endChat()
             updateWakePolicy()
@@ -842,7 +847,7 @@ class Session: Service() {
     internal fun startLearning(skill: String = ""): Boolean {
         if (!access.lessons || restricted || disposed || asleep || !visible || inParentPanel || clock.expired(now()) ||
             learning!=null || Reminders.signaling) return false
-        val allowed = LearningPrefs.enabled(prefs)
+        val allowed = childSkills
         if (allowed.isEmpty() || skill.isNotEmpty() && skill !in allowed) return false
         snapshot.discard()
         if (chat.isNotEmpty()) endChat()
@@ -890,7 +895,7 @@ class Session: Service() {
     // A story owns its audio focus and engine. It never starts a microphone or a follow-up turn.
     internal fun tellStory(topic: String) {
         if (disposed || asleep || !visible || inParentPanel || chat.isNotEmpty() || story!=null ||
-            !prefs.getBoolean(VoiceProfile.CLOUD,false) || clock.expired(now())) return
+            !access.cloud || clock.expired(now())) return
         pause()
         releasePlayer()
         if (am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)
@@ -1025,7 +1030,7 @@ class Session: Service() {
     }
 
     internal fun startRequestedStory(topic: String): Boolean {
-        if (!visible || inParentPanel || !prefs.getBoolean(VoiceProfile.CLOUD,false) ||
+        if (!visible || inParentPanel || !access.cloud ||
             !mobile.Mobile.validStoryTopic(topic)) return false
         endChat()
         tellStory(topic)
@@ -1111,6 +1116,7 @@ class Session: Service() {
         refresh?.invoke()
     }
     override fun onDestroy(){
+        conversations.stopCleanup()
         AccessSchedule.listener = null
         unregisterReceiver(wifiReceiver)
         Reminders.listener = null

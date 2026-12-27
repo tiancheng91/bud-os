@@ -21,15 +21,20 @@ fun main() {
     check(day.next(at(27,7,0)) == at(27,20,0).timeInMillis)
     check(day.next(at(27,20,0)) == at(28,7,0).timeInMillis)
     check(night.next(at(27,23,59)) == at(28,7,0).timeInMillis)
-    for (mask in 0..15) {
+    for (mask in 0..31) {
         fun on(i: Int) = mask and (1 shl i) != 0
-        val access = MediaAccess(on(0),on(1),on(2),on(3))
-        for (i in 0..3) check(access.allows(i) == on(i))
+        val access = MediaAccess(on(0),on(1),on(2),on(3),on(4))
+        for (i in 0..4) check(access.allows(i) == on(i))
         check(!access.allows(-1))
-        check(access.shelf(2,true))
-        check(access.shelf(2,false) == on(2))
-        check(access.shelf(0,true) == on(0))
-        check(!access.shelf(3,true))
+        check(access.local == (on(0) || on(1) || on(2)))
+        check(access.shelf(2) == (on(2) || on(4)))
+        check(access.storyTitle.isNotEmpty() == access.shelf(2))
+        check(access.storyTitle != "云故事" || on(4))
+        check(access.storyTitle != "本地故事" || on(2))
+        check(access.shelf(0) == on(0) && access.shelf(1) == on(1))
+        check(!access.shelf(3) && !access.shelf(4))
+        check(access.childSkill("nursery") == (on(0) && on(3)))
+        check(access.childSkill("storybook") == on(3))
     }
-    println("PASS play hours, midnight, media combinations and independent cloud consent")
+    println("PASS play hours, midnight and all 32 child media combinations")
 }

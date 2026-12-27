@@ -117,10 +117,10 @@ func (e *Engine) Configure(raw, bindings, credentialsJSON string, audio, text, p
 	return nil
 }
 // SetContextMode is immutable after the first turn, like the skill profile.
-// The Android client explicitly selects short by default. Other clients keep
+// The Android client explicitly selects auto by default. Other clients keep
 // the existing long mode unless configured before their first turn.
 func (e *Engine) SetContextMode(mode string) error {
-	if mode != "off" && mode != "short" && mode != "long" {
+	if mode != "off" && mode != "short" && mode != "auto" && mode != "long" {
 		return invalid
 	}
 	e.mu.Lock()
@@ -407,6 +407,9 @@ func (t *turn) answer(text string) error {
 	}
 	var history []providers.Exchange
 	if t.contextMode != "off" && t.plan.Revision == t.next.Revision {
+		if t.contextMode == "auto" {
+			t.window.ExpireIdle(time.Now())
+		}
 		model.Summary, history = t.window.Snapshot()
 	}
 	t.mu.Unlock()
@@ -522,6 +525,8 @@ func (t *turn) answer(text string) error {
 		switch t.contextMode {
 		case "off":
 			return nil
+		case "auto":
+			t.window.AddAuto(pair, time.Now())
 		case "short":
 			t.window.AddRecent(pair)
 		default:

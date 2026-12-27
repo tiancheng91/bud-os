@@ -43,10 +43,10 @@ internal class UsageLog private constructor(context: Context) : UsageSink {
         }
     }
 
-    fun recent(callback: (List<Pair<String, Usage>>?) -> Unit) {
+    fun recent(through: String, callback: (List<Pair<String, Usage>>?) -> Unit) {
         io.execute {
             val result = runCatching {
-                val rows = JSONArray(store.recent(day(System.currentTimeMillis(), TimeZone.getDefault())))
+                val rows = JSONArray(store.recent(through))
                 List(rows.length()) { index ->
                     val row = rows.getJSONObject(index)
                     row.getString("day") to Usage(

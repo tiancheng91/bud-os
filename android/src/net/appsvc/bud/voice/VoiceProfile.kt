@@ -22,14 +22,15 @@ internal enum class Stage(val id:String, val title:String, val hint:String) {
 /** Voice input and topic-only story generation require separate parental consent. */
 internal object VoiceProfile {
     const val CONTEXT = "chatContext"
-    val modes = listOf("off","short","long")
-    fun mode(prefs: SharedPreferences) = prefs.getString(CONTEXT, null)?.takeIf { it in modes } ?: "short"
+    val modes = listOf("off","short","auto","long")
+    fun mode(prefs: SharedPreferences) = prefs.getString(CONTEXT, null)?.takeIf { it in modes } ?: "auto"
     const val CHEERFUL = "cheerfulReplies"
     const val ONLINE = "onlineVoice"
-    const val CLOUD = "cloudStories"
+    const val CLOUD = "media.4"
     private const val LEGACY_READER = "useMiniMax"
 
     fun migrate(prefs: SharedPreferences) {
+        if (prefs.contains("cloudStories")) prefs.edit().remove("cloudStories").apply()
         if (!prefs.contains(LEGACY_READER)) return
         val update = prefs.edit().remove(LEGACY_READER)
         if (prefs.getBoolean(LEGACY_READER, false)) update.putBoolean(ONLINE, false)

@@ -3,7 +3,6 @@ package storage
 import (
 	"database/sql"
 	"errors"
-	"sync"
 	"time"
 )
 
@@ -15,7 +14,7 @@ const usageSchema = `CREATE TABLE IF NOT EXISTS daily(
 	cached INTEGER DEFAULT 0, output INTEGER DEFAULT 0, missing INTEGER DEFAULT 0,
 	audio_ms INTEGER DEFAULT 0, prior_seconds INTEGER DEFAULT 0)`
 
-const usageDays = 30
+const usagePageSize = 30 // Query size only. Daily counters never expire.
 
 type DailyUsage struct {
 	Day          string `json:"day"`
@@ -31,11 +30,7 @@ type DailyUsage struct {
 	PriorSeconds int64  `json:"prior_seconds"`
 }
 
-type Usage struct {
-	db     *sql.DB
-	mu     sync.Mutex
-	pruned string
-}
+type Usage struct{ db *sql.DB }
 
 func OpenUsage(path string) (*Usage, error) {
 	db, err := Open(path, usageSchema)
@@ -82,24 +77,6 @@ func migrateUsage(db *sql.DB) error {
 
 func (u *Usage) Close() error { return u.db.Close() }
 
-// Android supplies a local civil date. Calendar arithmetic here needs neither
-// a zone database nor the assumption that a local day lasts exactly 24 hours.
-func (u *Usage) period(today string) (time.Time, string, error) {
-	d, err := time.Parse(time.DateOnly, today)
-	if err != nil {
-		return d, "", err
-	}
-	first := d.AddDate(0, 0, 1-usageDays).Format(time.DateOnly)
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.pruned != today {
-		if _, err = u.db.Exec("DELETE FROM daily WHERE day < ?", first); err == nil {
-			u.pruned = today
-		}
-	}
-	return d, first, err
-}
-
 func (u *Usage) Add(day, kind string, units, cached, output int64) error {
 	if units < 0 || cached < 0 || output < 0 {
 		return errors.New("negative usage")
@@ -126,7 +103,7 @@ func (u *Usage) Add(day, kind string, units, cached, output int64) error {
 	default:
 		return errors.New("unknown usage kind")
 	}
-	if _, _, err := u.period(day); err != nil {
+	if _, err := time.Parse(time.DateOnly, day); err != nil {
 		return err
 	}
 	// One atomic write covers both billed and raw duration, or all LLM fields.
@@ -142,17 +119,18 @@ func (u *Usage) Add(day, kind string, units, cached, output int64) error {
 
 // Recent includes empty days so the parent page can navigate by calendar date.
 func (u *Usage) Recent(today string) ([]DailyUsage, error) {
-	d, first, err := u.period(today)
+	d, err := time.Parse(time.DateOnly, today)
 	if err != nil {
 		return nil, err
 	}
+	first := d.AddDate(0, 0, 1-usagePageSize).Format(time.DateOnly)
 	rows, err := u.db.Query(`SELECT day,turns,stories,seconds,characters,uncached,cached,output,
 		missing,audio_ms,prior_seconds FROM daily WHERE day BETWEEN ? AND ?`, first, today)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	daily := make(map[string]DailyUsage, usageDays)
+	daily := make(map[string]DailyUsage, usagePageSize)
 	for rows.Next() {
 		var row DailyUsage
 		if err := rows.Scan(&row.Day, &row.Turns, &row.Stories, &row.Seconds, &row.Characters, &row.Uncached, &row.Cached,
@@ -164,7 +142,7 @@ func (u *Usage) Recent(today string) ([]DailyUsage, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	result := make([]DailyUsage, usageDays)
+	result := make([]DailyUsage, usagePageSize)
 	for i := range result {
 		day := d.AddDate(0, 0, -i).Format(time.DateOnly)
 		result[i] = daily[day]

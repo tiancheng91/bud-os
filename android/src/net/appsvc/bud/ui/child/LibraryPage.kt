@@ -4,7 +4,6 @@ import mobile.Mobile
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
-import net.appsvc.bud.voice.VoiceProfile
 import net.appsvc.bud.ui.Viewport
 import net.appsvc.bud.catalog.Song
 import net.appsvc.bud.catalog.searchText
@@ -35,7 +34,8 @@ internal class LibraryPage(
         area.height.takeIf { it > 0 } ?: screen.heightPixels, screen.density)
 }) {
     companion object { const val RECOMMENDED = 6 }
-    private val names = categories + listOf("收藏", "搜曲库", "播放列表", "推荐歌单")
+    private val mediaNames = categories.take(2) + s.access.storyTitle
+    private val names = mediaNames + listOf("收藏", "搜曲库", "播放列表", "推荐歌单")
     private val width = (viewport.width / viewport.unit).roundToInt()
     private val height = (viewport.height / viewport.unit).roundToInt()
     private val square = if (small) touch else dp(52)
@@ -153,15 +153,16 @@ internal class LibraryPage(
         } else {
             val title = album?.substringAfterLast('/') ?: if (albumsOnly) "全部专辑" else names[category]
             header.addView(text(title, 18).apply { gravity = Gravity.CENTER }, flex())
-            header.addView(button(R.drawable.u_search, "搜曲库") {
+            if (s.access.local) header.addView(button(R.drawable.u_search, "搜曲库") {
                 searchField = searchInput()
                 keyword = ""
                 reload()
             }, square, square)
+            if (!s.access.local) header.addView(View(home),square,square)
             tabs.visibility = if(category==RECOMMENDED) View.GONE else View.VISIBLE
-            listOf("儿歌", "音乐", "故事", "收藏", "启蒙").forEachIndexed { index, label ->
-                if (index in 0..2 && !s.shelf(index) || index == 4 && !s.access.lessons) return@forEachIndexed
-                if (index == 3 && !s.access.kids && !s.access.music && !s.access.stories) return@forEachIndexed
+            (mediaNames + listOf("收藏", "启蒙")).forEachIndexed { index, label ->
+                if (index in 0..2 && !s.shelf(index) || index == 4 && !s.canLearn) return@forEachIndexed
+                if (index == 3 && !s.access.local) return@forEachIndexed
                 val active = category == index
                 val tab = text(label, if (small) 13 else 15, if (active) cream else ink).apply {
                     gravity = Gravity.CENTER
@@ -300,7 +301,7 @@ internal class LibraryPage(
         albums = if (browsing && selectedAlbum == null)
             tracks.distinctBy { it.group() }.filter { it.group().isNotBlank() } else emptyList()
         val cloud = browsing && category==2 && !albumsOnly && selectedAlbum==null &&
-            s.prefs.getBoolean(VoiceProfile.CLOUD,false)
+            s.access.cloud
         if (cloud) cloudShelf()
         if (browsing && !albumsOnly && albums.isNotEmpty()) albumShelf()
         when {
