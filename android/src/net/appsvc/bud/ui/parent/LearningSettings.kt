@@ -15,7 +15,7 @@ import net.appsvc.bud.ui.parent.ParentPanel.Page
 import net.appsvc.bud.voice.ChildAge
 import net.appsvc.bud.voice.Stage
 
-internal class LearningSettings(home: Home, s: Session, private val panel: ParentPanel) : ParentViews(home) {
+internal class LearningSettings(home: Home, private val s: Session, private val panel: ParentPanel) : ParentViews(home) {
     private val prefs = s.prefs
 
     fun render(body: LinearLayout) = with(body) {
