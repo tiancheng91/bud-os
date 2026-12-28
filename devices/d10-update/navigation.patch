@@ -1,0 +1,70 @@
+--- a/android/src/net/appsvc/bud/Home.kt
++++ b/android/src/net/appsvc/bud/Home.kt
+@@ -213,3 +213,3 @@
+         visible=false
+-        hideDesktop()
++        if (getSystemService(PowerManager::class.java).isInteractive) cancelInput() else hideDesktop()
+         mascot?.pauseMotion()
+@@ -237,8 +237,16 @@
+         super.onNewIntent(i)
+-        val leavingParent = panel != null
+-        hideDesktop()
+-        if (leavingParent && service?.restricted == false && service?.asleep == false) revealed=true
++        returnToDesktop()
++    }
++    private fun returnToDesktop() {
++        cancelInput()
+         lock()
+         clearDim()
+-        activate()
++        val s=service
++        if(s!=null && !s.restricted) {
++            if(s.asleep) s.touch()
++            if(s.chat.isNotEmpty() || s.learning!=null || s.cloudStory) s.endChat()
++            if(s.story!=null) s.pause()
++            s.takePlayerRequest()
++        }
++        revealed=true
+         goHome()
+@@ -399,6 +407,6 @@
+             panel!=null -> panel?.back()
+-            dimmed -> light()
++            s?.restricted==true -> Unit
++            dimmed || lastScreen=="quiet" || lastScreen=="sleep" -> returnToDesktop()
+             s?.story!=null -> s.pause()
+             !s?.chat.isNullOrEmpty() -> s?.endChat()
+-            lastScreen=="quiet" -> Unit
+             page==Page.LEARNING && s?.firstShelf==null -> goHome()
+@@ -408,3 +416,3 @@
+             page!=Page.HOME -> goHome()
+-            intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
++            else -> Unit
+         }
+@@ -413,2 +421,7 @@
+         val s=service ?: return super.onKeyDown(k,e)
++        if(k==KeyEvent.KEYCODE_HOME) {
++            if(e.repeatCount==0) returnToDesktop()
++            return true
++        }
++        if(k==KeyEvent.KEYCODE_BACK) cancelInput()
+         if(s.restricted)return super.onKeyDown(k,e)
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+@@ -509,2 +509,17 @@
+     private fun LinearLayout.theme() {
++        note("息屏动画样式")
++        card {
++            val styles = line()
++            fun renderStyles() {
++                styles.removeAllViews()
++                styles.choices(listOf("A 微光球", "B 芽芽声点"), if (flag("quietOrb")) 0 else 1) {
++                    set("quietOrb", it == 0)
++                    renderStyles()
++                }
++            }
++            gap(8)
++            put(styles)
++            renderStyles()
++            note("在家长中心开启息屏动画后生效。节能或减少动效时显示静态图案。")
++        }
+         note("选择首页")

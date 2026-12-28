@@ -29,6 +29,8 @@ if [[ "$device" == d10 ]]; then
     git apply --directory=out/apk devices/d10-update/parent.patch
     git apply --directory=out/apk devices/d10-update/transcript.patch
     git apply --directory=out/apk devices/d10-update/unlock.patch
+    git apply --directory=out/apk devices/d10-update/navigation.patch
+    cp devices/d10-update/orb.png "$o/assets/"
     src="$o/android/src"
     cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
     python3 devices/d10-update/manifest.py "$o"

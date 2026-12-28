@@ -266,7 +266,7 @@ index 4eb440e..a5ff4bb 100644
 -        page=Page.entries.getOrElse(state?.getInt("page")?:0){Page.HOME}
 +        page=Page.HOME
 +        revealed=true
-+        BootTrace.mark("D10 直接进主页")
++        BootTrace.mark(if(intent.hasCategory(Intent.CATEGORY_HOME)) "系统桌面请求 · HOME 冷启动" else "D10 直接进主页")
          category=state?.getInt("category")?:0
          fromQueue=category==5
          root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
@@ -380,7 +380,7 @@ index 4eb440e..a5ff4bb 100644
          super.onPause()
      }
      override fun onDestroy(){
-@@ -230,7 +350,7 @@ class Home : Activity(), ServiceConnection {
+@@ -230,8 +350,12 @@ class Home : Activity(), ServiceConnection {
          service?.onVoiceWake=null
          catalog?.close()
          h.removeCallbacksAndMessages(null)
@@ -389,6 +389,11 @@ index 4eb440e..a5ff4bb 100644
          super.onDestroy()
      }
      override fun onNewIntent(i:Intent){
++        lastKey=if(i.hasCategory(Intent.CATEGORY_HOME)) "系统桌面请求 · HOME" else "重新打开桌面 · MAIN"
++        keyDetails=lastKey+" · 未收到实体键码"
++        BootTrace.mark(keyDetails)
++        renderTrace()
+         super.onNewIntent(i)
 @@ -243,6 +363,7 @@ class Home : Activity(), ServiceConnection {
      }
      private fun activate(fromInput:Boolean=false){
@@ -476,7 +481,7 @@ index 4eb440e..a5ff4bb 100644
 +            val code=event.keyCode
 +            val scan=event.scanCode
 +            val name=KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
-+            val mapped=if(talkA(event)) "A键·语音" else mappedKey(event).ifEmpty { "未映射" }
++            val mapped=when(code){KeyEvent.KEYCODE_BACK -> "返回"; KeyEvent.KEYCODE_HOME -> "主页"; KeyEvent.KEYCODE_MENU -> "语音·talk"; else -> if(talkA(event)) "A键·语音" else mappedKey(event).ifEmpty { "未映射" }}
 +            val ms=(event.eventTime-event.downTime).coerceAtLeast(0L)
 +            lastKey="#$keyNumber $mapped $label 键$code 扫描$scan 重复$repeats"
 +            keyDetails="keyCode=$code  scanCode=$scan  id="+event.deviceId+
