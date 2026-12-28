@@ -20,8 +20,19 @@ internal object FamilyPlay {
     fun stage(months:Int) = stages.lastOrNull { it.start<=months && months<84 }
     data class Card(val skill:String,val title:String,val prompt:String,val mode:String,
                     val arg:String,val answer:String,val extra:Boolean) {
+        fun spokenText(english:Boolean, revealed:Boolean, count:Int) = when {
+            mode=="read" && !revealed -> "看看图片，猜一猜缺了哪个字。"
+            mode=="task" && revealed -> arg
+            mode=="picture" && english && revealed -> answer
+            mode=="blocks" && count>0 -> numberLabel(count,english)
+            else -> prompt
+        }
         val target get() = arg.toIntOrNull() ?: 0
         val recordTitle get() = if (extra) "扩展活动" else title
+    }
+    fun numberLabel(count:Int, english:Boolean):String {
+        val n=listOf("零","一","两","三","四","五")[count]
+        return if(!english) "${n}块" else listOf("zero","one","two","three","four","five")[count]+if(count==1)" block" else " blocks"
     }
     fun pick(stage:Stage,cards:List<Card>,allowed:Set<String>,recent:List<String>,
              previous:Card?=null,random:Random=Random.Default):Card? {

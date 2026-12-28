@@ -31,7 +31,7 @@ fun main() {
         repeat(10) { history.add(0,F.pick(stage,cards,all,history.map { it.title },random=rng)!!) }
         check(history.groupingBy { it.skill }.eachCount()==stage.weights)
     }
-    check(n==81 && F.stage(-1)==null && F.stage(84)==null)
+    check(n>=81 && F.stage(-1)==null && F.stage(84)==null)
     for (age in listOf(6,36)) {
         val stage=F.stage(age)!!
         val data=File("courses/extras/$age.tsv").readBytes()

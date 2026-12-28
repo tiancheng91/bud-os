@@ -3,6 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p out
 python3 tests/profiles.py
+python3 scripts/export_course_tts.py --check
+python3 scripts/sync_course_tts.py --check --out out/course-tts
+python3 tests/course_tts_test.py
 kotlinc android/src/net/appsvc/bud/learning/{FamilyPlay,CoursePack}.kt tests/FamilyPlayTest.kt -include-runtime -d out/family.jar
 java -jar out/family.jar
 (cd agent && go mod verify && go vet -tags=sqlite_omit_load_extension ./... && go test -tags=sqlite_omit_load_extension -count=1 -race -timeout 60s -v ./...)

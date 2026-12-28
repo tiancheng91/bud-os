@@ -66,10 +66,7 @@ internal class LearningRun(
         lastAction=index
         host.refresh?.invoke()
     }
-    fun numberLabel():String {
-        val n=listOf("零","一","两","三","四","五")[count]
-        return if(!english) "${n}块" else listOf("zero","one","two","three","four","five")[count]+if(count==1)" block" else " blocks"
-    }
+    fun numberLabel() = FamilyPlay.numberLabel(count,english)
     val canRead get() = prefs.getBoolean(LearningPrefs.VOICE,false) && !cacheOnly
     private var seed = SystemClock.elapsedRealtime()
     private var steps = emptyList<Lesson>()
@@ -210,13 +207,7 @@ internal class LearningRun(
         }
         display("正在准备朗读")
         output.start(id,gain())
-        val words=when {
-            card.mode=="read" && !revealed -> "看看图片，猜一猜缺了哪个字。"
-            card.mode=="task" && revealed -> card.arg
-            card.mode=="picture" && english && revealed -> card.answer
-            card.mode=="blocks" && count>0 -> numberLabel()
-            else -> card.prompt
-        }
+        val words=card.spokenText(english,revealed,count)
         voice.lesson(id,words,false)
     }
 
