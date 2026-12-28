@@ -89,8 +89,13 @@ with ZipFile(Path('out') / filename(device)) as apk:
     assert hashlib.sha256(candidate).hexdigest() == "64069d5f89b519cd96dae38c40e026ab400597a37b36083b058d63a340892293"
     assert candidate[:4] == b"YAY1" and len(candidate) == 123784
     assert "assets/kws/yaya-c.bin" not in files
+    art = {"assets/orb.png"} if device["id"] == "d10" else set()
+    if art:
+        orb = apk.read("assets/orb.png")
+        assert orb == Path("devices/d10-update/orb.png").read_bytes()
+        assert struct.unpack(">II", orb[16:24]) == (192, 192) and len(orb) <= 32768
     assert {f for f in files if f.startswith("assets/")} == {
-        *courses, *voice,
+        *courses, *voice, *art,
         "assets/kws/yaya-e45.bin",
         "assets/device.json", "assets/deepseek.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",
