@@ -22,6 +22,7 @@ internal object FamilyPlay {
                     val arg:String,val answer:String,val extra:Boolean) {
         fun spokenText(english:Boolean, revealed:Boolean, count:Int) = when {
             mode=="read" && !revealed -> "看看图片，猜一猜缺了哪个字。"
+            mode=="han" && revealed -> answer
             mode=="task" && revealed -> arg
             mode=="picture" && english && revealed -> answer
             mode=="blocks" && count>0 -> numberLabel(count,english)

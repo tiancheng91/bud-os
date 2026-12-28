@@ -13,6 +13,11 @@ fun main() {
         val data=File("courses/starter/${stage.start}.tsv").readBytes()
         val cards=CoursePack.parse(data,stage).cards
         n+=cards.size
+        if(stage.start==6) check(cards.size>=24)
+        for(card in cards.filter { it.mode=="han" }) {
+            check(card.spokenText(false,false,0)==card.prompt)
+            check(card.spokenText(false,true,0)==card.answer)
+        }
         check(runCatching { CoursePack.parse(data,F.stages[(i+1)%10]) }.isFailure)
         if (stage.start==36) check(cards.filter { it.mode=="picture" }.map { it.arg }.containsAll(listOf("circle","triangle","square")))
         if (stage.start<24) check(cards.all { it.mode=="talk" })
@@ -31,7 +36,7 @@ fun main() {
         repeat(10) { history.add(0,F.pick(stage,cards,all,history.map { it.title },random=rng)!!) }
         check(history.groupingBy { it.skill }.eachCount()==stage.weights)
     }
-    check(n>=81 && F.stage(-1)==null && F.stage(84)==null)
+    check(n>=145 && F.stage(-1)==null && F.stage(84)==null)
     for (age in listOf(6,36)) {
         val stage=F.stage(age)!!
         val data=File("courses/extras/$age.tsv").readBytes()

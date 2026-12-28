@@ -1,12 +1,18 @@
-bud-course	1	36	1
+bud-course	1	36	2
 babble	小鸟想去哪	小鸟飞过小河。它接下来会去哪儿？轮流讲一句。
 vocabulary	找找圆形	在身边找两个圆圆的东西。它们哪里不一样？
 vocabulary	软硬分家	摸一摸玩具，把软的放在一边。你想怎么分？
 sounds	拍拍接龙	大人拍一下，孩子接着拍。交换谁先开始。
-math	数苹果	点一个，数一个。树上有几个苹果？	count	3
+math	数苹果	点一个，数一个。一共有几个苹果？	count	3
 math	搭积木	搭三块积木，再换个摆法。数量变了吗？	blocks	3
 word	小猫	小猫蹲在窗边。你能学一学它吗？	picture	cat	cat
 word	皮球	和家人滚一次球，再说说它去了哪里。	picture	ball	ball
-word	圆形	沿着圆边画一圈。家里什么东西也是圆圆的？	picture	circle	circle
-word	三角形	用手指走一圈，遇到几个角？	picture	triangle	triangle
-word	正方形	找一找四条边一样长的方形。	picture	square	square
+word	圆形	这是圆形。用手指沿着边画一圈。	picture	circle	circle
+word	三角形	用手指沿着三角形的边走一圈，遇到几个角？	picture	triangle	triangle
+word	正方形	这是正方形。四条边一样长，四个角都像书角。	picture	square	square
+babble	换个说法	你想玩朋友手里的车，可以怎么问？请家人来演朋友。
+babble	先后顺序	刚才洗手时，先做了什么？后来呢？一边说，一边演。
+vocabulary	换个分法	把玩具按颜色分一分。要是不用颜色，还能怎么分？
+sounds	听声猜动作	家人轮流拍手或拍腿。闭上眼听一听，猜猜是哪个动作。
+math	再添一块	先搭一块，再添一块。现在有几块？	blocks	2
+word	太阳	太阳出来啦。找找地上的影子。	picture	sun	sun

@@ -118,11 +118,13 @@ func Plan(r Request) []Activity {
 	echo := c.sound + "，" + c.sound + "。"
 	add("sounds", c.scene+"。"+echo, echo+c.scene+"。", 4000)
 	pair := c.syllable + c.syllable
-	add("babble", c.syllable+"，"+pair+"。"+pair+c.syllable+"。", pair+"，"+pair+"。"+c.word+"。", 4000)
+	add("babble", c.syllable+"。"+pair+"。", pair+"。"+c.word+"。", 4000)
 	word := c.word + "。"
 	add("vocabulary", word+c.feature+"。", c.feature+"。"+word, 4000)
 	phrase, sentence := c.phrase+"。", c.sentence+"。"
 	switch {
+	case r.Months < 18 && c.nickname == c.word:
+		add("speak", word+phrase, phrase+word, 4000)
 	case r.Months < 12:
 		add("speak", c.nickname+"。"+word, word+c.nickname+"，"+c.nickname+"。", 4000)
 	case r.Months < 18:
@@ -134,7 +136,7 @@ func Plan(r Request) []Activity {
 	default:
 		add("speak", word+c.expression+"。", sentence+c.expression+"。", 4000)
 	}
-	add("english", c.english+"。"+word+c.english+"。", word+c.english+"，"+c.english+"。", 4000)
+	add("english", c.english+"。"+word+c.english+"。", word+c.english+"。", 4000)
 	story := c.opening
 	if r.Months >= 12 {
 		story += c.middle

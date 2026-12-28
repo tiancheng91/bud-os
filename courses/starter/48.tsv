@@ -1,4 +1,4 @@
-bud-course	1	48	1
+bud-course	1	48	2
 babble	今天的天气	给家人当一次天气播报员。要出门，你会带什么？
 vocabulary	搭桥	用大积木搭桥，试试怎样放更稳。
 sounds	听节奏换动作	大人拍一下就挥手，拍两下就点头。换你指挥。
@@ -8,6 +8,11 @@ word	月亮	月亮爬上了树梢。	han	moon	月
 word	山峰	山顶飘过一朵云。	han	hill	山
 word	日出	日出时天亮了。	han	sun	日
 word	水滴	小小的水滴落进河里。	han	water	水
-word	圆形	沿着圆边画一圈。家里什么东西也是圆圆的？	picture	circle	circle
-word	三角形	用手指走一圈，遇到几个角？	picture	triangle	triangle
-word	正方形	找一找四条边一样长的方形。	picture	square	square
+word	圆形	圆形没有角。找找家里哪两样东西的面是圆形的。	picture	circle	circle
+word	三角形	用手指画一个又高又瘦的三角形。它有几条边？	picture	triangle	triangle
+word	正方形	把正方形转一下，让一个角朝上。它还是正方形吗？	picture	square	square
+babble	说清楚位置	挑一件房间里的东西，不说名字，只说它在哪儿。让家人猜。
+babble	听两种想法	小兔想出门，小猫想在家。你能想个让大家都开心的办法吗？
+vocabulary	影子变一变	站在有影子的地方，试着张开双臂。影子哪里变了？
+sounds	反着做	我说快，你就慢慢拍。我说慢，你就快快拍。换你来说。
+math	还差几个	要给两位朋友各送一个苹果。从五个里拿出刚好够的数量。	take	2
