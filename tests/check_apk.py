@@ -97,4 +97,14 @@ with ZipFile(Path('out') / filename(device)) as apk:
         *{f"assets/kws/{part}-epoch-13-avg-2-chunk-8-left-64{suffix}.onnx"
           for part,suffix in (("encoder",".int8"),("decoder",""),("joiner",".int8"))}}
     assert not any(f.endswith((".jks", ".keystore", ".pem", ".key")) for f in files)
+    if device["id"]=="d10":
+        test = __import__("os").environ.get("D10_TOUCH_DIAG","1")=="1"
+        name = "test" if test else "release"
+        info = json.loads(Path("devices/d10-update", name+".json").read_text())
+        axml=apk.read("AndroidManifest.xml")
+        for token in (info["versionName"], "android.permission.REQUEST_INSTALL_PACKAGES", "net.appsvc.bud.updates"):
+            assert token.encode("utf-16le") in axml or token.encode() in axml
+        assert b"cdn.appsvc.net/apk/" in apk.read("classes.dex")
+    else:
+        assert b"cdn.appsvc.net/apk/" not in apk.read("classes.dex")
 print("PASS APK", device["id"], device["abis"], "single DeepSeek profile")

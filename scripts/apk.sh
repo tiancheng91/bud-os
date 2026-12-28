@@ -16,14 +16,18 @@ rm -rf "$o"
 mkdir -p "$o"/{gen,classes,assets}
 abis=$(python3 devices/profile.py "$device" prepare "$o")
 src=android/src
-if [[ "$device" == d10 && "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
+if [[ "$device" == d10 ]]; then
     mkdir -p "$o/android"
     cp -R android/src android/AndroidManifest.xml "$o/android/"
-    git apply --directory=out/apk devices/d10-touch.patch
-    cp "$o/android/AndroidManifest.xml" "$o/AndroidManifest.xml"
+    if [[ "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
+        git apply --directory=out/apk devices/d10-touch.patch
+        mkdir -p "$o/lib/armeabi-v7a"
+        bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
+    fi
+    git apply --directory=out/apk devices/d10-update/entry.patch
     src="$o/android/src"
-    mkdir -p "$o/lib/armeabi-v7a"
-    bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
+    cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
+    python3 devices/d10-update/manifest.py "$o"
 fi
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
