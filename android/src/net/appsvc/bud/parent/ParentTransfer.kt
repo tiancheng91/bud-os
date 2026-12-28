@@ -17,11 +17,18 @@ import java.util.concurrent.Executors
 import mobile.*
 import org.json.JSONArray
 
+internal fun Activity.wifiAddress(): String? {
+    val network = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val net=network.activeNetwork ?: return null
+    if(network.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)!=true)return null
+    return network.getLinkProperties(net)?.linkAddresses?.map{it.address}
+        ?.firstOrNull{it is Inet4Address && it.isSiteLocalAddress}?.hostAddress
+}
+
 /** One visible, PIN-authorized Wi-Fi session. No routes for file readback, rename or deletion. */
 class ParentTransfer(private val home: Activity, private val session:Session, private val root:Uri) : MediaStore {
     private val handler=Handler(Looper.getMainLooper())
     private val io=Executors.newSingleThreadExecutor()
-    private val network=home.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val resolver=home.contentResolver
     @Volatile private var closed=false
     @Volatile private var manager:Manager?=null
@@ -38,14 +45,8 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
     private val flush=Runnable {
         if(dirty.getAndSet(false)&&!session.asleep)session.scan(root,-1)
     }
-    private fun wifi():String?{
-        val net=network.activeNetwork ?: return null
-        if(network.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)!=true)return null
-        return network.getLinkProperties(net)?.linkAddresses?.map{it.address}
-            ?.firstOrNull{it is Inet4Address && it.isSiteLocalAddress}?.hostAddress
-    }
     fun open(update: (Status) -> Unit){
-        val ip=wifi()
+        val ip=home.wifiAddress()
         message=update
         if(ip==null){update(Status("请先连接家庭 Wi-Fi"));return}
         io.execute{
@@ -60,7 +61,7 @@ class ParentTransfer(private val home: Activity, private val session:Session, pr
                     override fun run(){
                         if(closed)return
                         val remaining=((end-SystemClock.elapsedRealtime()+999)/1000).toInt()
-                        if(remaining<=0 || !m.active() || wifi()!=ip || session.asleep) {
+                        if(remaining<=0 || !m.active() || home.wifiAddress()!=ip || session.asleep) {
                             close()
                             return
                         }

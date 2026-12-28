@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>芽芽 · 配置密钥</title>
+<link rel="stylesheet" href="/transfer.css">
+<script defer src="/nacl.js"></script>
+<script defer src="/key.js"></script>
+</head>
+<body>
+<header><div class="brand">芽芽<span>家庭 Wi-Fi</span></div></header>
+<main class="key-panel">
+<section class="panel">
+<h1>配置 DeepSeek 密钥</h1>
+<p>请在可信的家庭网络中操作。发送后在芽芽上确认保存。</p>
+<div id="fields">
+<label for="code">设备上的六位配对码</label>
+<input id="code" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
+<label for="secret">新密钥</label>
+<input id="secret" type="password" autocomplete="off" spellcheck="false" placeholder="在这里粘贴密钥">
+<button id="send" type="button">发送到芽芽</button>
+</div>
+<p id="result" role="status"></p>
+</section>
+</main>
+</body>
+</html>

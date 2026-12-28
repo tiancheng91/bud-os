@@ -40,6 +40,7 @@ type Server struct {
 	srv               *http.Server
 	code, host, cache string
 	store             Store
+	setup             *keySession
 	failures          atomic.Int32
 	closed            atomic.Bool
 	gate              chan struct{}
@@ -50,24 +51,42 @@ type Server struct {
 const maxSize = 128 << 20
 
 func Start(ip, cache string, store Store) (*Server, error) {
+	if store == nil {
+		return nil, errors.New("missing media store")
+	}
+	return listen(ip, cache, store, nil)
+}
+
+func listen(ip, cache string, store Store, setup *keySession) (*Server, error) {
 	a, err := netip.ParseAddr(ip)
-	if err != nil || !a.Is4() || !a.IsPrivate() || store == nil {
+	if err != nil || !a.Is4() || !a.IsPrivate() {
 		return nil, errors.New("private Wi-Fi address required")
 	}
 	l, err := net.Listen("tcp4", net.JoinHostPort(ip, "0"))
 	if err != nil {
 		return nil, err
 	}
-	return start(l, cache, store)
+	return startSession(l, cache, store, setup)
 }
 func start(l net.Listener, cache string, store Store) (*Server, error) {
-	v, err := rand.Int(rand.Reader, big.NewInt(10000))
+	return startSession(l, cache, store, nil)
+}
+
+func startSession(l net.Listener, cache string, store Store, setup *keySession) (*Server, error) {
+	digits, limit := 4, int64(10000)
+	if setup != nil {
+		digits, limit = 6, 1000000
+	}
+	v, err := rand.Int(rand.Reader, big.NewInt(limit))
 	if err != nil {
 		l.Close()
 		return nil, err
 	}
-	s := &Server{code: fmt.Sprintf("%04d", v), host: l.Addr().String(), cache: cache, store: store, gate: make(chan struct{}, 1)}
+	s := &Server{code: fmt.Sprintf("%0*d", digits, v), setup: setup, host: l.Addr().String(), cache: cache, store: store, gate: make(chan struct{}, 1)}
 	s.srv = &http.Server{Handler: s, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 150 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192}
+	if setup != nil {
+		s.srv.ReadTimeout = 8 * time.Second
+	}
 	s.timer = time.AfterFunc(5*time.Minute, s.Close)
 	go s.srv.Serve(l)
 	return s, nil
@@ -75,7 +94,19 @@ func start(l net.Listener, cache string, store Store) (*Server, error) {
 func (s *Server) Address() string { return "http://" + s.host }
 func (s *Server) Code() string    { return s.code }
 func (s *Server) Active() bool    { return !s.closed.Load() }
-func (s *Server) Close()          { s.once.Do(func() { s.closed.Store(true); s.timer.Stop(); s.srv.Close() }) }
+func (s *Server) Close() {
+	s.once.Do(func() {
+		s.closed.Store(true)
+		s.timer.Stop()
+		s.srv.Close()
+		if s.setup != nil {
+			s.setup.mu.Lock()
+			clear(s.setup.pending)
+			s.setup.pending = nil
+			s.setup.mu.Unlock()
+		}
+	})
+}
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -90,6 +121,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
+		if s.setup != nil {
+			s.setup.page(w, r.URL.Path)
+			return
+		}
 		switch r.URL.Path {
 		case "/":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -128,6 +163,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer func() { <-s.gate }()
 	default:
 		w.WriteHeader(429)
+		return
+	}
+	if s.setup != nil {
+		s.receiveKey(w, r)
 		return
 	}
 	switch r.URL.Path {

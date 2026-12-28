@@ -90,7 +90,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     fun touch() {
         if (closed) return
         handler.removeCallbacks(timeout)
-        handler.postDelayed(timeout, if (page == Page.TRANSFER) 300_000 else 60_000)
+        handler.postDelayed(timeout, if (page == Page.TRANSFER || voice.configuring) 300_000 else 60_000)
     }
 
     private fun leave() {
@@ -118,7 +118,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var volumes: ParentVolumes? = null
     fun refreshVolume() = volumes?.refresh()
     fun onRestricted() {
-        if (isCurrent(Page.REPLIES) || isCurrent(Page.TRANSFER)) show(Page.MAIN)
+        if (voice.configuring || isCurrent(Page.REPLIES) || isCurrent(Page.TRANSFER)) show(Page.MAIN)
     }
 
     private fun reset() {
@@ -141,6 +141,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun back() {
         if (!authorized) return leave()
+        if (voice.configuring) return show(Page.KEY)
         if (pin != null) return show(Page.SYSTEM)
         when (page) {
             Page.BIRTHDAY -> show(birthdayOrigin)

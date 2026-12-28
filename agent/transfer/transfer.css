@@ -95,3 +95,7 @@ footer{text-align:center;padding:14px 4px 30px}
   #jobs li{gap:7px;font-size:14px}
   #jobs small{font-size:12px}
 }
+
+main.key-panel{max-width:480px}
+.key-panel button{width:100%;margin-top:24px}
+.key-panel #result{font-weight:650;color:var(--green);overflow-wrap:anywhere}

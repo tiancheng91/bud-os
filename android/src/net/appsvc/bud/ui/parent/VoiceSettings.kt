@@ -28,7 +28,12 @@ internal class VoiceSettings(
     private val dates = RecordDates(home,true)
     private var request = 0
 
+    private var setup: WifiKeyPage? = null
+    val configuring get() = setup != null
+
     fun clearInput() {
+        setup?.close()
+        setup = null
         dates.close()
         request++
         password?.text?.clear()
@@ -190,7 +195,17 @@ internal class VoiceSettings(
                 }
             }
         }
-        action("保存", true) { update(input.text.toString().trim().toByteArray()) }
+        action("Wi-Fi 配置密钥", true) {
+            input.text.clear()
+            input.clearFocus()
+            home.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .hideSoftInputFromWindow(body.windowToken, 0)
+            val page = WifiKeyPage(home, s, panel)
+            setup = page
+            panel.touch()
+            page.start(body, ::update)
+        }
+        action("保存") { update(input.text.toString().trim().toByteArray()) }
         if (key.fingerprint != null) action("清除本机密钥") { update(null) }
     }
 
