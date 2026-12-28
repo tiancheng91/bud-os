@@ -55,11 +55,3 @@ func (t *SealedTurns) At(index int32) ([]byte, error) {
 	}
 	return t.rows[index].Data, nil
 }
-
-func (h *HistoryStore) AppendText(day, text string) error {
-	return h.history.AppendText(day, text)
-}
-
-func (t *SealedTurns) IsText(index int32) bool {
-	return index >= 0 && int(index) < len(t.rows) && t.rows[index].Text
-}

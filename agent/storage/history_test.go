@@ -131,23 +131,3 @@ func TestHistoryRollback(t *testing.T) {
 		t.Fatalf("pruning failure did not roll back insert: %v", err)
 	}
 }
-
-func TestD10TextAndLegacyHistory(t *testing.T) {
-	h, err := OpenHistory(filepath.Join(t.TempDir(), "dialogue.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Close()
-	const day = "2026-12-28"
-	const text = `[123,"小鸟？","在树上。"]`
-	checkUsage(t, h.Append(day, []byte(text)))
-	checkUsage(t, h.AppendText(day, text))
-	rows, err := h.Page(day, day, 0)
-	if err != nil || len(rows) != 2 || !rows[0].Text || rows[1].Text || string(rows[0].Data) != text {
-		t.Fatal("expected SQLite TEXT followed by legacy BLOB", err)
-	}
-	checkUsage(t, h.Prune("2027-01-27"))
-	if rows, err := h.query("SELECT id,sealed FROM turns"); err != nil || len(rows) != 0 {
-		t.Fatal("both formats must expire after 30 days", err)
-	}
-}

@@ -1,31 +1,110 @@
 diff --git a/android/src/net/appsvc/bud/parent/ConversationHistory.kt b/android/src/net/appsvc/bud/parent/ConversationHistory.kt
-index 19d18f6..0c91851 100644
+index 19d18f6..2886914 100644
 --- a/android/src/net/appsvc/bud/parent/ConversationHistory.kt
 +++ b/android/src/net/appsvc/bud/parent/ConversationHistory.kt
-@@ -17,3 +17,3 @@ internal data class ConversationPageData(val turns: List<ConversationEntry>, val
+@@ -4,5 +4,4 @@ import android.content.Context
+ import android.os.Handler
+-import mobile.HistoryStore
+-import mobile.Mobile
+-import org.json.JSONArray
++import android.database.sqlite.SQLiteDatabase
++import android.database.sqlite.SQLiteOpenHelper
+ import java.util.concurrent.Executor
+@@ -17,6 +16,5 @@ internal data class ConversationPageData(val turns: List<ConversationEntry>, val
  
 -/** Only ciphertext and local calendar days cross the SQLite boundary. */
-+/** D10 stores new transcripts as SQLite TEXT and still reads legacy BLOBs. */
++/** D10 keeps optional final Q&A in its private SQLite database. */
  internal class ConversationHistory(context: Context, private val io: Executor, private val main: Handler) {
-@@ -34,4 +34,4 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
- 
+     private val prefs = context.getSharedPreferences("bud", 0)
+-    private val cipher = DeviceCipher("net.appsvc.bud.conversations.v1")
+     private val app = context.applicationContext
+@@ -29,23 +27,19 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+     // Session's serial I/O executor owns the handle, including its final close.
+-    private var store: HistoryStore? = null
+-    private val path get() = app.getDatabasePath("dialogue.db")
+-    private fun day(at: Long = System.currentTimeMillis()) =
+-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(at))
+-
 -    private fun decode(blob: ByteArray): ConversationEntry {
 -        val bytes = cipher.open(blob)
-+    private fun decode(blob: ByteArray, text: Boolean = false): ConversationEntry {
-+        val bytes = if (text) blob else cipher.open(blob)
-         return try {
-@@ -99,5 +99,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+-        return try {
+-            val a = JSONArray(String(bytes, Charsets.UTF_8))
+-            ConversationEntry(a.getLong(0), a.getString(1), a.getString(2))
+-        } finally { bytes.fill(0) }
++    private val store = object : SQLiteOpenHelper(app, "dialogue.db", null, 3) {
++        override fun onCreate(db: SQLiteDatabase) {
++            db.execSQL("CREATE TABLE turns(id INTEGER PRIMARY KEY, day TEXT NOT NULL, at_ms INTEGER NOT NULL, question TEXT NOT NULL, response TEXT NOT NULL)")
++            db.execSQL("CREATE INDEX turns_day ON turns(day,id)")
++        }
++        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
++            check(oldVersion in 1..2 && newVersion == 3)
++            db.execSQL("DROP TABLE IF EXISTS turns")
++            onCreate(db)
++        }
+     }
+-
+-    private fun database(): HistoryStore = store ?: Mobile.openHistoryStore(path.absolutePath).also { db ->
+-        store = db
+-        // Old rows contain their own encrypted timestamp. Never renew their age on upgrade.
+-        val pendingRows = db.legacy()
+-        for (i in 0 until pendingRows.size()) {
+-            runCatching {
+-                db.setDay(pendingRows.rowId(i), day(decode(pendingRows.at(i)).at))
+-            }.onFailure { failed = true }
++    private val path get() = app.getDatabasePath("dialogue.db")
++    private fun day(at: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(at))
++    private fun database(): SQLiteDatabase {
++        val cutoff = Calendar.getInstance().apply { add(Calendar.DATE, -29) }
++        return store.writableDatabase.apply {
++            delete("turns", "day < ?", arrayOf(day(cutoff.timeInMillis)))
+         }
+@@ -57,3 +51,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+             io.execute {
+-                runCatching { if (path.exists()) database().prune(day()) }.onFailure { failed = true }
++                runCatching { if (path.exists()) database() }.onFailure { failed = true }
+             }
+@@ -74,5 +68,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+     fun close() {
+-        val current = store ?: return
+-        store = null
+-        runCatching { current.close() }.onFailure { failed = true }
++        runCatching { store.close() }.onFailure { failed = true }
+     }
+@@ -99,5 +91,4 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
              runCatching {
 -                val bytes = JSONArray().put(at).put(first.second).put(response).toString().toByteArray()
 -                val blob = try { cipher.seal(bytes) } finally { bytes.fill(0) }
 -                database().append(date, blob)
-+                database().appendText(date, JSONArray().put(at).put(first.second).put(response).toString())
++                database().execSQL("INSERT INTO turns(day,at_ms,question,response) VALUES(?,?,?,?)",
++                    arrayOf<Any>(date, at, first.second, response))
              }.onFailure { failed = true }
-@@ -113,3 +111,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
-                     for (i in 0 until minOf(20, rows.size())) {
+@@ -110,9 +101,15 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+             val result = runCatching {
+-                val rows = database().page(day(), date, before)
+-                val turns = buildList<ConversationEntry> {
+-                    for (i in 0 until minOf(20, rows.size())) {
 -                        runCatching { decode(rows.at(i)) }.onSuccess { add(it) }.onFailure { failed = true }
-+                        runCatching { decode(rows.at(i), rows.isText(i)) }.onSuccess { add(it) }.onFailure { failed = true }
++                val turns = ArrayList<ConversationEntry>(20)
++                val limit = if (before == 0L) Long.MAX_VALUE else before
++                database().rawQuery(
++                    "SELECT id,at_ms,question,response FROM turns WHERE day=? AND id<? ORDER BY id DESC LIMIT 21",
++                    arrayOf(date, limit.toString())
++                ).use { rows ->
++                    var last = 0L
++                    while (turns.size < 20 && rows.moveToNext()) {
++                        last = rows.getLong(0)
++                        turns.add(ConversationEntry(rows.getLong(1), rows.getString(2), rows.getString(3)))
                      }
++                    ConversationPageData(turns, if (rows.count > 20) last else 0L)
+                 }
+-                ConversationPageData(turns, if (rows.size() > 20) rows.rowId(19) else 0L)
+             }.getOrNull()
+@@ -127,4 +124,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+             val ok = runCatching {
+-                database().clear()
+-                cipher.clear()
++                store.writableDatabase.delete("turns", null, null)
+                 failed = false
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 index 436f000..2b3bdef 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
