@@ -64,7 +64,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert any(path.startswith(f"res/{folder}/") or path.startswith(f"res/{folder}-v")
                    for path in files if path.endswith(f"/{name}")), name
     libs = {"libgojni.so", "libonnxruntime.so", "libsherpa-onnx-jni.so"}
-    if device["id"]=="d10" and __import__("os").environ.get("D10_TOUCH_DIAG","1")=="1":
+    if device["id"]=="d10":
         libs.add("libbudwake.so")
     assert {f for f in files if f.endswith(".so")} == {
         f"lib/{abi}/{lib}" for abi in device["abis"] for lib in libs}
@@ -77,13 +77,20 @@ with ZipFile(Path('out') / filename(device)) as apk:
                 raise AssertionError(f"{path}: wrong ABI or invalid segment alignment") from error
     with ZipFile("courses/voice/starter.zip") as source:
         clips = json.loads(source.read("manifest.json"))["clips"]
-        voice = {"assets/course_voice/"+i+".opus" for i in clips}
-        for i, row in clips.items():
-            path = "assets/course_voice/"+i+".opus"
-            assert apk.getinfo(path).compress_type == 0, path
-            assert apk.read(path) == source.read(row["file"]), path
-        assert sum(apk.getinfo(p).file_size for p in courses | voice) <= 5_000_000
-        print("Offline voice assets",len(voice))
+        lines = apk.read("assets/voice.idx").decode("ascii").splitlines()
+        digest, size, count = lines[0].split()
+        bank = Path("out/voice",digest+".pack").read_bytes()
+        assert hashlib.sha256(bank).hexdigest() == digest and len(bank) == int(size)
+        assert len(lines)-1 == len(clips) == int(count)
+        offset = 0
+        for key, line in zip(sorted(clips), lines[1:]):
+            data = source.read(clips[key]["file"])
+            assert line == f"{key} {offset} {len(data)}"
+            assert bank[offset:offset+len(data)] == data
+            offset += len(data)
+        assert offset == len(bank)
+        voice = {"assets/voice.idx"}
+        print("Verified external course voices", len(clips))
     candidate = apk.read("assets/kws/yaya-e45.bin")
     assert candidate == Path("android/models/yaya-e45.bin").read_bytes()
     assert hashlib.sha256(candidate).hexdigest() == "64069d5f89b519cd96dae38c40e026ab400597a37b36083b058d63a340892293"
@@ -109,7 +116,11 @@ with ZipFile(Path('out') / filename(device)) as apk:
         axml=apk.read("AndroidManifest.xml")
         for token in (info["versionName"], "android.permission.REQUEST_INSTALL_PACKAGES", "net.appsvc.bud.updates"):
             assert token.encode("utf-16le") in axml or token.encode() in axml
-        assert b"cdn.appsvc.net/apk/" in apk.read("classes.dex")
+        dex = apk.read("classes.dex")
+        assert b"cdn.appsvc.net/apk/" in dex and b"cdn.appsvc.net/voice/" in dex
+        assert ("芽芽 F2".encode() not in dex and "WeKWS 拼音".encode() in dex)
+        assert ("本地故事".encode() not in dex and "D10 系统工具".encode() not in dex)
+        assert (b".BootReport" in axml or ".BootReport".encode("utf-16le") in axml) == test
     else:
         assert b"cdn.appsvc.net/apk/" not in apk.read("classes.dex")
 print("PASS APK", device["id"], device["abis"], "single DeepSeek profile")

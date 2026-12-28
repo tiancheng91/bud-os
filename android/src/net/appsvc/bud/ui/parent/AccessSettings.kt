@@ -59,7 +59,7 @@ internal class AccessSettings(home: Home, private val s: Session, private val pa
         note("按设备本地时间执行。到点停播、关麦，保留家长入口和已设提醒。下次开放不会自动续播。")
         note("允许孩子使用的内容")
         card {
-            listOf("儿歌", "音乐", "本地故事", "陪我学", "云故事").forEachIndexed { index, title ->
+            listOf("儿歌", "音乐", "故事", "陪我学", "云故事").forEachIndexed { index, title ->
                 val on = s.access.allows(index)
                 item(if (index < 2) R.drawable.u_music else R.drawable.u_book, title, checked = on) {
                     if (index == 4 && !on && ParentKey(home).fingerprint == null) {

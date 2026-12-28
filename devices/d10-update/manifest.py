@@ -16,6 +16,9 @@ m.set(a+'versionName',version['versionName'])
 m.insert(1,ET.Element('uses-permission',{a+'name':'android.permission.REQUEST_INSTALL_PACKAGES'}))
 app=m.find('application')
 app.find('activity').set(a+'screenOrientation','portrait')
-if not diag:app.set(a+'debuggable','false')
+if not diag:
+    app.set(a+'debuggable','false')
+    for activity in app.findall('activity'):
+        if activity.get(a+'name')=='.BootReport': app.remove(activity)
 ET.SubElement(app,'provider',{a+'name':'.ui.parent.UpdateProvider',a+'authorities':'net.appsvc.bud.updates',a+'exported':'false',a+'grantUriPermissions':'true'})
 doc.write(root/'AndroidManifest.xml',encoding='utf-8')

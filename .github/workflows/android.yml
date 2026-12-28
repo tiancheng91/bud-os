@@ -20,8 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [generic, d10]
+        include:
+          - {device: generic, channel: debug, diag: '0'}
+          - {device: d10, channel: test, diag: '1'}
+          - {device: d10, channel: release, diag: '0'}
     env:
+      D10_TOUCH_DIAG: ${{ matrix.diag }}
       DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -71,10 +75,11 @@ jobs:
           sha256sum out/BudOS-*.apk android/libs/agent.aar > out/SHA256SUMS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: BudOS-${{ matrix.device }}-debug
+          name: BudOS-${{ matrix.device }}-${{ matrix.channel }}
           retention-days: 7
           if-no-files-found: error
           path: |
             out/BudOS-*.apk
             android/libs/agent.aar
             out/SHA256SUMS
+            out/voice/*.pack

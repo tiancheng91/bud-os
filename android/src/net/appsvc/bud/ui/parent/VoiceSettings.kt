@@ -140,7 +140,7 @@ internal class VoiceSettings(
                     panel.refreshSettings()
                 }
             }
-            note("开启后，有效语音会发给 DeepSeek 识别、回答和朗读，可能产生费用。")
+            note("需先保存密钥。开启后，有效语音会发给 DeepSeek 识别、回答和朗读，可能产生费用。")
         }
         note("对话上下文")
         card {
@@ -166,7 +166,7 @@ internal class VoiceSettings(
         home.window.addFlags(FLAG_SECURE)
         val key = ParentKey(home.applicationContext)
         note(key.fingerprint?.let { "已保存 · 指纹 $it" } ?: "尚未设置")
-        note("密钥只加密保存在本机。更新后需重新授权在线对话、讲故事、AI 编排和学习语音合成。")
+        note("密钥只加密保存在本机。保存后请确认在线对话开关。讲故事、AI 编排和学习语音合成需重新授权。")
         val input = field("输入新密钥", limit = 1025).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -174,7 +174,7 @@ internal class VoiceSettings(
         password = input
         fun update(bytes: ByteArray?) {
             input.text.clear()
-            set(VoiceProfile.ONLINE, false)
+            if (s.device.id != "d10") set(VoiceProfile.ONLINE, false)
             set(VoiceProfile.CLOUD, false)
             s.mediaChanged()
             set(LearningPrefs.VOICE, false)

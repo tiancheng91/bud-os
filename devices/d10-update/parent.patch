@@ -66,10 +66,10 @@ index 04f8da0..38ef389 100644
                  }
 @@ -96,5 +93,4 @@ internal class LearningSettings(home: Home, private val s: Session, private val
              val local = LearningPrefs.local(prefs)
--            item(R.drawable.u_speaking, "内置课程朗读", checked = local) {
+-            item(R.drawable.u_speaking, "离线课程朗读", checked = local) {
 -                set(LearningPrefs.LOCAL, !local)
 -                panel.refreshSettings()
-+            item(R.drawable.u_speaking, "内置课程朗读", checked = local, readBack = { LearningPrefs.local(prefs) }) {
++            item(R.drawable.u_speaking, "离线课程朗读", checked = local, readBack = { LearningPrefs.local(prefs) }) {
 +                set(LearningPrefs.LOCAL, !LearningPrefs.local(prefs))
              }
 @@ -102,8 +98,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val

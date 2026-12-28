@@ -19,11 +19,9 @@ src=android/src
 if [[ "$device" == d10 ]]; then
     mkdir -p "$o/android"
     cp -R android/src android/AndroidManifest.xml "$o/android/"
-    if [[ "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
-        git apply --directory=out/apk devices/d10-touch.patch
-        mkdir -p "$o/lib/armeabi-v7a"
-        bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
-    fi
+    git apply --directory=out/apk devices/d10-touch.patch
+    mkdir -p "$o/lib/armeabi-v7a"
+    bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
     git apply --directory=out/apk devices/d10-update/entry.patch
     git apply --directory=out/apk devices/d10-update/parent.patch
     git apply --directory=out/apk devices/d10-update/transcript.patch
@@ -38,7 +36,7 @@ if [[ "$device" == d10 ]]; then
 fi
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
-python3 scripts/bundle_voice.py "$o/assets/course_voice"
+python3 scripts/bundle_voice.py "$root/out/voice" "$o/assets/voice.idx"
 cp android/assets/orb.png "$o/assets/"
 cp -R android/assets/kws "$o/assets/"
 cp android/models/yaya-e45.bin "$o/assets/kws/"

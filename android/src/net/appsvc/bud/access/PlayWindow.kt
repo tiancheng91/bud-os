@@ -45,9 +45,8 @@ internal data class MediaAccess(
     }
     val local get() = kids || music || stories
     val storyTitle get() = when {
-        stories && cloud -> "故事"
+        stories -> "故事"
         cloud -> "云故事"
-        stories -> "本地故事"
         else -> ""
     }
     fun childSkill(skill: String) = lessons && (skill != "nursery" || kids)

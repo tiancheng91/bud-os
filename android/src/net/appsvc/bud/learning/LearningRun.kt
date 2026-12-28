@@ -278,19 +278,40 @@ internal class LearningRun(
         schedule(lesson?.pauseMs?.toLong() ?: 2600L)
     }
 
+    private var downloadFailed = false
     private fun narrate(text:String, bundled:Boolean) {
         if (!local || !bundled) {
             fallback(text)
             return
         }
         val token=id
-        val p=runCatching { MediaPlayer() }.getOrNull() ?: return fallback(text)
+        if (downloadFailed) return withoutPack()
+        if (!CourseAudio.ready) display("正在准备离线语音包 · 首次约 3.7 MB")
+        CourseAudio.load(host, text) { clip ->
+            if (!active() || token != id) return@load
+            if (clip == null) {
+                downloadFailed = true
+                withoutPack()
+            } else playClip(clip, token)
+        }
+    }
+
+    private fun withoutPack() {
+        if (familyCard != null) {
+            quiet = false
+            reading = true
+        } else readTogether()
+        display("语音包暂不可用 · 请家人读，下次进入会重试")
+    }
+
+    private fun playClip(clip: CourseAudio.Clip, token: Long) {
+        val p=runCatching { MediaPlayer() }.getOrNull() ?: return withoutPack()
         player=p
         fun current() = player===p && token==id && active()
         fun failed() {
             if (!current()) return
             releaseTrack()
-            fallback(text)
+            withoutPack()
         }
         val timeout=Runnable { failed() }
         speechTimeout=timeout
@@ -314,10 +335,7 @@ internal class LearningRun(
         }
         main.postDelayed(timeout,6000L)
         runCatching {
-            val name=CourseAudio.path(text)
-            host.assets.openFd(name).use { fd ->
-                p.setDataSource(fd.fileDescriptor,fd.startOffset,fd.length)
-            }
+            clip.file.inputStream().use { p.setDataSource(it.fd, clip.start, clip.size) }
             p.prepareAsync()
         }.onFailure { failed() }
     }

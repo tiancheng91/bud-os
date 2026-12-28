@@ -178,7 +178,7 @@ index 0000000..81ba0ec
 +    override fun onPause(){h.removeCallbacks(refresh);super.onPause()}
 +}
 diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
-index 4eb440e..a5ff4bb 100644
+index 4eb440e..3b5d618 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
 @@ -76,6 +76,7 @@ class Home : Activity(), ServiceConnection {
@@ -189,7 +189,7 @@ index 4eb440e..a5ff4bb 100644
          revealed=true
          clearDim()
          s.touch()
-@@ -97,9 +98,79 @@ class Home : Activity(), ServiceConnection {
+@@ -97,9 +98,83 @@ class Home : Activity(), ServiceConnection {
      }
      private val darken=Runnable { if(visible && panel==null)dim() }
  
@@ -244,7 +244,11 @@ index 4eb440e..a5ff4bb 100644
 +        "模式 "+m.physicalWidth+"×"+m.physicalHeight+"  系统 "+real.x+"×"+real.y+
 +            "\n密度 "+dm.densityDpi+" dpi  倍率 "+dm.density+"  旋转 "+(display.rotation*90)+"°"
 +    }
++    private val diagnostics by lazy {
++        (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
++    }
 +    private fun renderTrace() {
++        if (!diagnostics || !::report.isInitialized) return
 +        val secs=(SystemClock.uptimeMillis()-opened)/1000
 +        val mode=lastScreen.ifBlank { "启动" }
 +        val title="D10 $mode · $secs"+"s · 触摸 $taps · $touchState"
@@ -261,7 +265,7 @@ index 4eb440e..a5ff4bb 100644
 +        }
 +    }
      override fun onCreate(state:Bundle?){
-+        BootTrace.begin(this)
++        if (diagnostics) BootTrace.begin(this)
          super.onCreate(state)
 -        page=Page.entries.getOrElse(state?.getInt("page")?:0){Page.HOME}
 +        page=Page.HOME
@@ -270,46 +274,48 @@ index 4eb440e..a5ff4bb 100644
          category=state?.getInt("category")?:0
          fromQueue=category==5
          root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
-@@ -108,6 +179,13 @@ class Home : Activity(), ServiceConnection {
+@@ -108,6 +183,13 @@ class Home : Activity(), ServiceConnection {
              addView(root, FrameLayout.LayoutParams(-1,-1))
          }
          surface=frame
 +        val labelSize=minOf(12f*resources.displayMetrics.density,resources.displayMetrics.widthPixels/24f)
 +        val barHeight=(labelSize*3.3f).toInt()
-+        frame.foreground=android.graphics.drawable.GradientDrawable().apply {
++        if (diagnostics) frame.foreground=android.graphics.drawable.GradientDrawable().apply {
 +            setColor(Color.TRANSPARENT)
 +            setStroke(3,Color.rgb(0,218,211))
 +        }
-+        (root.layoutParams as FrameLayout.LayoutParams).topMargin=barHeight
++        if (diagnostics) (root.layoutParams as FrameLayout.LayoutParams).topMargin=barHeight
          // Measure every child, including the PIN keypad, in the safe rectangle.
          // Older Android versions already inset a non-fullscreen decor.
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -124,13 +202,46 @@ class Home : Activity(), ServiceConnection {
+@@ -124,13 +206,48 @@ class Home : Activity(), ServiceConnection {
                  layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
              }
          }
-+        BootTrace.mark("02  创建诊断层")
-+        report=TextView(this).apply {
-+            setTextColor(Color.WHITE)
-+            setBackgroundColor(Color.rgb(0,69,91))
-+            setPadding(8,0,8,0)
-+            gravity=Gravity.CENTER_VERTICAL
-+            minHeight=barHeight
-+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,labelSize)
-+            text="芽芽  D10  启动诊断  1.1.5"
-+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-+        }
-+        frame.addView(report,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
-+        val diameter=(42*resources.displayMetrics.density).toInt()
-+        spot=View(this).apply {
-+            visibility=View.INVISIBLE
-+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-+            background=android.graphics.drawable.GradientDrawable().apply {
-+                shape=android.graphics.drawable.GradientDrawable.OVAL
++        if (diagnostics) {
++            BootTrace.mark("02  创建诊断层")
++            report=TextView(this).apply {
++                setTextColor(Color.WHITE)
++                setBackgroundColor(Color.rgb(0,69,91))
++                setPadding(8,0,8,0)
++                gravity=Gravity.CENTER_VERTICAL
++                minHeight=barHeight
++                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,labelSize)
++                text="芽芽  D10  启动诊断  1.1.5"
++                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +            }
++            frame.addView(report,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
++            val diameter=(42*resources.displayMetrics.density).toInt()
++            spot=View(this).apply {
++                visibility=View.INVISIBLE
++                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++                background=android.graphics.drawable.GradientDrawable().apply {
++                    shape=android.graphics.drawable.GradientDrawable.OVAL
++                }
++            }
++            frame.addView(spot,FrameLayout.LayoutParams(diameter,diameter))
++            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 +        }
-+        frame.addView(spot,FrameLayout.LayoutParams(diameter,diameter))
-+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
          setContentView(frame)
 +        BootTrace.mark(screenInfo)
 +        BootTrace.mark("03  窗口已建立")
@@ -332,7 +338,7 @@ index 4eb440e..a5ff4bb 100644
      }
      private fun systemBars(){
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -157,6 +268,7 @@ class Home : Activity(), ServiceConnection {
+@@ -157,6 +274,7 @@ class Home : Activity(), ServiceConnection {
      }
      override fun onWindowFocusChanged(focused:Boolean){
          super.onWindowFocusChanged(focused)
@@ -340,7 +346,7 @@ index 4eb440e..a5ff4bb 100644
          if(focused)refreshVolume()
          if(focused)systemBars() else cancelInput()
          if(focused && visible && !dimmed && panel==null)scheduleDim()
-@@ -167,6 +279,7 @@ class Home : Activity(), ServiceConnection {
+@@ -167,6 +285,7 @@ class Home : Activity(), ServiceConnection {
          out.putInt("category",category)
      }
      override fun onServiceConnected(n:ComponentName,b:IBinder){
@@ -348,30 +354,36 @@ index 4eb440e..a5ff4bb 100644
          service=(b as Session.Local).session
          service?.onVolume=::refreshVolume
          service?.onVoiceWake={
-@@ -192,7 +305,7 @@ class Home : Activity(), ServiceConnection {
+@@ -190,9 +309,9 @@ class Home : Activity(), ServiceConnection {
+                 draw()
+             }
          }
-         if(visible)activate()
+-        if(visible)activate()
++        if(visible) { activate(); requestInitialMic() }
      }
 -    override fun onServiceDisconnected(n:ComponentName){ lock();service=null }
 +    override fun onServiceDisconnected(n:ComponentName){ lock();service=null;BootTrace.mark("!! 服务断开") }
      private fun refreshVolume() {
          playback?.volumeChanged()
          panel?.refreshVolume()
-@@ -202,8 +315,13 @@ class Home : Activity(), ServiceConnection {
+@@ -202,10 +321,16 @@ class Home : Activity(), ServiceConnection {
      }
      override fun onResume(){
          super.onResume()
 +        BootTrace.mark("04  onResume")
 +        h.removeCallbacks(updateReport)
-+        h.post(updateReport)
++        if (diagnostics) h.post(updateReport)
          visible=true
 +        BootTrace.mark("05  检查可用时段")
          AccessSchedule.reconcile(this)
 +        BootTrace.mark("06  时段已检查")
          contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
          activate()
++        requestInitialMic()
          refreshVolume()
-@@ -221,6 +339,8 @@ class Home : Activity(), ServiceConnection {
+     }
+     override fun onPause(){
+@@ -221,6 +346,8 @@ class Home : Activity(), ServiceConnection {
          clearDim()
          h.removeCallbacks(darken)
          playback?.stop()
@@ -380,7 +392,7 @@ index 4eb440e..a5ff4bb 100644
          super.onPause()
      }
      override fun onDestroy(){
-@@ -230,8 +350,12 @@ class Home : Activity(), ServiceConnection {
+@@ -230,10 +357,14 @@ class Home : Activity(), ServiceConnection {
          service?.onVoiceWake=null
          catalog?.close()
          h.removeCallbacksAndMessages(null)
@@ -394,7 +406,9 @@ index 4eb440e..a5ff4bb 100644
 +        BootTrace.mark(keyDetails)
 +        renderTrace()
          super.onNewIntent(i)
-@@ -243,6 +363,7 @@ class Home : Activity(), ServiceConnection {
+         hideDesktop()
+         lock()
+@@ -243,6 +374,7 @@ class Home : Activity(), ServiceConnection {
      }
      private fun activate(fromInput:Boolean=false){
          val s=service ?: return
@@ -402,11 +416,11 @@ index 4eb440e..a5ff4bb 100644
          if(s.restricted){
              s.visibility(true,dimmed)
              if(page!=Page.HOME){stopPage();page=Page.HOME}
-@@ -258,6 +379,20 @@ class Home : Activity(), ServiceConnection {
+@@ -258,6 +390,20 @@ class Home : Activity(), ServiceConnection {
      }
      // Consume the first tap so it cannot also start a track or enter settings.
      override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-+        if(panel==null) {
++        if(diagnostics && panel==null) {
 +            showTouch(event)
 +            if(event.actionMasked==MotionEvent.ACTION_DOWN) {
 +                toolbarTouch=event.y>=report.top && event.y<report.bottom
@@ -423,16 +437,26 @@ index 4eb440e..a5ff4bb 100644
          val s=service
          if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
              // Consume both taps completely. The second UP never reaches a desktop button.
-@@ -308,7 +443,7 @@ class Home : Activity(), ServiceConnection {
+@@ -296,7 +442,7 @@ class Home : Activity(), ServiceConnection {
+         if(visible && !dimmed && panel==null && !root.keepScreenOn){
+             val ms=(service?.prefs?.getInt("dimSeconds",30) ?: 30).coerceIn(10,300)*1000L
+             mascot?.doze(false)
+-            h.postDelayed(doze,ms-2000)
++            h.postDelayed(doze,ms-4000)
+             h.postDelayed(darken,ms)
+         }
+     }
+@@ -308,7 +454,8 @@ class Home : Activity(), ServiceConnection {
          hideDesktop()
          dimmed=true
          service?.visibility(true,true)
 -        window.attributes=window.attributes.apply{screenBrightness=.01f}
-+        BootTrace.mark("进入调暗状态，诊断包保留亮度")
++        if (diagnostics) BootTrace.mark("进入调暗状态，诊断包保留亮度")
++        else window.attributes=window.attributes.apply { screenBrightness=.06f }
          draw()
          if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
              BudAdmin.requestLock(this)
-@@ -342,11 +477,18 @@ class Home : Activity(), ServiceConnection {
+@@ -342,11 +489,18 @@ class Home : Activity(), ServiceConnection {
          page=Page.HOME
          cancelInput()
          barsOnBlack(false)
@@ -451,7 +475,7 @@ index 4eb440e..a5ff4bb 100644
      }
      private fun stopPage(){
          catalog?.close();catalog=null
-@@ -401,10 +543,47 @@ class Home : Activity(), ServiceConnection {
+@@ -401,10 +555,47 @@ class Home : Activity(), ServiceConnection {
              intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
          }
      }
@@ -500,7 +524,7 @@ index 4eb440e..a5ff4bb 100644
          if(action.isEmpty())return super.onKeyDown(k,e)
          if(panel!=null && action!="louder" && action!="quieter")return true
          if(action=="talk" && s.prefs.getBoolean("quietScreen",true)) {
-@@ -442,7 +621,7 @@ class Home : Activity(), ServiceConnection {
+@@ -442,7 +633,7 @@ class Home : Activity(), ServiceConnection {
          return true
      }
      override fun onKeyUp(k:Int,e:KeyEvent):Boolean {
@@ -509,7 +533,28 @@ index 4eb440e..a5ff4bb 100644
              if(e.isCanceled || service?.prefs?.getBoolean("quietScreen",true)!=true) cancelInput() else input.release(k)
              return true
          }
-@@ -522,6 +703,15 @@ class Home : Activity(), ServiceConnection {
+@@ -480,8 +671,8 @@ class Home : Activity(), ServiceConnection {
+         }
+         barsOnBlack(mode=="quiet" || mode=="dark")
+         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
+-        if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
+-            (root.getChildAt(0) as QuietOrb).update()
++        if(mode=="quiet" && lastScreen==mode && root.getChildAt(root.childCount-1) is QuietOrb) {
++            (root.getChildAt(root.childCount-1) as QuietOrb).update()
+             return
+         }
+         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
+@@ -512,7 +703,8 @@ class Home : Activity(), ServiceConnection {
+         }
+         lastSong=song
+         val oldView=root.getChildAt(root.childCount-1)
+-        val animate=oldView!=null && mode!=lastScreen && mode in listOf("HOME","PLAYER","chat") &&
++        val fadingToIdle=mode=="quiet" || mode=="dark"
++        val animate=oldView!=null && mode!=lastScreen && (fadingToIdle || mode in listOf("HOME","PLAYER","chat")) &&
+             lastScreen in listOf("HOME","PLAYER","chat") && !s.prefs.getBoolean("reduceMotion",false) &&
+             s.prefs.getString("powerMode","normal")!="eco" && !getSystemService(PowerManager::class.java).isPowerSaveMode
+         for(i in root.childCount-1 downTo 0){
+@@ -522,12 +714,21 @@ class Home : Activity(), ServiceConnection {
              if(!animate || child!==oldView)root.removeView(child)
          }
          root.addView(view,FrameLayout.LayoutParams(-1,-1))
@@ -525,8 +570,40 @@ index 4eb440e..a5ff4bb 100644
          if(animate){
              oldView.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
              oldView.findViewWithTag<BudView>(BudView.TAG)?.tag=null
+-            oldView.animate().alpha(0f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
+-            view.alpha=.16f
+-            view.animate().alpha(1f).setDuration(200L).start()
++            oldView.animate().alpha(0f).setDuration(if (fadingToIdle) 440L else 200L).withEndAction{root.removeView(oldView)}.start()
++            view.alpha=if (fadingToIdle) 0f else .16f
++            view.animate().alpha(1f).setDuration(if (fadingToIdle) 480L else 200L).start()
+         }
+         // Fire once after preparation. A progress, volume or favorite redraw is not a new song.
+         val now=SystemClock.uptimeMillis()
+@@ -548,7 +749,22 @@ class Home : Activity(), ServiceConnection {
+         }
+         lastScreen=mode
+     }
++    private fun requestInitialMic() {
++        val s=service ?: return
++        if (!visible || panel!=null || !s.prefs.getBoolean("mic",false) ||
++            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) return
++        // A denial leaves the switch off. Only a parent can request again.
++        s.prefs.edit().putBoolean("mic",false).apply()
++        runCatching { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),43) }
++    }
+     override fun onRequestPermissionsResult(code:Int,names:Array<out String>,results:IntArray){
++        if (code==43) {
++            val granted=results.firstOrNull()==PackageManager.PERMISSION_GRANTED
++            getSharedPreferences("bud",0).edit().putBoolean("mic",granted).apply()
++            if (visible && granted && service?.asleep==false && service?.restricted==false)
++                service?.microphone(true)
++            return
++        }
+         if(code!=42)return
+         val s=service ?: return
+         if (panel?.systemReturned(code) != true) return
 diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
-index 4c7b930..f79bf40 100644
+index 4c7b930..fbada98 100644
 --- a/android/src/net/appsvc/bud/Session.kt
 +++ b/android/src/net/appsvc/bud/Session.kt
 @@ -45,6 +45,7 @@ import org.json.JSONObject
@@ -537,7 +614,7 @@ index 4c7b930..f79bf40 100644
      inner class Local: Binder() { val session get() = this@Session }
      private val h=Handler(Looper.getMainLooper())
      private val io=Executors.newSingleThreadExecutor()
-@@ -257,15 +258,19 @@ class Session: Service() {
+@@ -257,15 +258,25 @@ class Session: Service() {
          val saved=bookmark
          io.execute { runCatching { db.save(item,saved) } }
      }
@@ -549,6 +626,12 @@ index 4c7b930..f79bf40 100644
          super.onCreate()
 +        BootTrace.mark("12  语音配置")
          VoiceProfile.migrate(prefs)
++        val defaults = mapOf("baby" to false, "mic" to true,
++            VoiceProfile.ONLINE to true, KwsTrial.KEY to true)
++        val missing = defaults.filterKeys { !prefs.contains(it) }
++        if (missing.isNotEmpty()) prefs.edit().apply {
++            missing.forEach { (key, value) -> putBoolean(key, value) }
++        }.apply()
 +        BootTrace.mark("13  设备配置")
          if (device.id == "d10") {
              if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
@@ -558,7 +641,7 @@ index 4c7b930..f79bf40 100644
          conversations.startCleanup()
          Reminders.listener = { active ->
              if (active && (capturing || learning!=null)) endChat()
-@@ -273,8 +278,11 @@ class Session: Service() {
+@@ -273,8 +284,11 @@ class Session: Service() {
              volume()
              refresh?.invoke()
          }
@@ -570,7 +653,7 @@ index 4c7b930..f79bf40 100644
          media.setCallback(object:MediaSession.Callback(){
              override fun onPlay(){if(!asleep){touch();resume()}}
              override fun onPause(){touch();pause()}
-@@ -282,17 +290,25 @@ class Session: Service() {
+@@ -282,17 +296,25 @@ class Session: Service() {
              override fun onSkipToPrevious(){touch();skip(-1)}
              override fun onStop(){sleep()}
          },h)
@@ -596,7 +679,7 @@ index 4c7b930..f79bf40 100644
      }
      private val tick=object:Runnable {
          override fun run(){
-@@ -335,6 +351,7 @@ class Session: Service() {
+@@ -335,6 +357,7 @@ class Session: Service() {
              h.post {
                  if(disposed)return@post
                  if(!current())return@post
@@ -604,11 +687,21 @@ index 4c7b930..f79bf40 100644
                  if(list.isSuccess){
                      val (items,stats,initial)=list.getOrThrow()
                      filterLibrary(items)
+@@ -765,7 +788,8 @@ class Session: Service() {
+             ear=null;status="无法启动麦克风";promote()
+         }
+     }
+-    private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false)
++    private val credentials by lazy { net.appsvc.bud.parent.ParentKey(this) }
++    private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false) && credentials.fingerprint != null
+     private var phase=Phase.STANDBY
+     private var mediaVersion = -1L
+     private var openPlayer=false
 diff --git a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
-index e06e81a..cdc81c1 100644
+index 698aad9..991f2c3 100644
 --- a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
 +++ b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
-@@ -93,6 +93,11 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
+@@ -112,7 +112,12 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
      }
      override fun onWindowFocusChanged(focus: Boolean) { super.onWindowFocusChanged(focus); sync() }
  
@@ -620,8 +713,18 @@ index e06e81a..cdc81c1 100644
 +        }
          val active = session.capturing || session.speaking
          val waiting = session.thinking
+         val target = when {
+@@ -128,7 +133,7 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
+         removeCallbacks(tick)
+         val busy = active || waiting
+         if (motion && isShown && hasWindowFocus() && (busy || now-idleSince < 30000L)) {
+-            postDelayed(tick, if (busy) 84L else 250L)
++            postDelayed(tick, if (busy) 84L else if (now-idleSince < 2000L) 125L else 250L)
+         }
+     }
+ }
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-index ace71ad..768a0d8 100644
+index a61f20b..68e9022 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 @@ -33,7 +33,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
@@ -629,11 +732,11 @@ index ace71ad..768a0d8 100644
          GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
          USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
 -        D10_APPS("应用列表"), ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
-+        D10_TOOLS("D10 系统工具"), D10_APPS("应用列表"), ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
++        D10_TOOLS("系统设置"), D10_APPS("应用列表"), ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
          THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
          TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
      }
-@@ -146,6 +146,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -147,6 +147,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
              Page.BIRTHDAY -> show(birthdayOrigin)
              Page.LESSONS, Page.TOPICS, Page.GROWTH, Page.LESSON_CACHE -> show(Page.LEARNING)
              Page.REMINDERS -> show(Page.SKILLS)
@@ -641,7 +744,7 @@ index ace71ad..768a0d8 100644
              Page.MAIN -> leave()
              Page.POWER -> show(powerOrigin)
              Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
-@@ -200,6 +201,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -201,6 +202,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
              pad(margin, 2)
              when (page) {
                  Page.MAIN -> overview()
@@ -649,13 +752,13 @@ index ace71ad..768a0d8 100644
                  Page.D10_APPS -> if (s.device.id=="d10") d10Apps()
                  Page.DEVELOPER -> developer()
                  Page.ACCESS -> access.render(this)
-@@ -288,14 +290,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -289,14 +291,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
              item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
              item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
          }
 -        if (s.device.id=="d10") d10Tools()
 +        if (s.device.id=="d10") card {
-+            item(R.drawable.u_settings,"D10 系统工具","设置、应用、文件") { show(Page.D10_TOOLS) }
++            item(R.drawable.u_settings,"系统设置","设置、应用、文件") { show(Page.D10_TOOLS) }
 +        }
          note("内容与设备")
          card {
@@ -668,7 +771,7 @@ index ace71ad..768a0d8 100644
                  external(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
              }
              item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
-@@ -323,18 +324,6 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -324,20 +325,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
          } else toast("请在存储页面点「文件」")
      }
  
@@ -685,9 +788,12 @@ index ace71ad..768a0d8 100644
 -    }
 -
      private fun LinearLayout.d10Tools() {
-         note("D10 系统工具")
+-        note("D10 系统工具")
++        note("系统设置")
          card {
-@@ -351,9 +340,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             item(R.drawable.u_settings,"系统设置","原生设置") {
+                 if (!openD10(Intent(Settings.ACTION_SETTINGS),systemPage("Settings"))) toast("系统设置不可用")
+@@ -352,9 +341,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                  }
              }
              item(R.drawable.u_home,"应用列表","打开其他应用") { show(Page.D10_APPS) }
@@ -698,7 +804,7 @@ index ace71ad..768a0d8 100644
          }
      }
  
-@@ -417,11 +404,15 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -418,11 +405,14 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
          note("本地唤醒模型")
          card {
              val current = s.wakeModel
@@ -712,13 +818,12 @@ index ace71ad..768a0d8 100644
 +                }
              }
              note(when (current) {
-+                WakeModel.YAYA_F2 -> "F2 · 近音负例强化，阈值 0.99998254。离线实验版。"
 +                WakeModel.PINYIN -> "WeKWS · 拼音 ni hao ya ya，阈值 0.32。请对比近音词和背景噪声。"
                  WakeModel.SHERPA -> "默认模型。可随时切换到轻量版进行对比。"
                  WakeModel.YAYA_E45 -> "轻量实验版，阈值 0.997。说「你好芽芽」唤醒。请对比安静和有背景声时的效果。"
              })
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
-index feaa919..4ce0983 100644
+index feaa919..d444d72 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
 @@ -154,8 +154,11 @@ internal class ParentPin(
@@ -749,14 +854,14 @@ index feaa919..4ce0983 100644
              }
          }
 diff --git a/android/src/net/appsvc/bud/voice/WakeEngine.kt b/android/src/net/appsvc/bud/voice/WakeEngine.kt
-index 7c9ff6c..d5d84ec 100644
+index 7c9ff6c..6b013ed 100644
 --- a/android/src/net/appsvc/bud/voice/WakeEngine.kt
 +++ b/android/src/net/appsvc/bud/voice/WakeEngine.kt
 @@ -12,6 +12,7 @@ internal interface WakeEngine {
  
      companion object {
          fun open(assets: AssetManager, model: WakeModel): WakeEngine = when (model) {
-+            WakeModel.YAYA_F2, WakeModel.PINYIN -> NativeWake(model)
++            WakeModel.PINYIN -> NativeWake(model)
              WakeModel.SHERPA -> SherpaWake(assets)
              WakeModel.YAYA_E45 ->
                  YaYaWake(assets.open(requireNotNull(model.asset)), requireNotNull(model.threshold))
@@ -766,7 +871,7 @@ index 7c9ff6c..d5d84ec 100644
  }
 +
 +private class NativeWake(private val model:WakeModel):WakeEngine {
-+    private external fun create(cn:Boolean):Long
++    private external fun create():Long
 +    private external fun release(handle:Long)
 +    private external fun score(handle:Long,pcm:ShortArray):Float
 +    private var handle=0L
@@ -774,7 +879,7 @@ index 7c9ff6c..d5d84ec 100644
 +    override fun accept(frame:ShortArray)=score(handle,frame)>=requireNotNull(model.threshold)
 +    override fun reset() {
 +        close()
-+        handle=create(model==WakeModel.PINYIN)
++        handle=create()
 +        check(handle!=0L)
 +    }
 +    override fun close() {
@@ -783,16 +888,15 @@ index 7c9ff6c..d5d84ec 100644
 +    }
 +}
 diff --git a/android/src/net/appsvc/bud/voice/WakeModel.kt b/android/src/net/appsvc/bud/voice/WakeModel.kt
-index a730136..52a3ace 100644
+index a730136..c7df3db 100644
 --- a/android/src/net/appsvc/bud/voice/WakeModel.kt
 +++ b/android/src/net/appsvc/bud/voice/WakeModel.kt
-@@ -2,14 +2,18 @@ package net.appsvc.bud.voice
+@@ -2,14 +2,16 @@ package net.appsvc.bud.voice
  
  internal enum class WakeModel(val id: String, val title: String, val threshold: Float? = null) {
      SHERPA("sherpa", "Sherpa"),
 -    YAYA_E45("yaya-e45", "芽芽 E45", .997f);
 +    YAYA_E45("yaya-e45", "芽芽 E45", .997f),
-+    YAYA_F2("yaya-f2","芽芽 F2",.99998254f),
 +    PINYIN("yaya-pinyin","WeKWS 拼音",.32f);
  
 -    val asset get() = threshold?.let { "kws/$id.bin" }
@@ -802,7 +906,6 @@ index a730136..52a3ace 100644
          const val KEY = "wake.model"
          fun from(value: String?) = when (value) {
              "yaya-c", YAYA_E45.id -> YAYA_E45
-+            YAYA_F2.id -> YAYA_F2
 +            PINYIN.id -> PINYIN
              else -> SHERPA
          }

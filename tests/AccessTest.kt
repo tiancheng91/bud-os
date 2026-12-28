@@ -30,7 +30,7 @@ fun main() {
         check(access.shelf(2) == (on(2) || on(4)))
         check(access.storyTitle.isNotEmpty() == access.shelf(2))
         check(access.storyTitle != "云故事" || on(4))
-        check(access.storyTitle != "本地故事" || on(2))
+        check((access.storyTitle == "故事") == on(2))
         check(access.shelf(0) == on(0) && access.shelf(1) == on(1))
         check(!access.shelf(3) && !access.shelf(4))
         check(access.childSkill("nursery") == (on(0) && on(3)))

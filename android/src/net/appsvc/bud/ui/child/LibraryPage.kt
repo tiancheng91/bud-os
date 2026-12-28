@@ -322,7 +322,7 @@ internal class LibraryPage(
         when {
             cloud && !s.access.stories -> Unit
             cloud && items.isEmpty() -> {
-                intro.addView(text("这里还没有本地故事",14,muted).apply { gravity=Gravity.CENTER },match,square)
+                intro.addView(text("这里还没有故事",14,muted).apply { gravity=Gravity.CENTER },match,square)
             }
             items.isEmpty() || (showAlbums && albums.isEmpty()) -> {
                 if (searchField == null) intro.addView(ImageView(home).apply {

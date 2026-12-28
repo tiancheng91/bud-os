@@ -86,7 +86,7 @@ internal class WifiKeyPage(home: Home, private val session: Session, private val
                                     val receipt = MessageDigest.getInstance("SHA-512").digest(received)
                                         .take(4).joinToString("") { "%02x".format(it) }
                                     removeAllViews()
-                                    note("收到新密钥，请与浏览器核对。保存后需重新授权在线功能。")
+                                    note("收到新密钥，请与浏览器核对。保存后按在线对话开关生效，其他在线功能需重新授权。")
                                     put(label("核对码  $receipt", font+5, green, true).apply { pad(8) })
                                     put(remaining)
                                     action("确认保存", true) {
