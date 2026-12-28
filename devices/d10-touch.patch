@@ -796,7 +796,7 @@ index feaa919..4ce0983 100644
 +                    val built=android.os.SystemClock.uptimeMillis()
 +                    home.window.decorView.postOnAnimation {
 +                        val frame=android.os.SystemClock.uptimeMillis()
-+                        home.pinTiming("排队 ${begin-started} 校验 ${encoded-begin} UI ${built-ready} 等帧 ${frame-built}ms")
++                        home.pinTiming("排队 ${begin-started} 校验 ${encoded-begin} 回调 ${ready-encoded} UI ${built-ready} 等帧 ${frame-built}ms")
 +                    }
                  }
              }

@@ -1,0 +1,224 @@
+diff --git a/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt b/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt
+index 724ef9b..8916d67 100644
+--- a/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt
+@@ -63,4 +63,5 @@ internal class AccessSettings(home: Home, private val s: Session, private val pa
+                 val on = s.access.allows(index)
+-                item(if (index < 2) R.drawable.u_music else R.drawable.u_book, title, checked = on) {
+-                    if (index == 4 && !on && ParentKey(home).fingerprint == null) {
++                item(if (index < 2) R.drawable.u_music else R.drawable.u_book, title, checked = on, readBack = { s.access.allows(index) }) {
++                    val current = s.access.allows(index)
++                    if (index == 4 && !current && ParentKey(home).fingerprint == null) {
+                         toast("请先在 AI 语音与对话中保存 DeepSeek 密钥")
+@@ -68,5 +69,4 @@ internal class AccessSettings(home: Home, private val s: Session, private val pa
+                     }
+-                    set("media.$index", !on)
++                    set("media.$index", !current)
+                     s.mediaChanged()
+-                    panel.refreshSettings()
+                 }
+diff --git a/android/src/net/appsvc/bud/ui/parent/CompanionSettings.kt b/android/src/net/appsvc/bud/ui/parent/CompanionSettings.kt
+index 4c21fd7..964559e 100644
+--- a/android/src/net/appsvc/bud/ui/parent/CompanionSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/CompanionSettings.kt
+@@ -19,7 +19,8 @@ internal class CompanionSettings(home: Home, private val s: Session, private val
+         val on = skill.enabled(prefs)
+-        item(icon, skill.title, checked = on) {
+-            prefs.edit().putBoolean(skill.key,!on).apply()
+-            if (on && skill == Skill.REMINDER) Reminders.cancel(app,null) {}
++        item(icon, skill.title, checked = on, readBack = { skill.enabled(prefs) }) {
++            val current = skill.enabled(prefs)
++            prefs.edit().putBoolean(skill.key,!current).apply()
++            if (current && skill == Skill.REMINDER) Reminders.cancel(app,null) {}
+             s.resetVoice()
+-            reload()
++            if (skill == Skill.REMINDER) reload()
+         }
+diff --git a/android/src/net/appsvc/bud/ui/parent/LearningSettings.kt b/android/src/net/appsvc/bud/ui/parent/LearningSettings.kt
+index 04f8da0..38ef389 100644
+--- a/android/src/net/appsvc/bud/ui/parent/LearningSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/LearningSettings.kt
+@@ -50,5 +50,4 @@ internal class LearningSettings(home: Home, private val s: Session, private val
+                     val key=LearningPrefs.skillKey("english")
+-                    item(R.drawable.u_sparkles,"图卡和积木英语",checked=flag(key)) {
++                    item(R.drawable.u_sparkles,"图卡和积木英语",checked=flag(key), readBack = { flag(key) }) {
+                         set(key,!flag(key))
+-                        panel.refreshSettings()
+                     }
+@@ -74,5 +73,4 @@ internal class LearningSettings(home: Home, private val s: Session, private val
+         card {
+-            item(R.drawable.u_heart, "记录陪伴内容", checked = flag(LearningPrefs.MEMORY)) {
++            item(R.drawable.u_heart, "记录陪伴内容", checked = flag(LearningPrefs.MEMORY), readBack = { flag(LearningPrefs.MEMORY) }) {
+                 set(LearningPrefs.MEMORY, !flag(LearningPrefs.MEMORY))
+-                panel.refreshSettings()
+             }
+@@ -85,8 +83,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val
+             val ai = flag(LearningPrefs.AI)
+-            item(R.drawable.u_sparkles, "AI 编排陪伴", checked = ai) {
+-                if (!ai && ParentKey(home).fingerprint == null)
++            item(R.drawable.u_sparkles, "AI 编排陪伴", checked = ai, readBack = { flag(LearningPrefs.AI) }) {
++                if (!flag(LearningPrefs.AI) && ParentKey(home).fingerprint == null)
+                     toast("请到「AI 语音与对话」先保存 DeepSeek 密钥")
+                 else {
+-                    set(LearningPrefs.AI, !ai)
+-                    panel.refreshSettings()
++                    set(LearningPrefs.AI, !flag(LearningPrefs.AI))
+                 }
+@@ -96,5 +93,4 @@ internal class LearningSettings(home: Home, private val s: Session, private val
+             val local = LearningPrefs.local(prefs)
+-            item(R.drawable.u_speaking, "内置课程朗读", checked = local) {
+-                set(LearningPrefs.LOCAL, !local)
+-                panel.refreshSettings()
++            item(R.drawable.u_speaking, "内置课程朗读", checked = local, readBack = { LearningPrefs.local(prefs) }) {
++                set(LearningPrefs.LOCAL, !LearningPrefs.local(prefs))
+             }
+@@ -102,8 +98,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val
+             val voice = flag(LearningPrefs.VOICE)
+-            item(R.drawable.u_speaking, "允许联网补充朗读", checked = voice) {
+-                if (!voice && ParentKey(home).fingerprint == null)
++            item(R.drawable.u_speaking, "允许联网补充朗读", checked = voice, readBack = { flag(LearningPrefs.VOICE) }) {
++                if (!flag(LearningPrefs.VOICE) && ParentKey(home).fingerprint == null)
+                     toast("请到「AI 语音与对话」先保存 DeepSeek 密钥")
+                 else {
+-                    set(LearningPrefs.VOICE, !voice)
+-                    panel.refreshSettings()
++                    set(LearningPrefs.VOICE, !flag(LearningPrefs.VOICE))
+                 }
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+index ace71ad..64f11d3 100644
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+@@ -171,2 +171,3 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         if (!authorized || closed) return
++        val refreshing = dest == page && scroll != null
+         if (dest == Page.HISTORY && page != Page.HISTORY) historyOrigin = page
+@@ -248,4 +249,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         val y = positions[dest] ?: 0
+-        if (y > 0) scroller.post { scroller.scrollTo(0, y) }
+-        if (!reducedMotion) {
++        if (y > 0) scroller.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
++            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int,
++                oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
++                v.removeOnLayoutChangeListener(this)
++                scroller.scrollTo(0, y)
++            }
++        })
++        if (!refreshing && !reducedMotion) {
+             panel.alpha = .7f
+@@ -277,3 +284,3 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             item(R.drawable.u_headphones, "播放音量", "系统媒体") { show(Page.VOLUME) }
+-            item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction")) {
++            item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction"), readBack = { flag("storyInteraction") }) {
+                 val on = !flag("storyInteraction")
+@@ -282,3 +289,2 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+                 else toast("故事结束后等待 10 秒，无回应自动跳过")
+-                show(page)
+             }
+@@ -409,5 +415,4 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         val enabled = prefs.getBoolean("quietScreen", true)
+-        item(R.drawable.u_moon, "息屏动画", checked = enabled) {
+-            set("quietScreen", !enabled)
+-            refreshSettings()
++        item(R.drawable.u_moon, "息屏动画", checked = enabled, readBack = { prefs.getBoolean("quietScreen", true) }) {
++            set("quietScreen", !prefs.getBoolean("quietScreen", true))
+         }
+@@ -434,5 +439,4 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         card {
+-            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled) {
+-                set(KwsTrial.KEY, !enabled)
+-                refreshSettings()
++            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled, readBack = { flag(KwsTrial.KEY) }) {
++                set(KwsTrial.KEY, !flag(KwsTrial.KEY))
+             }
+@@ -498,5 +502,4 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             item(R.drawable.u_sun, "减少动效", if (eco) "节能模式" else "",
+-                checked = eco || flag("reduceMotion"), enabled = !eco) {
++                checked = eco || flag("reduceMotion"), enabled = !eco, readBack = { flag("reduceMotion") }) {
+                 set("reduceMotion", !flag("reduceMotion"))
+-                show(page)
+             }
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
+index feaa919..e344c8c 100644
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
+@@ -180,6 +180,18 @@ internal class ParentPin(
+             else Base64.decode(saved.substringBefore(':'), Base64.NO_WRAP)
++        val bytes = ByteArray(chars.size) { chars[it].code.toByte() }
++        val native = try {
++            mobile.Mobile.parentPinDigest(bytes, salt)?.takeIf { it.size == 32 }
++        } catch (_: Exception) {
++            null
++        } catch (_: LinkageError) {
++            null
++        } finally { bytes.fill(0) }
++        val digest = native ?: javaDigest(chars, salt)
++        return Base64.encodeToString(salt, Base64.NO_WRAP) + ":" + Base64.encodeToString(digest, Base64.NO_WRAP)
++    }
++
++    private fun javaDigest(chars: CharArray, salt: ByteArray): ByteArray {
+         val spec = PBEKeySpec(chars, salt, 30000, 256)
+-        val digest = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
++        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
+             finally { spec.clearPassword() }
+-        return Base64.encodeToString(salt, Base64.NO_WRAP) + ":" + Base64.encodeToString(digest, Base64.NO_WRAP)
+     }
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentViews.kt b/android/src/net/appsvc/bud/ui/parent/ParentViews.kt
+index c66c8c0..5a4ae48 100644
+--- a/android/src/net/appsvc/bud/ui/parent/ParentViews.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentViews.kt
+@@ -135,3 +135,3 @@ internal open class ParentViews(protected val home: Home) {
+         id: Int, title: String, value: String = "", checked: Boolean? = null,
+-        enabled: Boolean = true, select: () -> Unit
++        enabled: Boolean = true, readBack: (() -> Boolean)? = null, select: () -> Unit
+     ) {
+@@ -175,4 +175,12 @@ internal open class ParentViews(protected val home: Home) {
+                 put(toggle, WRAP_CONTENT)
+-                contentDescription = listOf(title, value, if (checked) "已开启" else "已关闭")
+-                    .filter { it.isNotBlank() }.joinToString("，")
++                fun sync(on: Boolean) {
++                    toggle.isChecked = on
++                    contentDescription = listOf(title, value, if (on) "已开启" else "已关闭")
++                        .filter { it.isNotBlank() }.joinToString("，")
++                }
++                sync(checked)
++                if (enabled && readBack != null) {
++                    click { select(); sync(readBack()) }
++                    return@apply
++                }
+             } else {
+diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
+index fe5cf77..89ed796 100644
+--- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
+@@ -78,4 +78,5 @@ internal class PowerSettings(
+             item(R.drawable.u_sun, "暗屏与锁屏", "${dim} 秒") { panel.show(Page.SCREEN) }
+-            item(R.drawable.u_home, "充电时保持待机", checked = flag("stayCharging")) {
+-                togglePolicy("stayCharging")
++            item(R.drawable.u_home, "充电时保持待机", checked = flag("stayCharging"), readBack = { flag("stayCharging") }) {
++                set("stayCharging", !flag("stayCharging"))
++                s.applyPowerPolicy()
+             }
+diff --git a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt b/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
+index 8252a78..9b61cea 100644
+--- a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
+@@ -41,5 +41,4 @@ internal class VoiceSettings(
+         card {
+-            item(R.drawable.u_book, "保存对话文字", checked = log.enabled) {
++            item(R.drawable.u_book, "保存对话文字", checked = log.enabled, readBack = { log.enabled }) {
+                 log.enable(!log.enabled)
+-                panel.refreshSettings()
+             }
+@@ -129,8 +128,8 @@ internal class VoiceSettings(
+             val online = flag(VoiceProfile.ONLINE)
+-            item(R.drawable.u_mic, "允许在线对话", checked = online) {
+-                if (!online && !saved) toast("请先保存 DeepSeek 密钥")
++            item(R.drawable.u_mic, "允许在线对话", checked = online, readBack = { flag(VoiceProfile.ONLINE) }) {
++                val current = flag(VoiceProfile.ONLINE)
++                if (!current && !saved) toast("请先保存 DeepSeek 密钥")
+                 else {
+-                    set(VoiceProfile.ONLINE, !online)
++                    set(VoiceProfile.ONLINE, !current)
+                     s.resetVoice()
+-                    panel.refreshSettings()
+                 }

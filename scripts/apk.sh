@@ -25,6 +25,7 @@ if [[ "$device" == d10 ]]; then
         bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
     fi
     git apply --directory=out/apk devices/d10-update/entry.patch
+    git apply --directory=out/apk devices/d10-update/parent.patch
     src="$o/android/src"
     cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
     python3 devices/d10-update/manifest.py "$o"
