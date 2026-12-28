@@ -222,3 +222,70 @@ index 8252a78..9b61cea 100644
                      s.resetVoice()
 -                    panel.refreshSettings()
                  }
+diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
+index 4eb440e..260d1be 100644
+--- a/android/src/net/appsvc/bud/Home.kt
++++ b/android/src/net/appsvc/bud/Home.kt
+@@ -237,3 +237,5 @@ class Home : Activity(), ServiceConnection {
+         super.onNewIntent(i)
++        val leavingParent = panel != null
+         hideDesktop()
++        if (leavingParent && service?.restricted == false && service?.asleep == false) revealed=true
+         lock()
+@@ -345,2 +347,8 @@ class Home : Activity(), ServiceConnection {
+-        val gate=ParentPanel(this,s){panel=null;goHome()}
++        val gate=ParentPanel(this,s){
++            panel=null
++            cancelInput()
++            revealed=visible && !s.restricted && !s.asleep
++            clearDim()
++            goHome()
++        }
+         panel=gate
+diff --git a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
+index e06e81a..b57215d 100644
+--- a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
++++ b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
+@@ -53,2 +53,38 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
+     private var state = ""
++    // D10 draws in physical pixels. Keep a readable waveform even with motion disabled.
++    private val colors = intArrayOf(0xff48bded.toInt(), 0xff58dfc6.toInt(), 0xffadf7f4.toInt(),
++        0xff9db5ff.toInt(), 0xffb18af3.toInt())
++
++    private fun drawD10(canvas: Canvas, t: Float, active: Boolean, waiting: Boolean) {
++        val w = minOf(width, height) * .145f
++        if (w <= 0f) return
++        val cx = width * .5f
++        val cy = height * .5f
++        val phase = t * (if (active) 3.14f else if (waiting) 2.1f else 1.57f)
++        val pulse = sin(phase)
++        val amplitude = w * (.23f + .045f * pulse + .11f * emphasis + .31f * level)
++        ink.shader = null
++        ink.style = Paint.Style.FILL
++        ink.color = 0xff132344.toInt()
++        for (i in 5 downTo 1) {
++            ink.alpha = 42
++            canvas.drawCircle(cx, cy, w * (.27f + i * .17f + .04f * pulse), ink)
++        }
++        ink.style = Paint.Style.STROKE
++        for (i in 0..4) {
++            line.rewind()
++            for (j in 0..40) {
++                val x = j / 20f - 1f
++                val y = amplitude * (1f - x*x) * sin(x*4.2f + phase + i*1.22f)
++                if (j == 0) line.moveTo(cx - w, cy) else line.lineTo(cx + w*x, cy + y)
++            }
++            ink.color = colors[i]
++            ink.alpha = if (i == 2) 235 else 175
++            ink.strokeWidth = maxOf(2f, w * (if (i == 2) .048f else .033f))
++            canvas.drawPath(line, ink)
++        }
++        removeCallbacks(tick)
++        if (motion && isShown && hasWindowFocus()) postDelayed(tick, if (active) 50L else 125L)
++    }
++
+     private val tick = Runnable { invalidate() }
+@@ -109,2 +145,3 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
+         val t = if (motion) (SystemClock.uptimeMillis()%60000L)*.001f else 0f
++        if (session.device.id == "d10") return drawD10(canvas, t, active, waiting)
+         val breath = sin(t*1.0471976f)
