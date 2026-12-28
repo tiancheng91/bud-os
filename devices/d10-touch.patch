@@ -8,12 +8,16 @@
          revealed=true
          clearDim()
          s.touch()
-@@ -97,9 +98,75 @@
+@@ -97,9 +98,79 @@
      }
      private val darken=Runnable { if(visible && panel==null)dim() }
  
 +    private var bindAttempt=false
 +    private val opened=SystemClock.uptimeMillis()
++    private var keyNumber=0
++    private var repeats=0
++    private var lastKey=""
++    private var keyDetails="等待实体键"
 +    private var taps=0
 +    private var compact=true
 +    private var touchState="请点屏幕"
@@ -65,8 +69,8 @@
 +        val title="D10 $mode · $secs"+"s · 触摸 $taps · $touchState"
 +        val sizes="窗 "+surface.width+"×"+surface.height+"  内容 "+root.width+"×"+root.height+"  ▾"
 +        val status=screenInfo+"\n服务 "+(if(service==null)"等待" else "已连")+"  点顶栏收起"
-+        val summary=title+"\n"+sizes
-+        report.text=if(compact)summary else summary+"\n"+status+"\n"+BootTrace.tail(if(root.height>root.width)10 else 5)
++        val summary=title+"\n"+(if(compact) lastKey.ifEmpty { sizes } else sizes+"\n"+keyDetails)
++        report.text=if(compact)summary else summary+"\n"+status+"\n"+BootTrace.tail(if(root.height>root.width)8 else 4)
 +    }
 +    private lateinit var report:TextView
 +    private val updateReport=object:Runnable {
@@ -85,7 +89,7 @@
          category=state?.getInt("category")?:0
          fromQueue=category==5
          root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
-@@ -108,6 +175,13 @@
+@@ -108,6 +179,13 @@
              addView(root, FrameLayout.LayoutParams(-1,-1))
          }
          surface=frame
@@ -99,7 +103,7 @@
          // Measure every child, including the PIN keypad, in the safe rectangle.
          // Older Android versions already inset a non-fullscreen decor.
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -124,13 +198,46 @@
+@@ -124,13 +202,46 @@
                  layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
              }
          }
@@ -147,7 +151,7 @@
      }
      private fun systemBars(){
          if (Build.VERSION.SDK_INT >= 30) {
-@@ -157,6 +264,7 @@
+@@ -157,6 +268,7 @@
      }
      override fun onWindowFocusChanged(focused:Boolean){
          super.onWindowFocusChanged(focused)
@@ -155,7 +159,7 @@
          if(focused)refreshVolume()
          if(focused)systemBars() else cancelInput()
          if(focused && visible && !dimmed && panel==null)scheduleDim()
-@@ -167,6 +275,7 @@
+@@ -167,6 +279,7 @@
          out.putInt("category",category)
      }
      override fun onServiceConnected(n:ComponentName,b:IBinder){
@@ -163,7 +167,7 @@
          service=(b as Session.Local).session
          service?.onVolume=::refreshVolume
          service?.onVoiceWake={
-@@ -192,7 +301,7 @@
+@@ -192,7 +305,7 @@
          }
          if(visible)activate()
      }
@@ -172,7 +176,7 @@
      private fun refreshVolume() {
          playback?.volumeChanged()
          panel?.refreshVolume()
-@@ -202,8 +311,13 @@
+@@ -202,8 +315,13 @@
      }
      override fun onResume(){
          super.onResume()
@@ -186,7 +190,7 @@
          contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
          activate()
          refreshVolume()
-@@ -221,6 +335,8 @@
+@@ -221,6 +339,8 @@
          clearDim()
          h.removeCallbacks(darken)
          playback?.stop()
@@ -195,7 +199,7 @@
          super.onPause()
      }
      override fun onDestroy(){
-@@ -230,7 +346,7 @@
+@@ -230,7 +350,7 @@
          service?.onVoiceWake=null
          catalog?.close()
          h.removeCallbacksAndMessages(null)
@@ -204,7 +208,7 @@
          super.onDestroy()
      }
      override fun onNewIntent(i:Intent){
-@@ -243,6 +359,7 @@
+@@ -243,6 +363,7 @@
      }
      private fun activate(fromInput:Boolean=false){
          val s=service ?: return
@@ -212,7 +216,7 @@
          if(s.restricted){
              s.visibility(true,dimmed)
              if(page!=Page.HOME){stopPage();page=Page.HOME}
-@@ -258,6 +375,20 @@
+@@ -258,6 +379,20 @@
      }
      // Consume the first tap so it cannot also start a track or enter settings.
      override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -233,7 +237,7 @@
          val s=service
          if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
              // Consume both taps completely. The second UP never reaches a desktop button.
-@@ -308,7 +439,7 @@
+@@ -308,7 +443,7 @@
          hideDesktop()
          dimmed=true
          service?.visibility(true,true)
@@ -242,18 +246,57 @@
          draw()
          if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
              BudAdmin.requestLock(this)
-@@ -342,6 +473,10 @@
+@@ -342,6 +477,12 @@
          page=Page.HOME
          cancelInput()
          barsOnBlack(false)
 +        compact=true
 +        touchState="家长中心"
++        lastKey=""
++        keyDetails="等待实体键"
 +        spot.visibility=View.INVISIBLE
 +        renderTrace()
          val gate=ParentPanel(this,s){panel=null;goHome()}
          panel=gate
          root.removeAllViews()
-@@ -478,6 +613,7 @@
+@@ -401,6 +542,36 @@
+             intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
+         }
+     }
++    // Observe before dispatch so unmapped keys are visible. Preserve normal handling.
++    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
++        if (panel==null && ::report.isInitialized && visible &&
++            (event.action==KeyEvent.ACTION_DOWN || event.action==KeyEvent.ACTION_UP)) {
++            val down=event.action==KeyEvent.ACTION_DOWN
++            if(down && event.repeatCount==0) {
++                keyNumber++
++                repeats=0
++            }
++            if(down) repeats=maxOf(repeats,event.repeatCount)
++            val label=when {
++                event.isCanceled -> "取消"
++                !down -> "抬起"
++                event.repeatCount>0 -> "重复"
++                else -> "按下"
++            }
++            val code=event.keyCode
++            val scan=event.scanCode
++            val name=KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
++            val mapped=service?.device?.key(code)?.ifEmpty { "未映射" } ?: "等待服务"
++            val ms=(event.eventTime-event.downTime).coerceAtLeast(0L)
++            lastKey="#$keyNumber $label K=$code S=$scan R=$repeats $mapped"
++            keyDetails="keyCode=$code  scanCode=$scan  id="+event.deviceId+
++                "\n$name → $mapped  $label  "+ms+"ms  重复 "+repeats
++            if(!down || event.repeatCount<=1) BootTrace.mark(lastKey+" "+ms+"ms")
++            renderTrace()
++        }
++        return super.dispatchKeyEvent(event)
++    }
++
+     override fun onKeyDown(k:Int,e:KeyEvent):Boolean{
+         val s=service ?: return super.onKeyDown(k,e)
+         if(s.restricted)return super.onKeyDown(k,e)
+@@ -478,6 +649,7 @@
              s.chat.isNotEmpty()->"chat"
              else->page.name
          }
@@ -261,7 +304,7 @@
          barsOnBlack(mode=="quiet" || mode=="dark")
          val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
          if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
-@@ -522,6 +658,15 @@
+@@ -522,6 +694,15 @@
              if(!animate || child!==oldView)root.removeView(child)
          }
          root.addView(view,FrameLayout.LayoutParams(-1,-1))
@@ -514,7 +557,7 @@
 @@ -1,5 +1,5 @@
  <manifest xmlns:android="http://schemas.android.com/apk/res/android"
 -    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5">
-+    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5-touchdiag">
++    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5-inputdiag">
      <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
      <uses-permission android:name="android.permission.RECORD_AUDIO"/>
      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
