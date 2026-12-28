@@ -17,3 +17,24 @@ internal object D10Screens {
 
     fun supportsVoice(page: String) = page == "HOME" || page == "PLAYER"
 }
+
+/** Only foreground Quiet owns this deadline. A running track is not a conversation. */
+internal class QuietTimer {
+    var deadline = 0L
+        private set
+
+    fun reset() { deadline = 0L }
+
+    fun screen(requested: String, voice: Boolean, now: Long): String {
+        if (requested != "quiet" || voice) {
+            reset()
+            return requested
+        }
+        if (deadline == 0L) deadline = now + 10_000L
+        return if (now >= deadline) "dark" else "quiet"
+    }
+}
+
+/** An explicit duration always wins. Automatic playback includes gaps between tracks. */
+internal fun sleepMinutes(selected: Int?, playback: Boolean): Int =
+    selected?.coerceIn(1, 120) ?: if (playback) 15 else 5

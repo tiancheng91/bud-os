@@ -1,6 +1,44 @@
 import net.appsvc.bud.D10Screens
+import net.appsvc.bud.sleepMinutes
+import net.appsvc.bud.playback.Clock
 
 fun main() {
+    check(sleepMinutes(null,false) == 5 && sleepMinutes(null,true) == 15)
+    for (minutes in listOf(1,5,10,15,30,120)) {
+        for (playing in listOf(false,true)) check(sleepMinutes(minutes,playing) == minutes)
+    }
+    val clock = Clock(0L, sleepMinutes(null,false))
+    check(clock.deadline == 300_000L)
+    clock.configure(20_000L, sleepMinutes(null,true), false)
+    clock.configure(400_000L, sleepMinutes(null,true), false)
+    check(clock.deadline == 920_000L)
+    clock.configure(410_000L, sleepMinutes(null,false), false)
+    check(clock.deadline == 710_000L)
+    clock.timer(415_000L, 30)
+    clock.configure(500_000L, sleepMinutes(null,true), false)
+    check(clock.deadline == 2_215_000L)
+    println("PASS D10 automatic sleep and timer priority")
+    val timer = net.appsvc.bud.QuietTimer()
+    check(timer.screen("quiet", false, 0L) == "quiet")
+    check(timer.deadline == 10_000L)
+    check(timer.screen("quiet", false, 9999L) == "quiet")
+    check(timer.screen("quiet", false, 10_000L) == "dark")
+    check(timer.screen("quiet", false, 85_000L) == "dark")
+    check(timer.screen("quiet", true, 86_000L) == "quiet")
+    check(timer.deadline == 0L)
+    check(timer.screen("quiet", true, 120_000L) == "quiet")
+    check(timer.screen("quiet", false, 121_000L) == "quiet")
+    check(timer.screen("quiet", true, 130_999L) == "quiet")
+    check(timer.screen("quiet", true, 131_000L) == "quiet")
+    check(timer.screen("quiet", false, 135_000L) == "quiet")
+    check(timer.screen("quiet", false, 145_000L) == "dark")
+    for (other in listOf("HOME", "PLAYER", "rest", "sleep", "dark")) {
+        check(timer.screen(other, false, 150_000L) == other && timer.deadline == 0L)
+        check(timer.screen("quiet", false, 151_000L) == "quiet")
+    }
+    timer.reset()
+    check(timer.deadline == 0L)
+    println("PASS Quiet timeout, active voice, replay, exit and restart")
     for (page in listOf("HOME", "PLAYER", "LIBRARY", "LEARNING")) {
         for (mask in 0 until 512) {
             fun on(bit: Int) = (mask and (1 shl bit)) != 0

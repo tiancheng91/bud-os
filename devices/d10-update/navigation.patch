@@ -1,19 +1,86 @@
+diff --git a/android/src/net/appsvc/bud/BootTrace.kt b/android/src/net/appsvc/bud/BootTrace.kt
+index 81ba0ec..fab0190 100644
+--- a/android/src/net/appsvc/bud/BootTrace.kt
++++ b/android/src/net/appsvc/bud/BootTrace.kt
+@@ -104,5 +104,5 @@ class BootReport: Activity() {
+         }
+         box.addView(TextView(this).apply{
+-            text="D10 启动诊断   ·   1.1.5   /   毫秒"
++            text="D10 启动诊断   ·   毫秒"
+             textSize=17f
+             setTextColor(Color.rgb(12,67,93))
+diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
+index fa5fe7d..3c87b5c 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
-@@ -53,3 +53,4 @@
+@@ -52,5 +52,6 @@ class Home : Activity(), ServiceConnection {
+     private var dimmed=false
      private lateinit var surface: FrameLayout
 -    private var revealed=false
 +    private var revealed=true
 +    private var inlineVoice=false
      private var blackBars=true
-@@ -173,3 +174,5 @@
+     private val input by lazy {
+@@ -97,4 +98,33 @@ class Home : Activity(), ServiceConnection {
+         if(visible && !dimmed && panel==null && !root.keepScreenOn)mascot?.doze(true)
+     }
++    private val quietTimer = QuietTimer()
++    private val finishQuiet = Runnable { draw() }
++
++    private fun brightness(value: Float) {
++        val attrs = window.attributes
++        if (attrs.screenBrightness == value) return
++        attrs.screenBrightness = value
++        window.attributes = attrs
++    }
++
++    private fun timedScreen(requested: String, voice: Boolean): String {
++        val now = SystemClock.uptimeMillis()
++        val previous = quietTimer.deadline
++        val mode = quietTimer.screen(requested, voice, now)
++        val deadline = quietTimer.deadline
++        if (previous != deadline) {
++            h.removeCallbacks(finishQuiet)
++            if (deadline > now) h.postAtTime(finishQuiet, deadline)
++        }
++        when {
++            mode == "dark" && requested == "quiet" -> brightness(0f)
++            mode == "dark" -> brightness(.06f)
++            mode == "quiet" && !dimmed && (voice || quietTimer.deadline > now) -> brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
++            mode == "quiet" -> brightness(.06f)
++            lastScreen == "quiet" || lastScreen == "dark" -> brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
++        }
++        return mode
++    }
++
+     private val darken=Runnable { if(visible && panel==null)dim() }
+
+@@ -216,5 +246,5 @@ class Home : Activity(), ServiceConnection {
+                 minHeight=barHeight
+                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,labelSize)
+-                text="芽芽  D10  启动诊断  1.1.5"
++                text="芽芽  D10  启动诊断"
+                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+             }
+@@ -229,5 +259,4 @@ class Home : Activity(), ServiceConnection {
+             }
+             frame.addView(spot.also { touchSpot = it },FrameLayout.LayoutParams(diameter,diameter))
+-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+         }
+         setContentView(frame)
+@@ -291,6 +320,8 @@ class Home : Activity(), ServiceConnection {
+         service?.onVoiceWake={
              if(visible && panel==null) {
 -                hideDesktop()
+-                if(dimmed && service?.prefs?.getBoolean("wakeLights",true)==true) {
 +                cancelInput()
 +                inlineVoice = revealed && !dimmed && D10Screens.supportsVoice(lastScreen)
 +                if (inlineVoice) scheduleDim()
-                 if(dimmed && service?.prefs?.getBoolean("wakeLights",true)==true) {
-@@ -183,3 +186,8 @@
++                if((dimmed || lastScreen=="dark") && service?.prefs?.getBoolean("wakeLights",true)==true) {
+                     clearDim()
+                     scheduleDim()
+@@ -301,5 +332,10 @@ class Home : Activity(), ServiceConnection {
+             if(visible){
                  if(service?.restricted==true) panel?.onRestricted()
 -                if(service?.asleep==true || service?.restricted==true) hideDesktop()
 +                if(service?.asleep==true || service?.restricted==true) {
@@ -23,12 +90,16 @@
 +                    clearDim()
 +                }
                  if(service?.asleep==true && service?.restricted!=true) {
-@@ -213,3 +221,3 @@
+                     lock()
+@@ -337,5 +373,5 @@ class Home : Activity(), ServiceConnection {
+         contentResolver.unregisterContentObserver(volumeObserver)
          visible=false
 -        hideDesktop()
 +        cancelInput()
          mascot?.pauseMotion()
-@@ -237,8 +245,16 @@
+         service?.visibility(false,dimmed || !getSystemService(PowerManager::class.java).isInteractive)
+@@ -367,10 +403,18 @@ class Home : Activity(), ServiceConnection {
+         renderTrace()
          super.onNewIntent(i)
 -        val leavingParent = panel != null
 -        hideDesktop()
@@ -49,22 +120,56 @@
 +        }
 +        revealed=true
          goHome()
-@@ -297,3 +313,3 @@
+     }
+@@ -413,5 +457,5 @@ class Home : Activity(), ServiceConnection {
+                 MotionEvent.ACTION_DOWN -> {
+                     h.removeCallbacks(singleTalk)
+-                    if(dimmed || s.asleep) {
++                    if(dimmed || s.asleep || lastScreen=="dark") {
+                         clearDim()
+                         activate(true)
+@@ -442,5 +486,5 @@ class Home : Activity(), ServiceConnection {
+         h.removeCallbacks(darken)
          h.removeCallbacks(doze)
 -        if(visible && !dimmed && panel==null && !root.keepScreenOn){
 +        if(visible && !dimmed && panel==null && !root.keepScreenOn && service?.asleep!=true && service?.restricted!=true){
              val ms=(service?.prefs?.getInt("dimSeconds",30) ?: 30).coerceIn(10,300)*1000L
-@@ -307,2 +323,3 @@
+             mascot?.doze(false)
+@@ -452,4 +496,5 @@ class Home : Activity(), ServiceConnection {
+     internal fun dim(){
          if(!visible || dimmed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
 +        if (service?.restricted==true || service?.asleep==true) return
          h.removeCallbacks(doze)
-@@ -349,3 +366,4 @@
+         h.removeCallbacks(darken)
+@@ -457,6 +502,4 @@ class Home : Activity(), ServiceConnection {
+         dimmed=true
+         service?.visibility(true,true)
+-        if (diagnostics) BootTrace.mark("进入调暗状态，诊断包保留亮度")
+-        else window.attributes=window.attributes.apply { screenBrightness=.06f }
+         draw()
+         if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
+@@ -464,8 +507,10 @@ class Home : Activity(), ServiceConnection {
+     }
+     private fun clearDim(){
++        h.removeCallbacks(finishQuiet)
++        quietTimer.reset()
++        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+         if(!dimmed)return
+         dimmed=false
+         if(visible)service?.visibility(true,false)
+-        window.attributes=window.attributes.apply{screenBrightness=WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE}
+     }
+     private fun light(){
+@@ -501,5 +546,6 @@ class Home : Activity(), ServiceConnection {
+             panel=null
              cancelInput()
 -            revealed=visible && !s.restricted && !s.asleep
 +            revealed=true
 +            s.takePlayerRequest()
              clearDim()
-@@ -399,6 +417,6 @@
+             goHome()
+@@ -552,8 +598,8 @@ class Home : Activity(), ServiceConnection {
+         when {
              panel!=null -> panel?.back()
 -            dimmed -> light()
 +            s?.restricted==true -> Unit
@@ -73,12 +178,16 @@
              !s?.chat.isNullOrEmpty() -> s?.endChat()
 -            lastScreen=="quiet" -> Unit
              page==Page.LEARNING && s?.firstShelf==null -> goHome()
-@@ -408,3 +426,3 @@
+             page==Page.LEARNING -> library(category)
+@@ -561,5 +607,5 @@ class Home : Activity(), ServiceConnection {
+             page==Page.PLAYER && previousList!=null -> library(previousList!!)
              page!=Page.HOME -> goHome()
 -            intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
 +            else -> Unit
          }
-@@ -413,2 +431,7 @@
+     }
+@@ -603,4 +649,9 @@ class Home : Activity(), ServiceConnection {
+     override fun onKeyDown(k:Int,e:KeyEvent):Boolean{
          val s=service ?: return super.onKeyDown(k,e)
 +        if(k==KeyEvent.KEYCODE_HOME) {
 +            if(e.repeatCount==0) returnToDesktop()
@@ -86,7 +195,9 @@
 +        }
 +        if(k==KeyEvent.KEYCODE_BACK) cancelInput()
          if(s.restricted)return super.onKeyDown(k,e)
-@@ -419,2 +442,8 @@
+         val action=mappedKey(e)
+@@ -609,9 +660,14 @@ class Home : Activity(), ServiceConnection {
+         if(action=="talk" && s.prefs.getBoolean("quietScreen",true)) {
              if(e.repeatCount!=0)return true
 +            if(revealed && !dimmed) {
 +                cancelInput()
@@ -95,11 +206,14 @@
 +                return true
 +            }
              if(input.press(k,e.eventTime)) {
-@@ -423,3 +452,2 @@
+                 revealDesktop()
+             } else {
                  h.removeCallbacks(singleTalk)
 -                revealed=false
                  clearDim()
-@@ -431,11 +459,3 @@
+                 if(s.asleep)activate(true) else draw()
+@@ -621,13 +677,5 @@ class Home : Activity(), ServiceConnection {
+         }
          if (action=="talk") {
 -            if (e.repeatCount != 0) return true
 -            // With the overlay disabled one press navigates, never starts capture.
@@ -112,7 +226,9 @@
 -            goHome()
 +            if (e.repeatCount == 0) returnToDesktop()
              return true
-@@ -463,7 +483,3 @@
+         }
+@@ -653,9 +701,5 @@ class Home : Activity(), ServiceConnection {
+         val s=service ?: return
          if(!visible || root.width<1 || root.height<1 || panel!=null)return
 -        if(s.chat.isEmpty() && s.takeHomeRequest()){
 -            previousList=null
@@ -121,7 +237,9 @@
 -        }else if(s.chat.isEmpty() && s.takePlayerRequest()){
 +        if(s.chat.isEmpty() && s.takePlayerRequest()){
              previousList=null
-@@ -477,15 +493,10 @@
+             fromQueue=false
+@@ -667,22 +711,39 @@ class Home : Activity(), ServiceConnection {
+         if (page==Page.LIBRARY && (s.firstShelf==null || !s.access.local && category !in 0..2 ||
                  category==LibraryPage.RECOMMENDED && !s.access.kids)) page=Page.HOME
 -        val mode=when{
 -            dimmed->"dark"
@@ -136,16 +254,22 @@
 -        }
 +        if (s.chat.isEmpty()) inlineVoice=false
 +        if (lastScreen=="rest" || lastScreen=="sleep") scheduleDim()
-+        val mode=D10Screens.resolve(page.name, s.restricted, s.asleep, dimmed || !revealed,
++        val requested=D10Screens.resolve(page.name, s.restricted, s.asleep, dimmed || !revealed,
 +            s.prefs.getBoolean("quietScreen",true), s.story!=null, s.learning!=null, s.cloudStory,
 +            s.chat.isNotEmpty(), inlineVoice)
++        val voice = s.handingOff || s.capturing ||
++            (s.learning == null && !s.cloudStory && (s.chat.isNotEmpty() || s.thinking || s.speaking))
++        val mode = timedScreen(requested, voice)
          barsOnBlack(mode=="quiet" || mode=="dark")
 -        val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
 +        val inPlace=inlineVoice && s.chat.isNotEmpty() && D10Screens.supportsVoice(mode)
 +        val keep=inPlace || mode=="chat" || mode=="story"
++        if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
          if(mode=="quiet" && lastScreen==mode && root.getChildAt(root.childCount-1) is QuietOrb) {
-@@ -495,2 +506,21 @@
-         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
+             (root.getChildAt(root.childCount-1) as QuietOrb).update()
+             return
+         }
+-        if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
 +        if (inPlace && mode==lastScreen && root.childCount>0) {
 +            val current=root.getChildAt(root.childCount-1)
 +            val badge=current.findViewWithTag<TextView>("d10-voice")
@@ -166,78 +290,229 @@
 +            }
 +        }
          if ((mode=="sleep" || mode=="rest") && lastScreen==mode && root.childCount>0 &&
+             root.getChildAt(0).measuredWidth==root.width && root.getChildAt(0).measuredHeight==root.height) return
+diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
+index fbada98..e9947ce 100644
 --- a/android/src/net/appsvc/bud/Session.kt
 +++ b/android/src/net/appsvc/bud/Session.kt
-@@ -265,3 +265,3 @@
+@@ -123,5 +123,14 @@ class Session: Service() {
+     internal val device by lazy { DeviceProfile(assets) }
+     val screenMicOnly get()=prefs.getBoolean("screenMicOnly",device.screenMicOnly)
+-    val idleMinutes get()=prefs.getInt("idleMinutes",device.idleMinutes).coerceIn(1,120)
++    val autoSleep get() = !prefs.contains("idleMinutes")
++    val idleMinutes get() = sleepMinutes(
++        if (autoSleep) null else prefs.getInt("idleMinutes", 15),
++        playing || autoPlay || story != null || cloudStory || learning != null || snapshot.pending(version)
++    )
++    val sleepLabel get() = if (autoSleep) "待机 5 分钟 · 播放 15 分钟" else "空闲 $idleMinutes 分钟"
++    fun restoreAutoSleep() {
++        prefs.edit().remove("idleMinutes").apply()
++        applyPowerPolicy()
++    }
+     fun setIdleMinutes(value:Int){
+         require(value in 1..120)
+@@ -176,7 +185,11 @@ class Session: Service() {
+         else if(allowed && visible && !asleep && ear==null)microphone(true)
+     }
++    private var configuredMinutes = 0
++    private var chargingStandby = false
+     private fun updateCharging(){
+         val plugged=prefs.getBoolean("stayCharging",false) && getSystemService(BatteryManager::class.java).isCharging
+-        clock.configure(now(),idleMinutes,plugged)
++        chargingStandby = plugged
++        configuredMinutes = idleMinutes
++        clock.configure(now(), configuredMinutes, plugged)
+     }
+     fun applyPowerPolicy(){
+@@ -274,5 +287,5 @@ class Session: Service() {
+         BootTrace.mark("13  设备配置")
          if (device.id == "d10") {
 -            if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
 +            // Absence means enabled. Preserve an explicit choice.
              clearKwsTrials()
-@@ -623,3 +623,2 @@
+         }
+@@ -332,4 +345,12 @@ class Session: Service() {
+         h.removeCallbacks(tick)
+         if(asleep || disposed)return
++        // Reconfigure only on an actual change of duration. Track progression
++        // and auto-advance must not extend the playback deadline.
++        val minutes = idleMinutes
++        if (minutes != configuredMinutes) {
++            configuredMinutes = minutes
++            clock.configure(now(), minutes, chargingStandby)
++            if (foreground) hold()
++        }
+         val write=if(playing)lastSave+saveInterval() else null
+         val n=now()
+@@ -645,5 +666,4 @@ class Session: Service() {
+         }
          autoPlay=true
 -        pausedByVoice=false
          if(!ready)return
-@@ -771,6 +770,3 @@
+         if(am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="暂时不能播放";releasePlayer();promote();sync();return}
+@@ -794,8 +814,5 @@ class Session: Service() {
+     private var mediaVersion = -1L
      private var openPlayer=false
 -    private var openHome=false
 -    internal fun takeHomeRequest():Boolean=openHome.also{openHome=false}
      private var acceptedInstruction=false
 -    private var pausedByVoice=false
      private var followWhenReady:Long?=null
-@@ -940,3 +936,2 @@
+     private var wakeInputId = -1L
+@@ -963,5 +980,4 @@ class Session: Service() {
+         }
          acceptedInstruction=false
 -        openHome=false
          openPlayer=false
-@@ -992,3 +987,2 @@
+         chat="陪我学"
+@@ -1015,6 +1031,6 @@ class Session: Service() {
+         acceptedInstruction=false
          openPlayer=false
 -        openHome=false
          cloudStory=true
-@@ -1025,6 +1019,4 @@
++        schedule()
+         phase=Phase.PROCESSING
+         chat="芽芽正在编故事…"
+@@ -1048,8 +1064,6 @@ class Session: Service() {
+         ++turn
          commands.begin()
 -        openHome=false
          openPlayer=false
          acceptedInstruction=false
 -        pausedByVoice=false
          chat="我在听，你想听什么？"
-@@ -1109,3 +1101,2 @@
+         snapshot.remember(version,playing || autoPlay)
+@@ -1132,5 +1146,4 @@ class Session: Service() {
+     internal fun pauseByVoice() {
          pause()
 -        pausedByVoice = true
      }
-@@ -1167,4 +1158,3 @@
+
+@@ -1190,6 +1203,5 @@ class Session: Service() {
+         followWhenReady=null
          if(acceptedInstruction && chat.isNotEmpty() && !asleep){
 -            openHome=pausedByVoice && !playing && !autoPlay
 -            openPlayer=playing || autoPlay
 +            openPlayer=(playing || autoPlay) && !snapshot.pending(version)
          }
-@@ -1186,3 +1176,2 @@
+         voiceOutput.stop()
+@@ -1209,5 +1221,4 @@ class Session: Service() {
+         callback.cancel(previous)
          if(snapshot.restore(version) && !asleep){
 -            if(wasChat && acceptedInstruction)openPlayer=true
              resume()
-@@ -1193,3 +1182,3 @@
+         }
+@@ -1216,5 +1227,5 @@ class Session: Service() {
+     fun sleep(){
          if(asleep)return
 -        asleep=true;playStart=PlayStart();openPlayer=false;openHome=false
 +        asleep=true;playStart=PlayStart();openPlayer=false
          updateTime(true)
+         clock.timer(now(),0)
+diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
+index 9bf1a1a..bcd4cd9 100644
 --- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
 +++ b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
-@@ -128,3 +128,3 @@
+@@ -127,5 +127,5 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
+         },side,side)
          space(dp(4))
 -        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark),WRAP_CONTENT,MATCH_PARENT)
 +        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark).apply { tag="d10-voice" },WRAP_CONTENT,MATCH_PARENT)
      }
+     fun header(title:String,back:()->Unit,extra:View?=null,fg:String=ink,subtitle:View?=null) = line(true).apply {
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
+index 2b3bdef..b353a49 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
-@@ -38,4 +38,4 @@
+@@ -19,6 +19,6 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
+         val sleep = when {
+             timer > 0 -> "定时还剩约 $timer 分钟，操作不会延长。"
+-            prefs.getBoolean("stayCharging", false) -> "充电时保持待机，拔电后空闲 ${session.idleMinutes} 分钟休眠。"
+-            else -> "空闲 ${session.idleMinutes} 分钟后停播、关麦。"
++            prefs.getBoolean("stayCharging", false) -> "充电时保持待机，拔电后按休眠设置执行（${session.sleepLabel}）。"
++            else -> "${session.sleepLabel}，到时停播并关麦。"
+         }
+         val speech = when {
+@@ -37,6 +37,6 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
+         })
          note("点问题看说明，再点一次收起")
 -        question("为什么屏幕中间只有一团微光？",
 -            "这是黑屏听音。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，关闭后单按对话键直接进入首页，不会发起对话。")
 +        question("为什么屏幕中间只有声点或微光球？",
-+            "这是无操作到时后出现的黑屏听音。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，关闭后单按对话键直接进入首页，不会发起对话。")
++            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，关闭后单按对话键直接进入首页，不会发起对话。")
          question("第一次用，怎么给宝宝放儿歌？",
+             "在「曲库管理」授权芽芽总目录，把文件放到里面的「儿歌」文件夹，再点「重扫曲库」。也可以用同一网络下的电脑打开「Wi-Fi 传歌」显示的网址。\n\n在「首页与动效」选「宝宝听」，在首页选歌或续播。只听本地音乐可关麦，不用配密钥。")
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+index 5410bdb..57ad777 100644
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+@@ -479,6 +479,6 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+     private val sleepSummary get() = when {
+         s.sleepRemainingMinutes > 0 -> "定时剩余 ${s.sleepRemainingMinutes} 分钟"
+-        flag("stayCharging") -> "电池供电时空闲 ${s.idleMinutes} 分钟"
+-        else -> "空闲 ${s.idleMinutes} 分钟"
++        flag("stayCharging") -> "电池供电 · ${s.sleepLabel}"
++        else -> s.sleepLabel
+     }
+
+diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
+index 89ed796..6e7133f 100644
 --- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-@@ -68,3 +68,3 @@
+@@ -35,5 +35,5 @@ internal class PowerSettings(
+             .putBoolean("stayCharging", preset == Preset.ALWAYS)
+             .apply()
+-        s.setIdleMinutes(preset.idle)
++        if (preset == Preset.ECO) s.setIdleMinutes(preset.idle) else s.restoreAutoSleep()
+         policyChanged()
+     }
+@@ -61,5 +61,5 @@ internal class PowerSettings(
+             note(when (preset) {
+                 Preset.ECO -> "默认减少动效，暗屏关麦，播放时用按键说话。"
+-                Preset.NORMAL -> "默认 30 秒暗屏，15 分钟无有效交互后休眠。"
++                Preset.NORMAL -> "默认 30 秒暗屏，待机 5 分钟、播放 15 分钟无操作后休眠。"
+                 Preset.ALWAYS -> "默认充电时保持待机，拔电后恢复空闲休眠。"
+             })
+@@ -67,6 +67,6 @@ internal class PowerSettings(
+         card {
              with(panel) { this@card.animationSwitch() }
 -            note("开启时显示黑屏听音微光，双击屏幕或连按两次对话键进入桌面。关闭后单按对话键直接回首页，不启动对话。")
+-            note("不会自动开麦或延长亮屏时间。系统锁屏时请先解锁。")
 +            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。关闭后单按对话键直接回首页，不启动对话。")
-             note("不会自动开麦或延长亮屏时间。系统锁屏时请先解锁。")
++            note("暗屏后仍可唤醒时，聆听和回答会显示动画。系统熄屏后能否亮屏取决于设备。")
+         }
+         note("播放与休眠")
+@@ -83,14 +83,14 @@ internal class PowerSettings(
+         }
+         card {
+-            put(label("空闲休眠　${s.idleMinutes} 分钟", bold = true).apply { pad(4, 12) })
+-            val minutes = listOf(5, 15, 30, 0)
+-            choices(listOf("5 分钟", "15 分钟", "30 分钟", "自定义"),
+-                minutes.indexOf(s.idleMinutes).let { if (it < 0) 3 else it }) { i ->
++            put(label(s.sleepLabel, bold = true).apply { pad(4, 12) })
++            val minutes = listOf(-1, 5, 15, 0)
++            choices(listOf("自动", "5 分钟", "15 分钟", "自定义"),
++                if (s.autoSleep) 0 else minutes.indexOf(s.idleMinutes).let { if (it < 0) 3 else it }) { i ->
+                 if (minutes[i] == 0) panel.show(Page.MINUTES) else {
+-                    s.setIdleMinutes(minutes[i])
++                    if (minutes[i] == -1) s.restoreAutoSleep() else s.setIdleMinutes(minutes[i])
+                     panel.refreshSettings()
+                 }
+             }
+-            note("有人操作会重新计时，自动换歌不会。到时停播并关麦，需按键或亮屏点按唤醒。")
++            note("自动模式下，待机 5 分钟，放歌、讲故事或上课 15 分钟。固定时长适用于全部场景。自动换歌不续时，到时停播并关麦。")
+         }
+         note("唤醒与对话")
+@@ -169,5 +169,5 @@ internal class PowerSettings(
+                 policyChanged()
+             }
+-            note("默认只调暗芽芽窗口，屏幕仍会耗电。建议同时把系统熄屏时间设为相同或更短。")
++            note("听音动画空闲 10 秒后全黑并降至最低亮度。语音交互结束后重新计时。实际熄屏按系统设置，可能更早。")
+             item(R.drawable.u_sun, "系统熄屏时间", if (timeout > 0) "$timeout 秒" else "去设置") {
+                 panel.external(Settings.ACTION_DISPLAY_SETTINGS)
+@@ -198,4 +198,4 @@ internal class PowerSettings(
+             else { s.setIdleMinutes(minutes); panel.back() }
+         }
+-        action("恢复默认 ${s.device.idleMinutes} 分钟") { s.setIdleMinutes(s.device.idleMinutes); panel.back() }
++        action("恢复自动休眠") { s.restoreAutoSleep(); panel.back() }
+     }
