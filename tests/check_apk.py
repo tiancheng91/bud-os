@@ -1,4 +1,5 @@
 """Verify the selected overlay, ABI closure and APK asset allowlist in CI."""
+import hashlib
 import json
 import struct
 import sys
@@ -72,12 +73,14 @@ with ZipFile(Path('out') / filename(device)) as apk:
                 check_elf(apk.read(path), abi)
             except AssertionError as error:
                 raise AssertionError(f"{path}: wrong ABI or invalid segment alignment") from error
-    weights = apk.read("assets/kws/yaya-c.bin")
-    assert weights == Path("android/models/yaya-c.bin").read_bytes()
-    assert weights[:4] == b"YAY1" and len(weights) == 123784
+    candidate = apk.read("assets/kws/yaya-e45.bin")
+    assert candidate == Path("android/models/yaya-e45.bin").read_bytes()
+    assert hashlib.sha256(candidate).hexdigest() == "64069d5f89b519cd96dae38c40e026ab400597a37b36083b058d63a340892293"
+    assert candidate[:4] == b"YAY1" and len(candidate) == 123784
+    assert "assets/kws/yaya-c.bin" not in files
     assert {f for f in files if f.startswith("assets/")} == {
         *courses,
-        "assets/kws/yaya-c.bin",
+        "assets/kws/yaya-e45.bin",
         "assets/device.json", "assets/deepseek.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",
         *{f"assets/kws/{part}-epoch-13-avg-2-chunk-8-left-64{suffix}.onnx"

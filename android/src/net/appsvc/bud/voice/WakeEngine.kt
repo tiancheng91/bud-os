@@ -13,7 +13,8 @@ internal interface WakeEngine {
     companion object {
         fun open(assets: AssetManager, model: WakeModel): WakeEngine = when (model) {
             WakeModel.SHERPA -> SherpaWake(assets)
-            WakeModel.YAYA_C -> YaYaWake(assets.open("kws/yaya-c.bin"))
+            WakeModel.YAYA_E45 ->
+                YaYaWake(assets.open(requireNotNull(model.asset)), requireNotNull(model.threshold))
         }
     }
 }

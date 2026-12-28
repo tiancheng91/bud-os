@@ -319,8 +319,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 s.selectWakeModel(WakeModel.entries[index])
                 refreshSettings()
             }
-            note(if (current == WakeModel.SHERPA) "默认模型。可随时切换到轻量版进行对比。"
-                else "实验版，专门识别「你好芽芽」。相似短句误触发较少，轻声或远处呼唤可能漏听。")
+            note(when (current) {
+                WakeModel.SHERPA -> "默认模型。可随时切换到轻量版进行对比。"
+                WakeModel.YAYA_E45 -> "轻量实验版，阈值 0.997。说「你好芽芽」唤醒。请对比安静和有背景声时的效果。"
+            })
             note("切换后退出家长中心即可测试。只在本地识别，不会自动开启麦克风。")
         }
         if (!flag("mic")) note("本地语音唤醒未开启。请先到「唤醒与休眠」开启。")

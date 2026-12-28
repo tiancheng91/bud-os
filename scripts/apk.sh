@@ -18,7 +18,7 @@ abis=$(python3 devices/profile.py "$device" prepare "$o")
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
 cp -R android/assets/kws "$o/assets/"
-cp android/models/yaya-c.bin "$o/assets/kws/"
+cp android/models/yaya-e45.bin "$o/assets/kws/"
 cp config/deepseek.yaml "$o/assets/"
 for name in agent sherpa; do
     unzip -p android/libs/$name.aar classes.jar > "$o/$name.jar"
