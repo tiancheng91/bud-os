@@ -1,0 +1,543 @@
+--- a/android/src/net/appsvc/bud/Home.kt
++++ b/android/src/net/appsvc/bud/Home.kt
+@@ -76,6 +76,7 @@
+         val s=service ?: return
+         if(!visible || panel!=null || s.restricted || s.asleep)return
+         cancelInput()
++        BootTrace.mark("双击进入主页")
+         revealed=true
+         clearDim()
+         s.touch()
+@@ -97,9 +98,75 @@
+     }
+     private val darken=Runnable { if(visible && panel==null)dim() }
+ 
++    private var bindAttempt=false
++    private val opened=SystemClock.uptimeMillis()
++    private var taps=0
++    private var compact=true
++    private var touchState="请点屏幕"
++    private lateinit var spot:View
++    private var toolbarTouch=false
++    private val fadeSpot=Runnable { spot.visibility=View.INVISIBLE }
++
++    private fun showTouch(e:MotionEvent) {
++        if(panel!=null || !::spot.isInitialized)return
++        val action=e.actionMasked
++        if(action==MotionEvent.ACTION_DOWN) taps++
++        val tag=when(action) {
++            MotionEvent.ACTION_DOWN -> "按下"
++            MotionEvent.ACTION_MOVE -> "移动"
++            MotionEvent.ACTION_UP -> "抬起"
++            MotionEvent.ACTION_CANCEL -> "取消"
++            else -> return
++        }
++        val x=e.x.toInt()
++        val y=e.y.toInt()
++        touchState="$tag $x,$y"
++        spot.x=e.x-spot.layoutParams.width/2f
++        spot.y=e.y-spot.layoutParams.height/2f
++        spot.visibility=View.VISIBLE
++        val up=action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL
++        val color=if(up) Color.rgb(0,238,199) else Color.rgb(255,134,27)
++        val circle=spot.background as android.graphics.drawable.GradientDrawable
++        circle.setColor((color and 0xffffff) or 0x55000000)
++        circle.setStroke(5,color)
++        h.removeCallbacks(fadeSpot)
++        if(up) h.postDelayed(fadeSpot,440L)
++        if(action!=MotionEvent.ACTION_MOVE) {
++            BootTrace.mark("触摸 "+tag)
++            renderTrace()
++        }
++    }
++    private val screenInfo by lazy {
++        val display=windowManager.defaultDisplay
++        val real=android.graphics.Point()
++        display.getRealSize(real)
++        val m=display.mode
++        val dm=resources.displayMetrics
++        "模式 "+m.physicalWidth+"×"+m.physicalHeight+"  系统 "+real.x+"×"+real.y+
++            "\n密度 "+dm.densityDpi+" dpi  倍率 "+dm.density+"  旋转 "+(display.rotation*90)+"°"
++    }
++    private fun renderTrace() {
++        val secs=(SystemClock.uptimeMillis()-opened)/1000
++        val mode=lastScreen.ifBlank { "启动" }
++        val title="D10 $mode · $secs"+"s · 触摸 $taps · $touchState"
++        val sizes="窗 "+surface.width+"×"+surface.height+"  内容 "+root.width+"×"+root.height+"  ▾"
++        val status=screenInfo+"\n服务 "+(if(service==null)"等待" else "已连")+"  点顶栏收起"
++        val summary=title+"\n"+sizes
++        report.text=if(compact)summary else summary+"\n"+status+"\n"+BootTrace.tail(if(root.height>root.width)10 else 5)
++    }
++    private lateinit var report:TextView
++    private val updateReport=object:Runnable {
++        override fun run() {
++            renderTrace()
++            if(visible)h.postDelayed(this,500)
++        }
++    }
+     override fun onCreate(state:Bundle?){
++        BootTrace.begin(this)
+         super.onCreate(state)
+-        page=Page.entries.getOrElse(state?.getInt("page")?:0){Page.HOME}
++        page=Page.HOME
++        revealed=true
++        BootTrace.mark("D10 直接进主页")
+         category=state?.getInt("category")?:0
+         fromQueue=category==5
+         root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
+@@ -108,6 +175,13 @@
+             addView(root, FrameLayout.LayoutParams(-1,-1))
+         }
+         surface=frame
++        val labelSize=minOf(12f*resources.displayMetrics.density,resources.displayMetrics.widthPixels/24f)
++        val barHeight=(labelSize*3.3f).toInt()
++        frame.foreground=android.graphics.drawable.GradientDrawable().apply {
++            setColor(Color.TRANSPARENT)
++            setStroke(3,Color.rgb(0,218,211))
++        }
++        (root.layoutParams as FrameLayout.LayoutParams).topMargin=barHeight
+         // Measure every child, including the PIN keypad, in the safe rectangle.
+         // Older Android versions already inset a non-fullscreen decor.
+         if (Build.VERSION.SDK_INT >= 30) {
+@@ -124,13 +198,46 @@
+                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+             }
+         }
++        BootTrace.mark("02  创建诊断层")
++        report=TextView(this).apply {
++            setTextColor(Color.WHITE)
++            setBackgroundColor(Color.rgb(0,69,91))
++            setPadding(8,0,8,0)
++            gravity=Gravity.CENTER_VERTICAL
++            minHeight=barHeight
++            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,labelSize)
++            text="芽芽  D10  启动诊断  1.1.5"
++            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++        }
++        frame.addView(report,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
++        val diameter=(42*resources.displayMetrics.density).toInt()
++        spot=View(this).apply {
++            visibility=View.INVISIBLE
++            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++            background=android.graphics.drawable.GradientDrawable().apply {
++                shape=android.graphics.drawable.GradientDrawable.OVAL
++            }
++        }
++        frame.addView(spot,FrameLayout.LayoutParams(diameter,diameter))
++        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+         setContentView(frame)
++        BootTrace.mark(screenInfo)
++        BootTrace.mark("03  窗口已建立")
+         systemBars()
+         root.addOnLayoutChangeListener { _,l,t,r,b,oldL,oldT,oldR,oldB ->
++            BootTrace.mark("07  内容 "+(r-l)+"×"+(b-t)+" GPU="+root.isHardwareAccelerated)
+             val resized=r-l!=oldR-oldL || b-t!=oldB-oldT
+             if(resized && panel==null && catalog==null)root.post{draw()}
+         }
+-        bindService(Intent(this,Session::class.java),this,BIND_AUTO_CREATE)
++        h.postDelayed({
++            BootTrace.mark("08  请求绑定 Session")
++            bindAttempt=true
++            try {
++                val ok=bindService(Intent(this,Session::class.java),this,BIND_AUTO_CREATE)
++                BootTrace.mark("09  bindService="+ok)
++            } catch(e:Exception) { BootTrace.failure("绑定失败",e) }
++        },450)
++        h.postDelayed({ if(service==null)BootTrace.mark("!! 5 秒未收到服务回调") },5000)
+     }
+     private fun systemBars(){
+         if (Build.VERSION.SDK_INT >= 30) {
+@@ -157,6 +264,7 @@
+     }
+     override fun onWindowFocusChanged(focused:Boolean){
+         super.onWindowFocusChanged(focused)
++        BootTrace.mark("窗口焦点="+focused)
+         if(focused)refreshVolume()
+         if(focused)systemBars() else cancelInput()
+         if(focused && visible && !dimmed && panel==null)scheduleDim()
+@@ -167,6 +275,7 @@
+         out.putInt("category",category)
+     }
+     override fun onServiceConnected(n:ComponentName,b:IBinder){
++        BootTrace.mark("30  服务已连接")
+         service=(b as Session.Local).session
+         service?.onVolume=::refreshVolume
+         service?.onVoiceWake={
+@@ -192,7 +301,7 @@
+         }
+         if(visible)activate()
+     }
+-    override fun onServiceDisconnected(n:ComponentName){ lock();service=null }
++    override fun onServiceDisconnected(n:ComponentName){ lock();service=null;BootTrace.mark("!! 服务断开") }
+     private fun refreshVolume() {
+         playback?.volumeChanged()
+         panel?.refreshVolume()
+@@ -202,8 +311,13 @@
+     }
+     override fun onResume(){
+         super.onResume()
++        BootTrace.mark("04  onResume")
++        h.removeCallbacks(updateReport)
++        h.post(updateReport)
+         visible=true
++        BootTrace.mark("05  检查可用时段")
+         AccessSchedule.reconcile(this)
++        BootTrace.mark("06  时段已检查")
+         contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
+         activate()
+         refreshVolume()
+@@ -221,6 +335,8 @@
+         clearDim()
+         h.removeCallbacks(darken)
+         playback?.stop()
++        h.removeCallbacks(updateReport)
++        spot.visibility=View.INVISIBLE
+         super.onPause()
+     }
+     override fun onDestroy(){
+@@ -230,7 +346,7 @@
+         service?.onVoiceWake=null
+         catalog?.close()
+         h.removeCallbacksAndMessages(null)
+-        unbindService(this)
++        if(bindAttempt)runCatching { unbindService(this) }
+         super.onDestroy()
+     }
+     override fun onNewIntent(i:Intent){
+@@ -243,6 +359,7 @@
+     }
+     private fun activate(fromInput:Boolean=false){
+         val s=service ?: return
++        BootTrace.mark("31  激活 restricted="+s.restricted+" asleep="+s.asleep)
+         if(s.restricted){
+             s.visibility(true,dimmed)
+             if(page!=Page.HOME){stopPage();page=Page.HOME}
+@@ -258,6 +375,20 @@
+     }
+     // Consume the first tap so it cannot also start a track or enter settings.
+     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++        if(panel==null) {
++            showTouch(event)
++            if(event.actionMasked==MotionEvent.ACTION_DOWN) {
++                toolbarTouch=event.y>=report.top && event.y<report.bottom
++            }
++            if(toolbarTouch) {
++                if(event.actionMasked==MotionEvent.ACTION_UP) {
++                    compact=!compact
++                    renderTrace()
++                    toolbarTouch=false
++                } else if(event.actionMasked==MotionEvent.ACTION_CANCEL) toolbarTouch=false
++                return true
++            }
++        }
+         val s=service
+         if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
+             // Consume both taps completely. The second UP never reaches a desktop button.
+@@ -308,7 +439,7 @@
+         hideDesktop()
+         dimmed=true
+         service?.visibility(true,true)
+-        window.attributes=window.attributes.apply{screenBrightness=.01f}
++        BootTrace.mark("进入调暗状态，诊断包保留亮度")
+         draw()
+         if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
+             BudAdmin.requestLock(this)
+@@ -342,6 +473,10 @@
+         page=Page.HOME
+         cancelInput()
+         barsOnBlack(false)
++        compact=true
++        touchState="家长中心"
++        spot.visibility=View.INVISIBLE
++        renderTrace()
+         val gate=ParentPanel(this,s){panel=null;goHome()}
+         panel=gate
+         root.removeAllViews()
+@@ -478,6 +613,7 @@
+             s.chat.isNotEmpty()->"chat"
+             else->page.name
+         }
++        BootTrace.mark("40  当前页面 "+mode)
+         barsOnBlack(mode=="quiet" || mode=="dark")
+         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
+         if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
+@@ -522,6 +658,15 @@
+             if(!animate || child!==oldView)root.removeView(child)
+         }
+         root.addView(view,FrameLayout.LayoutParams(-1,-1))
++        BootTrace.mark("41  页面已挂载 "+mode)
++        if(mode=="HOME")view.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
++            override fun onPreDraw():Boolean {
++                if(view.viewTreeObserver.isAlive)view.viewTreeObserver.removeOnPreDrawListener(this)
++                BootTrace.mark("44  HOME 准备绘制 "+view.width+"×"+view.height)
++                return true
++            }
++        })
++        view.post { BootTrace.mark("42  "+mode+" "+view.width+"×"+view.height) }
+         if(animate){
+             oldView.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+             oldView.findViewWithTag<BudView>(BudView.TAG)?.tag=null
+--- a/android/src/net/appsvc/bud/Session.kt
++++ b/android/src/net/appsvc/bud/Session.kt
+@@ -45,6 +45,7 @@
+ 
+ /** Main looper serializes playback, timers and command receipts. Bindings only expose local UI state. */
+ class Session: Service() {
++    init { BootTrace.mark("10  Session 构造开始") }
+     inner class Local: Binder() { val session get() = this@Session }
+     private val h=Handler(Looper.getMainLooper())
+     private val io=Executors.newSingleThreadExecutor()
+@@ -257,15 +258,19 @@
+         val saved=bookmark
+         io.execute { runCatching { db.save(item,saved) } }
+     }
+-    override fun onBind(intent:Intent)=Local()
++    override fun onBind(intent:Intent)=Local().also { BootTrace.mark("26  onBind") }
+     override fun onStartCommand(intent:Intent?,flags:Int,id:Int)=START_NOT_STICKY
+     override fun onCreate(){
++        BootTrace.mark("11  服务进入 onCreate")
+         super.onCreate()
++        BootTrace.mark("12  语音配置")
+         VoiceProfile.migrate(prefs)
++        BootTrace.mark("13  设备配置")
+         if (device.id == "d10") {
+             if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
+             clearKwsTrials()
+         }
++        BootTrace.mark("14  历史清理")
+         conversations.startCleanup()
+         Reminders.listener = { active ->
+             if (active && (capturing || learning!=null)) endChat()
+@@ -273,8 +278,11 @@
+             volume()
+             refresh?.invoke()
+         }
++        BootTrace.mark("15  恢复提醒")
+         Reminders.restore(applicationContext)
++        BootTrace.mark("16  计时器")
+         clock=Clock(now(),idleMinutes)
++        BootTrace.mark("17  媒体会话")
+         media.setCallback(object:MediaSession.Callback(){
+             override fun onPlay(){if(!asleep){touch();resume()}}
+             override fun onPause(){touch();pause()}
+@@ -282,17 +290,25 @@
+             override fun onSkipToPrevious(){touch();skip(-1)}
+             override fun onStop(){sleep()}
+         },h)
++        BootTrace.mark("18  供电状态")
+         updateCharging()
++        BootTrace.mark("19  屏幕监听")
+         registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF).apply{
+             addAction(Intent.ACTION_POWER_CONNECTED)
+             addAction(Intent.ACTION_POWER_DISCONNECTED)
+         })
++        BootTrace.mark("20  媒体权限")
+         access = prefs.mediaAccess()
++        BootTrace.mark("21  网络监听")
+         registerReceiver(wifiReceiver, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION))
+         AccessSchedule.listener = ::applyWindow
++        BootTrace.mark("22  执行时段策略")
+         AccessSchedule.activate(this)
++        BootTrace.mark("23  曲库任务")
+         reload()
++        BootTrace.mark("24  休眠调度")
+         schedule()
++        BootTrace.mark("25  Session 初始化完成")
+     }
+     private val tick=object:Runnable {
+         override fun run(){
+@@ -335,6 +351,7 @@
+             h.post {
+                 if(disposed)return@post
+                 if(!current())return@post
++                BootTrace.mark("曲库读取成功="+list.isSuccess)
+                 if(list.isSuccess){
+                     val (items,stats,initial)=list.getOrThrow()
+                     filterLibrary(items)
+--- /dev/null
++++ b/android/src/net/appsvc/bud/BootTrace.kt
+@@ -0,0 +1,137 @@
++package net.appsvc.bud
++
++import android.app.Activity
++import android.content.Context
++import android.content.Intent
++import android.graphics.Color
++import android.os.*
++import android.view.*
++import android.widget.*
++import java.io.File
++import java.util.concurrent.atomic.AtomicLong
++
++internal object BootTrace {
++    private var file:File?=null
++    @Volatile private var start=0L
++    private val seen=HashSet<String>()
++    private val lastBeat=AtomicLong()
++    private var installed=false
++    private val rows=ArrayList<String>()
++    @Synchronized fun begin(ctx:Context) {
++        val f=File(ctx.filesDir,"bud-start.log")
++        runCatching {
++            if(f.exists() && f.length()>0) f.renameTo(File(ctx.filesDir,"bud-last.log"))
++            f.writeText("")
++        }
++        file=f
++        start=SystemClock.elapsedRealtime()
++        rows.clear()
++        seen.clear()
++        mark("01  Home 进入  API "+Build.VERSION.SDK_INT+" "+Build.SUPPORTED_ABIS.firstOrNull())
++        lastBeat.set(start)
++        if(!installed) {
++            installed=true
++            val old=Thread.getDefaultUncaughtExceptionHandler()
++            Thread.setDefaultUncaughtExceptionHandler { t,e ->
++                runCatching { failure("异常",e) }
++                old?.uncaughtException(t,e)
++            }
++            val main=Looper.getMainLooper()
++            val handler=Handler(main)
++            Thread({
++                var stuck=false
++                while(SystemClock.elapsedRealtime()-start<180000L) {
++                    val posted=SystemClock.elapsedRealtime()
++                    handler.post { lastBeat.set(SystemClock.elapsedRealtime()) }
++                    Thread.sleep(1500)
++                    val lag=SystemClock.elapsedRealtime()-lastBeat.get()
++                    if(lag>3000 && !stuck) {
++                        stuck=true
++                        mark("!! 主线程超过 3 秒未响应")
++                        frames(main.thread.stackTrace)
++                    } else if(stuck && lastBeat.get()>=posted) {
++                        mark("主线程已恢复")
++                        stuck=false
++                    }
++                }
++            },"bud-start-watch").apply { isDaemon=true; start() }
++        }
++    }
++    private fun frames(stack:Array<StackTraceElement>) {
++        (stack.take(4)+stack.filter { it.className.startsWith("net.appsvc.bud.") }.take(4))
++            .distinct().forEach { mark("  "+it.className.substringAfterLast('.')+"."+it.methodName+":"+it.lineNumber) }
++    }
++    fun failure(label:String,e:Throwable) {
++        val cause=e.cause ?: e
++        mark(label+" "+cause.javaClass.simpleName)
++        frames(cause.stackTrace)
++    }
++    @Synchronized fun mark(msg:String) {
++        val f=file ?: return
++        if(rows.size>=140 || !seen.add(msg))return
++        val line=(SystemClock.elapsedRealtime()-start).toString()+"  "+msg
++        rows.add(line)
++        runCatching { f.appendText(line+"\n") }
++    }
++    @Synchronized fun tail(n:Int)=rows.takeLast(n).joinToString("\n")
++}
++
++// Separate process and task: even a wedged Home looper cannot block this viewer.
++class BootReport: Activity() {
++    private val h=Handler(Looper.getMainLooper())
++    private lateinit var log:TextView
++    private lateinit var scroll:ScrollView
++    private var previous=false
++    private val refresh=object:Runnable {
++        override fun run(){
++            val f=File(filesDir,if(previous)"bud-last.log" else "bud-start.log")
++            val body=runCatching{ f.readText() }.getOrNull().orEmpty().ifBlank {
++                if(previous)"暂无上次记录" else "暂无记录，请先点启动芽芽。"
++            }
++            if(body!=log.text.toString()){
++                log.text=body
++                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
++            }
++            h.postDelayed(this,700)
++        }
++    }
++    override fun onCreate(state:Bundle?){
++        super.onCreate(state)
++        val box=LinearLayout(this).apply{
++            orientation=LinearLayout.VERTICAL
++            setBackgroundColor(Color.WHITE)
++            setPadding(12,12,12,12)
++        }
++        box.addView(TextView(this).apply{
++            text="D10 启动诊断   ·   1.1.5   /   毫秒"
++            textSize=17f
++            setTextColor(Color.rgb(12,67,93))
++        })
++        val buttons=LinearLayout(this)
++        fun button(name:String,action:()->Unit){
++            buttons.addView(Button(this).apply{
++                text=name
++                textSize=13f
++                setPadding(2,0,2,0)
++                setOnClickListener { action() }
++            },LinearLayout.LayoutParams(0,-2,1f))
++        }
++        button("本次"){ previous=false; update() }
++        button("上次"){ previous=true; update() }
++        button("启动芽芽"){
++            startActivity(Intent(this,Home::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++        }
++        box.addView(buttons)
++        log=TextView(this).apply{
++            setTextColor(Color.BLACK)
++            textSize=14f
++            setTextIsSelectable(true)
++        }
++        scroll=ScrollView(this).apply{addView(log)}
++        box.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
++        setContentView(box)
++    }
++    private fun update(){ h.removeCallbacks(refresh); h.post(refresh) }
++    override fun onResume(){super.onResume(); update()}
++    override fun onPause(){h.removeCallbacks(refresh);super.onPause()}
++}
+--- a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
++++ b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
+@@ -93,7 +93,12 @@
+     }
+     override fun onWindowFocusChanged(focus: Boolean) { super.onWindowFocusChanged(focus); sync() }
+ 
++    private var firstDraw=true
+     override fun onDraw(canvas: Canvas) {
++        if(firstDraw) {
++            firstDraw=false
++            net.appsvc.bud.BootTrace.mark("43  QuietOrb 绘制 "+width+"×"+height)
++        }
+         val active = session.capturing || session.speaking
+         val waiting = session.thinking
+         val step = if (motion) .36f else 1f
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,5 +1,5 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5">
++    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5-touchdiag">
+     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
+     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+@@ -16,12 +16,21 @@
+     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+     <application android:allowBackup="false" android:debuggable="true" android:usesCleartextTraffic="false"
+         android:label="芽芽" android:icon="@mipmap/bud" android:theme="@style/BudHome">
+-        <activity android:name=".Home" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified">
++        <activity android:name=".Home" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN"/>
+                 <category android:name="android.intent.category.HOME"/>
+                 <category android:name="android.intent.category.DEFAULT"/>
+             </intent-filter>
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN"/>
++                <category android:name="android.intent.category.LAUNCHER"/>
++            </intent-filter>
++        </activity>
++        <activity android:name=".BootReport" android:exported="true" android:process=":report"
++            android:taskAffinity="net.appsvc.bud.report" android:launchMode="singleTask"
++            android:theme="@android:style/Theme.Material.Light.NoActionBar"
++            android:hardwareAccelerated="false" android:label="芽芽诊断">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN"/>
+                 <category android:name="android.intent.category.LAUNCHER"/>

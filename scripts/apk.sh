@@ -15,6 +15,14 @@ o=$root/out/apk
 rm -rf "$o"
 mkdir -p "$o"/{gen,classes,assets}
 abis=$(python3 devices/profile.py "$device" prepare "$o")
+src=android/src
+if [[ "$device" == d10 && "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
+    mkdir -p "$o/android"
+    cp -R android/src android/AndroidManifest.xml "$o/android/"
+    git apply --directory=out/apk devices/d10-touch.patch
+    cp "$o/android/AndroidManifest.xml" "$o/AndroidManifest.xml"
+    src="$o/android/src"
+fi
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
 python3 scripts/bundle_voice.py "$o/assets/course_voice"
@@ -47,7 +55,7 @@ with open(sys.argv[1],'w') as f:
         print(json.dumps(q['text'],ensure_ascii=False)+" to R.raw.story_"+clip+",",file=f)
     print(")",file=f)
 PYGEN
-kotlinc android/src "$o/StoryClips.kt" -jvm-target 1.8 -cp "$platform:$o/r.jar:$o/agent.jar:$o/sherpa.jar" -d "$o/bud.jar"
+kotlinc "$src" "$o/StoryClips.kt" -jvm-target 1.8 -cp "$platform:$o/r.jar:$o/agent.jar:$o/sherpa.jar" -d "$o/bud.jar"
 cd "$o"
 "$b/d8" --min-api 23 --lib "$platform" --output . bud.jar r.jar agent.jar sherpa.jar "$stdlib"
 zip -q -r raw.apk classes*.dex lib

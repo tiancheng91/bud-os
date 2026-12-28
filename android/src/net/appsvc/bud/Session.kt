@@ -262,7 +262,10 @@ class Session: Service() {
     override fun onCreate(){
         super.onCreate()
         VoiceProfile.migrate(prefs)
-        if (device.id == "d10") clearKwsTrials()
+        if (device.id == "d10") {
+            if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
+            clearKwsTrials()
+        }
         conversations.startCleanup()
         Reminders.listener = { active ->
             if (active && (capturing || learning!=null)) endChat()
