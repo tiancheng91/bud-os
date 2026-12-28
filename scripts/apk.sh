@@ -19,7 +19,6 @@ src=android/src
 if [[ "$device" == d10 ]]; then
     mkdir -p "$o/android"
     cp -R android/src android/AndroidManifest.xml "$o/android/"
-    cp devices/d10-update/QuietOrb.kt "$o/android/src/net/appsvc/bud/ui/child/"
     if [[ "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
         git apply --directory=out/apk devices/d10-touch.patch
         mkdir -p "$o/lib/armeabi-v7a"
@@ -33,7 +32,6 @@ if [[ "$device" == d10 ]]; then
     cp devices/d10-update/D10Screens.kt "$o/android/src/net/appsvc/bud/"
     kotlinc devices/d10-update/D10Screens.kt tests/D10ScreensTest.kt -include-runtime -d "$o/test-screens.jar"
     java -jar "$o/test-screens.jar"
-    cp devices/d10-update/orb.png "$o/assets/"
     src="$o/android/src"
     cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
     python3 devices/d10-update/manifest.py "$o"
@@ -41,6 +39,7 @@ fi
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
 python3 scripts/bundle_voice.py "$o/assets/course_voice"
+cp android/assets/orb.png "$o/assets/"
 cp -R android/assets/kws "$o/assets/"
 cp android/models/yaya-e45.bin "$o/assets/kws/"
 cp config/deepseek.yaml "$o/assets/"

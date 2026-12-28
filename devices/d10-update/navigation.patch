@@ -225,26 +225,6 @@
 -        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark),WRAP_CONTENT,MATCH_PARENT)
 +        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark).apply { tag="d10-voice" },WRAP_CONTENT,MATCH_PARENT)
      }
---- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-+++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-@@ -509,2 +509,17 @@
-     private fun LinearLayout.theme() {
-+        note("息屏动画样式")
-+        card {
-+            val styles = line()
-+            fun renderStyles() {
-+                styles.removeAllViews()
-+                styles.choices(listOf("A 微光球", "B 芽芽声点"), if (flag("quietOrb")) 0 else 1) {
-+                    set("quietOrb", it == 0)
-+                    renderStyles()
-+                }
-+            }
-+            gap(8)
-+            put(styles)
-+            renderStyles()
-+            note("在家长中心开启息屏动画后生效。节能或减少动效时显示静态图案。")
-+        }
-         note("选择首页")
 --- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 @@ -38,4 +38,4 @@

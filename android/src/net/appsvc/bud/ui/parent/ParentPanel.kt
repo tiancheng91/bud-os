@@ -481,6 +481,21 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     private fun LinearLayout.theme() {
+        note("息屏动画样式")
+        card {
+            val styles = line()
+            fun renderStyles() {
+                styles.removeAllViews()
+                styles.choices(listOf("A 微光球", "B 芽芽声点"), if (flag("quietOrb")) 0 else 1) {
+                    set("quietOrb", it == 0)
+                    renderStyles()
+                }
+            }
+            gap(8)
+            put(styles)
+            renderStyles()
+            note("在家长中心开启息屏动画后生效。节能或减少动效时显示静态图案。")
+        }
         note("选择首页")
         card {
             item(R.drawable.u_headphones, "宝宝听", if (baby) "已选" else "一键续播") {
