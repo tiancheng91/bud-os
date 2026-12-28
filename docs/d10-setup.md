@@ -83,3 +83,19 @@ adb logcat -v time AndroidRuntime:E ActivityManager:I WindowManager:I OpenGLRend
 [Android 开发者选项](https://developer.android.com/studio/debug/dev-options) · [ADB 使用说明](https://developer.android.com/tools/adb) · [Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
 
 **版本依据**　设备操作来自单机实测记录。BudOS 对照版本为 1.1.5，见 [D10 配置](https://github.com/tiancheng91/bud-os/blob/ac7b8d48fa5c0a38fba7ab237ab52e2789e33f74/devices/d10.json)、[构建时方向覆盖](https://github.com/tiancheng91/bud-os/blob/ac7b8d48fa5c0a38fba7ab237ab52e2789e33f74/devices/profile.py)、[入口清单](https://github.com/tiancheng91/bud-os/blob/ac7b8d48fa5c0a38fba7ab237ab52e2789e33f74/android/AndroidManifest.xml)、[首页状态判断](https://github.com/tiancheng91/bud-os/blob/ac7b8d48fa5c0a38fba7ab237ab52e2789e33f74/android/src/net/appsvc/bud/Home.kt) 和 [临时诊断版代码](https://github.com/tiancheng91/bud-os/commit/37cc43bd16cf0854269ed00e68f9851966ec01e1)。诊断入口仅在临时包中提供。
+
+## D10 手动更新
+
+从 1.1.5-test.35 起，在「家长中心 → 版本更新」选择正式版或测试版，点「检查更新」。切换渠道只保存偏好。未点检查时不拉取清单。查看变更后可手动下载，校验通过后点安装，由 Android 安装器确认。首次使用可能需要允许芽芽安装未知应用，返回后再次点安装。退出更新页会取消正在进行的操作。
+
+| 渠道 | 编译开关 | 版本与变更来源 | CDN 清单 | 唯一 APK |
+| --- | --- | --- | --- | --- |
+| 测试版 | D10_TOUCH_DIAG=1 | devices/d10-update/test.json | apk/test.json | apk/d.apk |
+| 正式版 | D10_TOUCH_DIAG=0 | devices/d10-update/release.json | apk/release.json | apk/r.apk |
+
+### 发布维护
+
+1. 两个渠道使用同一包名和固定签名。每次发布使用比已发布版本更大的 versionCode，避免在切换渠道时降级。测试版的 versionName 含 `-test`。仓库中的正式版配置是构建预设，不表示已经在 CDN 上发布。
+2. 编译 D10 目标，完成签名后核验实际包名、版本、设备配置、签名证书及 SHA-256。构建任务不会自行发布。不要上传临时签名的产物。
+3. 以渠道配置中的 versionCode、versionName、changelog 为基础生成清单。补充 `device="d10"`、`package="net.appsvc.bud"`、`channel="test"` 或 `"release"`、`available=true`、`size`（最终 APK 字节数）和 `sha256`（64 位小写十六进制）。尚未发布时只提供设备、包名、渠道和 `available=false`。清单用 UTF-8 JSON，最大 64 KiB，APK 上限 96 MiB。
+4. 在 CDN 的 apk/ 下先覆盖对应 APK，核验回读内容后再覆盖清单。清单设为 no-store，APK 设为 no-cache。清理对应缓存，确认短地址与带版本参数的地址一致。每个渠道只保留一个包。发布过程中若清单与包暂时不一致，客户端校验失败会终止安装，重新检查即可。
