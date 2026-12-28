@@ -97,5 +97,7 @@ adb logcat -v time AndroidRuntime:E ActivityManager:I WindowManager:I OpenGLRend
 
 1. 两个渠道使用同一包名和固定签名。每次发布使用比已发布版本更大的 versionCode，避免在切换渠道时降级。测试版的 versionName 含 `-test`。仓库中的正式版配置是构建预设，不表示已经在 CDN 上发布。
 2. 编译 D10 目标，完成签名后核验实际包名、版本、设备配置、签名证书及 SHA-256。构建任务不会自行发布。不要上传临时签名的产物。
-3. 以渠道配置中的 versionCode、versionName、changelog 为基础生成清单。补充 `device="d10"`、`package="net.appsvc.bud"`、`channel="test"` 或 `"release"`、`available=true`、`size`（最终 APK 字节数）和 `sha256`（64 位小写十六进制）。尚未发布时只提供设备、包名、渠道和 `available=false`。清单用 UTF-8 JSON，最大 64 KiB，APK 上限 96 MiB。
+3. 以渠道配置中的 versionCode、versionName、changelog 为基础生成清单。补充 `device="d10"`、`package="net.appsvc.bud"`、`channel="test"` 或 `"release"`、`available=true`、`size`（最终 APK 字节数）、`sha256`（64 位小写十六进制）和 `commitId`（实际生成该 APK 的 40 位 Git 提交号）。尚未发布时只提供设备、包名、渠道和 `available=false`。清单用 UTF-8 JSON，最大 64 KiB，APK 上限 96 MiB。
 4. 在 CDN 的 apk/ 下先覆盖对应 APK，核验回读内容后再覆盖清单。清单设为 no-store，APK 设为 no-cache。清理对应缓存，确认短地址与带版本参数的地址一致。每个渠道只保留一个包。发布过程中若清单与包暂时不一致，客户端校验失败会终止安装，重新检查即可。
+
+客户端只比较 versionCode 判断升级。sha256 用于下载校验，commitId 用于追溯源码。两条清单 URL 在点击检查时追加毫秒时间戳 t，APK 使用 v=sha256。保留查询参数参与缓存键，避免配置忽略查询参数的强制缓存规则。
