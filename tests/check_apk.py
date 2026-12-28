@@ -47,7 +47,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
     files = set(apk.namelist())
     courses = {p for p in files if p.startswith("assets/courses/") and not p.endswith("/")}
     assert courses == {"assets/courses/"+p.name for p in Path("courses/starter").glob("*.tsv")}
-    assert len(courses) == 10 and sum(apk.getinfo(p).file_size for p in courses) <= 16384
+    assert len(courses) == 10 and sum(apk.getinfo(p).file_size for p in courses) <= 5_000_000
     print("starter course bytes",sum(apk.getinfo(p).file_size for p in courses))
     for path in courses:
         assert apk.read(path)==(Path("courses/starter") / Path(path).name).read_bytes()

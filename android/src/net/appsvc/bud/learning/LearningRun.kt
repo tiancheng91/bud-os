@@ -43,6 +43,8 @@ internal class LearningRun(
     var spread = false
         private set
     val english get() = prefs.getBoolean(LearningPrefs.skillKey("english"),false)
+    var lastAction:Int? = null
+        private set
     fun interact(index:Int=0) {
         val c=familyCard ?: return
         if (!active() || quiet || c.skill !in host.childSkills) return
@@ -55,12 +57,13 @@ internal class LearningRun(
                 count++
             }
             "blocks" -> when(index) {
-                -1 -> count=(count-1).coerceAtLeast(0)
-                1 -> count=(count+1).coerceAtMost(5)
+                -1 -> if(count>0) count-- else return
+                1 -> if(count<5) count++ else return
                 else -> spread=!spread
             }
             else -> revealed=!revealed
         }
+        lastAction=index
         host.refresh?.invoke()
     }
     fun numberLabel():String {
@@ -173,6 +176,7 @@ internal class LearningRun(
         val card = FamilyPlay.pick(stage ?: return end.run(),deck,enabled.intersect(host.childSkills),recent,familyCard)
             ?: return end.run()
         count=0
+        lastAction=null
         marked=0
         spread=false
         revealed=false

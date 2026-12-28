@@ -50,7 +50,7 @@ internal data class CoursePack(val revision:Int,val cards:List<FamilyPlay.Card>)
                 require(when(mode){
                     "talk" -> fields.size==3 && key !in setOf("math","word")
                     "task" -> m>=60 && key in setOf("babble","vocabulary") && fields.size==5 && arg.length<=50
-                    "picture" -> m>=24 && key=="word" && arg in pictures && answer.matches(Regex("[a-z ]{1,20}"))
+                    "picture" -> m>=24 && key=="word" && (arg in pictures || (m>=36 && arg in setOf("circle","square","triangle"))) && answer.matches(Regex("[a-z ]{1,20}"))
                     "han","read" -> m>=(if(mode=="han")48 else 60) && key=="word" && arg in pictures &&
                         answer.matches(Regex("[一-鿿]")) && answer in prompt
                     "count","take","blocks","share" -> key=="math" && fields.size==5 &&

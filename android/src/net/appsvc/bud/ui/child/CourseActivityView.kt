@@ -1,9 +1,5 @@
 package net.appsvc.bud.ui.child
 
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Color
-import android.view.View
 import android.view.ViewGroup.LayoutParams.*
 import android.widget.LinearLayout
 import net.appsvc.bud.Home
@@ -27,8 +23,15 @@ internal class CourseActivityView(home:Home,s:Session,v:Viewport):ChildViews(hom
                     "han" -> if(flipped)c.answer else "猜猜这个字"
                     else -> if(flipped)c.prompt else c.prompt.replace(c.answer,"＿")
                 }
-                put(Picture(home,c.arg).apply { contentDescription=c.title },dp(108),dp(if(small)78 else 105))
-                put(label(word,if(word.length==1)46 else size+3,ink,true,4))
+                put(PlaySketch(home,c.arg).apply {
+                    tap(c.title){ if(c.mode!="picture" || run.english) run.interact() else replay() }
+                },dp(108),dp(if(small)78 else 105))
+                if(c.mode!="picture" || word!=c.title)
+                    put(label(word,if(word.length==1)46 else size+3,ink,true,4).apply {
+                        alpha=0f
+                        translationY=dp(6).toFloat()
+                        animate().alpha(1f).translationY(0f).setDuration(250).start()
+                    })
                 if(c.mode!="read") put(label(c.prompt,size,ink,false,5))
                 if(c.mode!="picture" || run.english) {
                     space(dp(6))
@@ -52,12 +55,9 @@ internal class CourseActivityView(home:Home,s:Session,v:Viewport):ChildViews(hom
             "blocks" -> {
                 put(label(c.prompt,size,ink,false,4))
                 val n=run.count
-                put(line(run.spread).apply {
-                    repeat(n){
-                        put(View(home).apply { background=box(colors[it],6) },dp(35),dp(22))
-                        space(dp(2))
-                    }
-                },MATCH_PARENT,dp(if(run.spread)48 else 124))
+                put(PlaySketch(home,"blocks",n,run.spread,run.lastAction).apply {
+                    contentDescription="积木 $n 块"
+                },MATCH_PARENT,dp(126))
                 put(label("$n · ${run.numberLabel()}",size+3))
                 put(line(true).apply {
                     for ((i,title) in listOf("拿走","换摆法","再放").withIndex()){
@@ -77,12 +77,10 @@ internal class CourseActivityView(home:Home,s:Session,v:Viewport):ChildViews(hom
                         for(i in row) {
                             val picked=run.marked and (1 shl i)!=0
                             val side=maxOf(touch,dp(58))
-                            if(picked) put(label("✓",24,"#27755a").apply {
-                                background=box("#ccebdc",18)
-                                contentDescription="已经点过"
-                            },side,side)
-                            else put(Picture(home,"apple").apply {
-                                if(run.count<c.target) tap("苹果 ${i+1}"){run.interact(i)}
+                            put(PlaySketch(home,if(picked)"stamp" else "apple",
+                                play=run.lastAction==i).apply {
+                                contentDescription=if(picked)"已经点过" else "苹果 ${i+1}"
+                                if(!picked && run.count<c.target) tap("苹果 ${i+1}"){run.interact(i)}
                             },side,side)
                             space(dp(4))
                         }
@@ -111,47 +109,5 @@ internal class CourseActivityView(home:Home,s:Session,v:Viewport):ChildViews(hom
             }
         }
         if(run.hint.startsWith("朗读不可用"))put(label(run.hint,13,muted,false,2))
-    }
-    private val colors=listOf("#54b496","#eea73b","#ea7959","#80b2df","#bda0de")
-
-    private class Picture(home:Home,val kind:String):View(home) {
-        private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(c:Canvas){
-            super.onDraw(c)
-            val k=minOf(width,height)/100f
-            c.save()
-            c.translate((width-100*k)/2,(height-100*k)/2)
-            c.scale(k,k)
-            fun dot(x:Int,y:Int,r:Int,color:String){
-                paint.color=Color.parseColor(color)
-                c.drawCircle(x.toFloat(),y.toFloat(),r.toFloat(),paint)
-            }
-            fun triangle(x:Int,y:Int,r:Int,color:String) {
-                paint.color=Color.parseColor(color)
-                c.drawPath(android.graphics.Path().apply {
-                    moveTo(x.toFloat(),y.toFloat())
-                    lineTo((x-r).toFloat(),(y+r*2).toFloat())
-                    lineTo((x+r).toFloat(),(y+r*2).toFloat())
-                    close()
-                },paint)
-            }
-            when(kind){
-                "apple" -> {
-                    dot(60,15,10,"#50a957");dot(39,55,32,"#ed5c42");dot(61,55,32,"#ed5c42")
-                    dot(27,42,6,"#ffd9aa")
-                }
-                "cat" -> {
-                    triangle(24,8,15,"#f1a848");triangle(76,8,15,"#f1a848")
-                    dot(50,55,38,"#f1a848");dot(34,50,5,"#32352d")
-                    dot(66,50,5,"#32352d");dot(50,65,5,"#b65644")
-                }
-                "moon" -> {dot(49,51,39,"#f6ba42");dot(65,36,33,"#e4f6e7")}
-                "sun" -> repeat(8) {dot(50,50,30,"#ffa212");dot(50,9,5,"#ffc64c");c.rotate(45f,50f,50f)}
-                "hill" -> {triangle(38,15,35,"#5a9d71");triangle(69,33,27,"#7dc381")}
-                "water" -> {triangle(50,6,28,"#56bdec");dot(50,61,28,"#56bdec");dot(39,65,6,"#dcf6fb")}
-                "ball" -> {dot(50,50,42,"#50af9d");dot(46,42,31,"#ffc65a");dot(34,30,11,"#fff4c9")}
-            }
-            c.restore()
-        }
     }
 }

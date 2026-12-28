@@ -7,3 +7,6 @@ math	数苹果	点一个，数一个。树上有几个苹果？	count	3
 math	搭积木	搭三块积木，再换个摆法。数量变了吗？	blocks	3
 word	小猫	小猫蹲在窗边。你能学一学它吗？	picture	cat	cat
 word	皮球	和家人滚一次球，再说说它去了哪里。	picture	ball	ball
+word	圆形	沿着圆边画一圈。家里什么东西也是圆圆的？	picture	circle	circle
+word	三角形	用手指走一圈，遇到几个角？	picture	triangle	triangle
+word	正方形	找一找四条边一样长的方形。	picture	square	square

@@ -34,7 +34,7 @@ UTF-8 TSV，最大 128 KiB、256 条活动。首行四列为 bud-course、协议
 |word|han / read|内置图形 ID|提示中出现的单个汉字|
 |babble / vocabulary|task|核对提示，最多 50 字符|不填此列|
 
-图形 ID 可用 apple、ball、cat、moon、water、sun、hill。按阶段允许的技能见 FamilyPlay.kt，格式以 CoursePack.kt 为准。CourseStore.kt 只加载当前阶段，在校验后原子替换。交互逻辑由 CourseActivityView.kt 提供，新增同类课程无需发版，新增玩法或图形需升级客户端。安装包只复制 courses/starter 下十份文件，未压缩总量上限 16 KiB。
+图形 ID 可用 apple、ball、cat、moon、water、sun、hill。36 月起 picture 还可使用 circle、square、triangle。按阶段允许的技能见 FamilyPlay.kt，格式以 CoursePack.kt 为准。CourseStore.kt 只加载当前阶段，在校验后原子替换。交互逻辑由 CourseActivityView.kt 提供，新增同类课程无需发版，新增玩法或图形需升级客户端。安装包只复制 courses/starter 下十份文件，未压缩课程数据上限 5 MB，视频等大素材将另行按需下载。
 
 ## 真机回归
 
