@@ -15,6 +15,8 @@ o=$root/out/apk
 rm -rf "$o"
 mkdir -p "$o"/{gen,classes,assets}
 abis=$(python3 devices/profile.py "$device" prepare "$o")
+mkdir -p "$o/assets/courses"
+cp courses/starter/*.tsv "$o/assets/courses/"
 cp -R android/assets/kws "$o/assets/"
 cp android/models/yaya-c.bin "$o/assets/kws/"
 cp config/deepseek.yaml "$o/assets/"

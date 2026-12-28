@@ -30,7 +30,42 @@ internal class LearningRun(
         private set
     var quiet = false
         private set
+    val stage = LearningPrefs.stage(prefs)
+    private var deck = emptyList<FamilyPlay.Card>()
     private var recent = emptyList<String>()
+    var revealed = false
+        private set
+    var count = 0
+        private set
+    var marked = 0
+        private set
+    var spread = false
+        private set
+    val english get() = prefs.getBoolean(LearningPrefs.skillKey("english"),false)
+    fun interact(index:Int=0) {
+        val c=familyCard ?: return
+        if (!active() || quiet || c.skill !in host.childSkills) return
+        when (c.mode) {
+            "count","take","share" -> {
+                if (index !in 0 until (if(c.mode=="count")c.target else 5)) return
+                val bit=1 shl index
+                if (count>=c.target || marked and bit!=0) return
+                marked=marked or bit
+                count++
+            }
+            "blocks" -> when(index) {
+                -1 -> count=(count-1).coerceAtLeast(0)
+                1 -> count=(count+1).coerceAtMost(5)
+                else -> spread=!spread
+            }
+            else -> revealed=!revealed
+        }
+        host.refresh?.invoke()
+    }
+    fun numberLabel():String {
+        val n=listOf("零","一","两","三","四","五")[count]
+        return if(!english) "${n}块" else listOf("zero","one","two","three","four","five")[count]+if(count==1)" block" else " blocks"
+    }
     val canRead get() = prefs.getBoolean(LearningPrefs.VOICE,false) && !cacheOnly
     private var seed = SystemClock.elapsedRealtime()
     private var steps = emptyList<Lesson>()
@@ -64,23 +99,41 @@ internal class LearningRun(
         val skills = host.childSkills
         enabled = if (skill.isBlank()) skills else skills.intersect(setOf(skill))
         if (LearningPrefs.familyMode(prefs)) {
-            enabled = enabled.intersect(FamilyPlay.weights.keys)
-            deadline = SystemClock.elapsedRealtime() + 60_000L
-            main.postDelayed(end,60_000L)
-            id = begin()
-            if (prefs.getBoolean(LearningPrefs.MEMORY,false)) {
-                planning = true
-                memory.overview { report ->
-                    if (active() && planning) {
-                        planning = false
-                        if (prefs.getBoolean(LearningPrefs.MEMORY,false)) {
-                            recent = report?.entries.orEmpty().filter { it.topic == "family" }
-                                .flatMap { row -> List(row.count.coerceIn(0,10)) { row.line } }.take(10)
+            val current=stage ?: return end.run()
+            enabled=enabled.intersect(current.weights.keys)
+            deadline=SystemClock.elapsedRealtime()+current.seconds*1000L
+            main.postDelayed(end,current.seconds*1000L)
+            id=begin()
+            planning=true
+            CourseStore.disk.execute {
+                val data=runCatching { CourseStore.load(host,current) }.getOrDefault(emptyList())
+                main.post ready@{
+                    if (!active() || !planning) return@ready
+                    deck=data
+                    if (deck.isEmpty()) {
+                        planning=false
+                        line="课程暂不可用，请检查安装包"
+                        display("无法加载")
+                        scheduleEnd()
+                    } else if (prefs.getBoolean(LearningPrefs.MEMORY,false)) {
+                        memory.overview { report ->
+                            if (active() && planning) {
+                                planning=false
+                                if (prefs.getBoolean(LearningPrefs.MEMORY,false)) {
+                                    recent=report?.entries.orEmpty().asSequence()
+                                        .filter { it.topic=="family" && it.line!="扩展活动" }
+                                        .flatMap { row -> List(row.count.coerceIn(0,10)) { row.line }.asSequence() }
+                                        .take(10).toList()
+                                }
+                                chooseFamily()
+                            }
                         }
+                    } else {
+                        planning=false
                         chooseFamily()
                     }
                 }
-            } else chooseFamily()
+            }
             return
         }
         main.postDelayed(end, (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
@@ -116,8 +169,12 @@ internal class LearningRun(
     }
 
     private fun chooseFamily() {
-        val card = FamilyPlay.pick(enabled.intersect(host.childSkills),recent,familyCard)
+        val card = FamilyPlay.pick(stage ?: return end.run(),deck,enabled.intersect(host.childSkills),recent,familyCard)
             ?: return end.run()
+        count=0
+        marked=0
+        spread=false
+        revealed=false
         familyCard = card
         line = card.prompt
         credited = false
@@ -143,12 +200,19 @@ internal class LearningRun(
         quiet = true
         reading = !canRead
         if (reading) {
-            display("等一等，让宝宝来回应")
+            display("放下屏幕，一起试一试")
             return
         }
         display("正在准备朗读")
         output.start(id,gain())
-        voice.lesson(id,card.prompt,false)
+        val words=when {
+            card.mode=="read" && !revealed -> "看看图片，猜一猜缺了哪个字。"
+            card.mode=="task" && revealed -> card.arg
+            card.mode=="picture" && english && revealed -> card.answer
+            card.mode=="blocks" && count>0 -> numberLabel()
+            else -> card.prompt
+        }
+        voice.lesson(id,words,false)
     }
 
     fun finishFamily() {
@@ -262,7 +326,7 @@ internal class LearningRun(
                     credit()
                     id = begin()
                     if (familyCard != null) {
-                        display("等一等，让宝宝来回应")
+                        display("放下屏幕，一起试一试")
                         return@postDelayed
                     }
                     val imitate = lesson?.skill != "storybook"

@@ -45,6 +45,12 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert apk.read("assets/" + profile) == (Path("config") / profile).read_bytes()
         assert b"provider: mock" not in apk.read("assets/" + profile)
     files = set(apk.namelist())
+    courses = {p for p in files if p.startswith("assets/courses/") and not p.endswith("/")}
+    assert courses == {"assets/courses/"+p.name for p in Path("courses/starter").glob("*.tsv")}
+    assert len(courses) == 10 and sum(apk.getinfo(p).file_size for p in courses) <= 16384
+    print("starter course bytes",sum(apk.getinfo(p).file_size for p in courses))
+    for path in courses:
+        assert apk.read(path)==(Path("courses/starter") / Path(path).name).read_bytes()
     assert apk.read("assets/kws/keywords.txt") == Path("config/keywords.txt").read_bytes()
     assert "res/raw/wake_here.pcm" not in files
     for part in ("body", "head", "sprout"):

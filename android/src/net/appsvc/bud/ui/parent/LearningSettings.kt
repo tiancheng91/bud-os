@@ -8,6 +8,7 @@ import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.learning.FamilyPlay
+import net.appsvc.bud.learning.CourseStore
 import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.learning.Lessons
 import net.appsvc.bud.parent.ParentKey
@@ -23,28 +24,49 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
         val duration = LearningPrefs.durations
         val topics = Lessons.topics
         val topic = LearningPrefs.topic(prefs)
-        if (LearningPrefs.months(prefs) in 6..11) {
-            val family = prefs.getBoolean(FamilyPlay.KEY,age != null)
-            card {
-                item(R.drawable.u_heart,"亲子听玩 · 6–11 个月",checked=family) {
-                    set(FamilyPlay.KEY,!family)
-                    panel.refreshSettings()
+        val stage=LearningPrefs.stage(prefs)
+        val family=LearningPrefs.familyMode(prefs)
+        card {
+            val manual=prefs.getInt(LearningPrefs.STAGE,-1)>=0
+            item(R.drawable.u_heart,"分龄陪我学",stage?.name ?: "超出分龄范围",checked=family,enabled=stage!=null) {
+                set(FamilyPlay.KEY,!family)
+                panel.refreshSettings()
+            }
+            item(R.drawable.u_book,"选择阶段",if(manual)"家长指定" else "跟随生日或成长阶段") {
+                val names=listOf("自动 · 生日优先")+FamilyPlay.stages.map { it.name }
+                android.app.AlertDialog.Builder(home).setTitle("课程阶段")
+                    .setItems(names.toTypedArray()) { _,index ->
+                        if (!isAttachedToWindow) return@setItems
+                        val edit=prefs.edit().putInt(LearningPrefs.STAGE,FamilyPlay.stages.getOrNull(index-1)?.start ?: -1)
+                        if(index>0) edit.putBoolean(FamilyPlay.KEY,true)
+                        edit.apply()
+                        panel.refreshSettings()
+                    }.show()
+            }
+            if (family && stage!=null) {
+                note("单轮最多 ${stage.duration}，不自动连播。活动类型在启蒙技能里选择。")
+                note(stage.weights.entries.joinToString(" · "){ "${FamilyPlay.labels[it.key]} ${it.value*10}%" })
+                if(stage.start>=24) {
+                    val key=LearningPrefs.skillKey("english")
+                    item(R.drawable.u_sparkles,"图卡和积木英语",checked=flag(key)) {
+                        set(key,!flag(key))
+                        panel.refreshSettings()
+                    }
                 }
-                note("家长读一句，放下屏幕陪宝宝玩。每次最多一分钟，不连续播放，不用 AI 排课。")
-                note("咿呀学语、认识世界、声音模仿分别控制回应、探索和节奏。推荐约 5∶3∶2。")
             }
         }
-        note("常规陪我学 · 每次陪伴时长")
+        if (family && stage!=null) courseManager(stage)
+        if (!family) note("常规陪我学 · 每次陪伴时长")
         card {
             gap(6)
-            choices(duration.map { "$it 分钟" }, duration.indexOf(LearningPrefs.minutes(prefs))) {
+            if (!family) choices(duration.map { "$it 分钟" }, duration.indexOf(LearningPrefs.minutes(prefs))) {
                 prefs.edit().putInt(LearningPrefs.MINUTES, duration[it]).apply()
                 panel.refreshSettings()
             }
             gap(6)
             item(R.drawable.u_sun, "宝宝生日", if (age == null) "跟随「${Stage.read(prefs).title}」"
                 else ChildAge.label(age)) { panel.show(Page.BIRTHDAY) }
-            item(R.drawable.u_sparkles, "学习主题", topics[topic] ?: "自动挑选") { panel.show(Page.TOPICS) }
+            if (!family) item(R.drawable.u_sparkles, "学习主题", topics[topic] ?: "自动挑选") { panel.show(Page.TOPICS) }
             item(R.drawable.u_book, "启蒙技能", "${s.childSkills.size} 项可用") {
                 panel.show(Page.LESSONS)
             }
@@ -59,6 +81,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
         }
         note("语音与隐私")
         card {
+            if (!family) {
             val ai = flag(LearningPrefs.AI)
             item(R.drawable.u_sparkles, "AI 编排陪伴", checked = ai) {
                 if (!ai && ParentKey(home).fingerprint == null)
@@ -69,6 +92,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
                 }
             }
             note("点「陪我学」时请 DeepSeek 按年龄段、时长和候选内容安排一次，可能收费。断网时本机安排。")
+            }
             val voice = flag(LearningPrefs.VOICE)
             item(R.drawable.u_speaking, "允许学习语音合成", checked = voice) {
                 if (!voice && ParentKey(home).fingerprint == null)
@@ -97,31 +121,70 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
         }
     }
 
+    private fun LinearLayout.courseManager(stage:FamilyPlay.Stage) {
+        val app=home.applicationContext
+        card {
+            val status=label("正在检查扩展包…")
+            put(status)
+            fun reload() {
+                CourseStore.disk.execute {
+                    val extra=CourseStore.extra(app,stage)
+                    home.runOnUiThread {
+                        status.text=if(extra==null) "${stage.name} · 使用内置课程" else
+                            "${stage.name} · 扩展 v${extra.revision} · ${extra.cards.size} 项"
+                    }
+                }
+            }
+            reload()
+            var expanded=false
+            val editor=line()
+            action("管理当前阶段扩展包") {
+                expanded=!expanded
+                editor.visibility=if(expanded) android.view.View.VISIBLE else android.view.View.GONE
+            }
+            put(editor)
+            editor.visibility=android.view.View.GONE
+            with(editor) {
+                note("只安装可信来源。限 128 KiB，换包前校验。扩展提示在允许朗读时可能发送给语音服务。")
+                val address=field("HTTPS 直链 # SHA-256（无空格）",limit=2048)
+                val done:(String)->Unit={ message ->
+                    home.runOnUiThread {
+                        if (status.isAttachedToWindow) {
+                            toast(message)
+                            reload()
+                        }
+                    }
+                }
+                action("下载并安装") {
+                    status.text="正在下载和校验…"
+                    CourseStore.install(app,stage,address.text.toString().trim(),done)
+                }
+                action("移除扩展，保留内置课程") {
+                    CourseStore.remove(app,stage,done)
+                }
+            }
+        }
+    }
+
     fun skills(body: LinearLayout) = with(body) {
         val enabled = LearningPrefs.enabled(prefs)
-        if (enabled.isEmpty()) note("请开启至少一项技能，或恢复按龄推荐。")
-        note("仅用于「陪我学」。未手动调整的技能会随年龄变化，普通聊天技能在「陪伴与技能」设置。")
+        val family=LearningPrefs.familyMode(prefs)
+        if (enabled.isEmpty()) note("全部关闭后，孩子看不到「陪我学」。")
+        note("这里只调整学习活动，普通聊天技能在「陪伴与技能」设置。")
+        val names=if(family) FamilyPlay.labels.filterKeys { it in LearningPrefs.stage(prefs)!!.weights } else Lessons.skills
         card {
-            for ((id, name) in Lessons.skills) {
-                if (LearningPrefs.familyMode(prefs) && id !in FamilyPlay.weights) continue
-                val key = LearningPrefs.skillKey(id)
-                val icon = when (id) {
-                    "nursery" -> R.drawable.u_music
-                    "storybook", "vocabulary" -> R.drawable.u_book
-                    "sounds", "babble" -> R.drawable.u_headphones
-                    else -> R.drawable.u_mic
-                }
-                val on = id in enabled
-                item(icon, name, if (prefs.contains(key)) "手动" else "按龄", checked = on) {
-                    set(key, !on)
+            for ((id,name) in names) {
+                val key=LearningPrefs.skillKey(id)
+                val on=id in enabled
+                item(R.drawable.u_book,name,if(prefs.contains(key)) "手动" else "按龄",checked=on) {
+                    set(key,!on)
                     panel.refreshSettings()
                 }
             }
         }
-        note("早教儿歌取自本地曲库。启蒙故事是内置短故事，和「芽芽讲故事」分开设置。")
-        action("恢复按龄推荐") {
-            val edit = prefs.edit()
-            Lessons.skills.keys.forEach { edit.remove(LearningPrefs.skillKey(it)) }
+        action("恢复当前课程按龄推荐") {
+            val edit=prefs.edit()
+            names.keys.forEach { edit.remove(LearningPrefs.skillKey(it)) }
             edit.apply()
             panel.refreshSettings()
         }

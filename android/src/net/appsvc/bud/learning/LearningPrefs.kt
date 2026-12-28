@@ -26,16 +26,25 @@ internal object LearningPrefs {
             Stage.EXPLORE -> 36
         }
 
+    const val STAGE = "learning.stage"
+    fun stage(prefs:SharedPreferences): FamilyPlay.Stage? {
+        val manual=prefs.getInt(STAGE,-1)
+        if (manual>=0) return FamilyPlay.stages.find { it.start==manual }
+        return FamilyPlay.stage(months(prefs))
+    }
+
     fun familyMode(prefs: SharedPreferences): Boolean {
-        val age = ChildAge.months(prefs.getString(ChildAge.KEY, null))
-        val choice = if (prefs.contains(FamilyPlay.KEY)) prefs.getBoolean(FamilyPlay.KEY,false) else null
-        // An unset birthday is not evidence that the child is eight months old.
-        return (age != null || choice == true) && FamilyPlay.enabled(age ?: months(prefs),choice,FamilyPlay.weights.keys)
+        val birthday=ChildAge.months(prefs.getString(ChildAge.KEY,null))
+        return stage(prefs)!=null && prefs.getBoolean(FamilyPlay.KEY,
+            birthday!=null || prefs.getInt(STAGE,-1)>=0)
     }
 
     fun skillKey(skill: String) = "learning.skill.$skill"
 
     fun enabled(prefs: SharedPreferences): Set<String> {
+        if (familyMode(prefs)) return stage(prefs)!!.weights.keys.filterTo(linkedSetOf()) {
+            prefs.getBoolean(skillKey(it),true)
+        }
         val defaults = Lessons.recommended(months(prefs))
         return Lessons.skills.keys.filterTo(linkedSetOf()) {
             prefs.getBoolean(skillKey(it), it in defaults)

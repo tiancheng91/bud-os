@@ -2,7 +2,7 @@ name: BudOS 安卓构建
 on:
   push:
     branches: [main, 'v1.x']
-    paths: ['agent/**', 'android/**', 'config/**', 'devices/**', 'scripts/**', 'tests/**', 'Makefile', 'CHANGELOG.md', '.github/workflows/android.yml']
+    paths: ['courses/**', 'agent/**', 'android/**', 'config/**', 'devices/**', 'scripts/**', 'tests/**', 'Makefile', 'CHANGELOG.md', '.github/workflows/android.yml']
   pull_request:
   workflow_dispatch:
 

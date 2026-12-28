@@ -57,11 +57,7 @@ class Session: Service() {
     internal var access = MediaAccess()
         private set
     internal fun shelf(category: Int) = access.shelf(category)
-    internal val childSkills get(): Set<String> {
-        val allowed = LearningPrefs.enabled(prefs).filterTo(linkedSetOf<String>(), access::childSkill)
-        return if (LearningPrefs.familyMode(prefs))
-            allowed.intersect(net.appsvc.bud.learning.FamilyPlay.weights.keys) else allowed
-    }
+    internal val childSkills get() = LearningPrefs.enabled(prefs).filterTo(linkedSetOf<String>(),access::childSkill)
     internal val canLearn get() = access.lessons && childSkills.isNotEmpty()
     internal val firstShelf get() = (0..2).firstOrNull(::shelf)
     @Volatile internal var allSongs = listOf<Song>()

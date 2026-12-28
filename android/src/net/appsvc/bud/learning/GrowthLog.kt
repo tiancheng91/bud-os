@@ -37,7 +37,7 @@ internal class GrowthLog private constructor(context: Context) {
     }
 
     fun record(card:FamilyPlay.Card, manual:Boolean) {
-        record("family",card.skill,manual,card.title)
+        record("family",card.skill,manual,card.recordTitle)
     }
 
     private fun record(topic:String,skill:String,manual:Boolean,line:String) {
