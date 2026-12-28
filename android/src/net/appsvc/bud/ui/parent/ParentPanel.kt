@@ -33,7 +33,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
         GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
         USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
-        ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
+        D10_APPS("应用列表"), ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
         THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
         TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
     }
@@ -200,6 +200,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             pad(margin, 2)
             when (page) {
                 Page.MAIN -> overview()
+                Page.D10_APPS -> if (s.device.id=="d10") d10Apps()
                 Page.DEVELOPER -> developer()
                 Page.ACCESS -> access.render(this)
                 Page.REPLIES -> ReplySettings(home, s).also { replies = it }.render(this) { show(Page.REPLIES) }
@@ -287,6 +288,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
             item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
         }
+        if (s.device.id=="d10") d10Tools()
         note("内容与设备")
         card {
             item(R.drawable.u_folder, "曲库管理", "导入与传歌") { show(Page.LIBRARY) }
@@ -298,9 +300,109 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
             item(R.drawable.u_lock, "安全与系统") { show(Page.SYSTEM) }
-            item(R.drawable.u_settings, "开发者选项", s.wakeModel.title) { show(Page.DEVELOPER) }
+            item(R.drawable.u_settings, if (s.device.id=="d10") "芽芽开发者选项" else "开发者选项", s.wakeModel.title) { show(Page.DEVELOPER) }
         }
         action("锁定并返回首页", onClick = ::leave)
+    }
+
+    private fun openD10(vararg targets:Intent):Boolean {
+        if (s.device.id!="d10" || !authorized || closed || waitingForSystem) return false
+        for (intent in targets) {
+            if (systemRequest(43) { home.startActivityForResult(intent,43) }) return true
+        }
+        return false
+    }
+
+    private fun systemPage(component:String) =
+        Intent().setClassName("com.android.settings","com.android.settings."+component)
+
+    private fun openStorage() {
+        if (!openD10(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS),
+                Intent(Settings.ACTION_MEMORY_CARD_SETTINGS))) {
+            toast("请打开系统设置 → 存储 → 文件")
+        } else toast("请在存储页面点「文件」")
+    }
+
+    private fun files(folder:String="") {
+        val uri=Uri.Builder().scheme("content").authority("com.android.externalstorage.documents")
+            .appendPath("document").appendPath("primary:"+folder).build()
+        val view=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"vnd.android.document/directory")
+        if (!openD10(view.setPackage("com.android.documentsui"),
+                Intent(Intent.ACTION_MAIN).setClassName("com.android.documentsui","com.android.documentsui.files.FilesActivity"),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.android.documentsui"),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.google.android.documentsui"))) {
+            openStorage()
+        }
+    }
+
+    private fun LinearLayout.d10Tools() {
+        note("D10 系统工具")
+        card {
+            item(R.drawable.u_settings,"系统设置","原生设置") {
+                if (!openD10(Intent(Settings.ACTION_SETTINGS),systemPage("Settings"))) toast("系统设置不可用")
+            }
+            item(R.drawable.u_settings,"系统开发者选项","USB 调试") {
+                if (!openD10(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                        systemPage("Settings\$DevelopmentSettingsDashboardActivity"),
+                        systemPage("Settings\$DevelopmentSettingsActivity"),
+                        systemPage("DevelopmentSettings"))) {
+                    toast("请先在关于设备中连续点版本号 7 次")
+                    openD10(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))
+                }
+            }
+            item(R.drawable.u_home,"应用列表","打开其他应用") { show(Page.D10_APPS) }
+            item(R.drawable.u_folder,"文件管理器","内部存储") { files() }
+            item(R.drawable.u_folder,"蓝牙接收目录","bluetooth") { files("bluetooth") }
+            item(R.drawable.u_folder,"存储 → 文件","备用入口") { openStorage() }
+        }
+    }
+
+    private data class AppRow(val pkg:String, val title:String, val enabled:Boolean)
+
+    private fun LinearLayout.d10Apps() {
+        note("点应用名称打开。已停用的应用可进入系统详情页尝试启用。")
+        val list=line()
+        put(list)
+        list.note("正在读取应用…")
+        val pm=home.packageManager
+        kotlin.concurrent.thread(name="bud-app-list") {
+            val result=runCatching {
+                val launchable=pm.queryIntentActivities(Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER),0)
+                    .filter { it.activityInfo.exported }.map { it.activityInfo.packageName }.toSet()
+                pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+                    .filter { it.packageName!=home.packageName && (it.packageName in launchable || !it.enabled) }
+                    .map { app ->
+                        val name=runCatching { app.loadLabel(pm).toString() }.getOrDefault(app.packageName)
+                        AppRow(app.packageName,name.lineSequence().first().take(42),app.enabled)
+                    }.sortedWith(compareBy<AppRow> { !it.enabled }.thenBy { it.title })
+            }
+            handler.post {
+                if (!isCurrent(Page.D10_APPS) || !list.isAttachedToWindow) return@post
+                list.removeAllViews()
+                val rows=result.getOrNull()
+                if (rows.isNullOrEmpty()) {
+                    list.note(if(rows==null)"无法读取应用列表，请打开系统设置" else "没有其他可显示的应用")
+                    return@post
+                }
+                list.card {
+                    for (row in rows) {
+                        item(R.drawable.u_home,row.title,if(row.enabled) row.pkg else "已停用 · 去启用") {
+                            if (!isCurrent(Page.D10_APPS)) return@item
+                            if (!row.enabled) {
+                                if (!openD10(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package",row.pkg,null)))) toast("请到系统设置中启用")
+                            } else {
+                                runCatching {
+                                    val launch=checkNotNull(pm.getLaunchIntentForPackage(row.pkg))
+                                    home.startActivity(launch)
+                                }.onFailure { toast("应用无法打开，请检查系统设置") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun LinearLayout.animationSwitch() {
