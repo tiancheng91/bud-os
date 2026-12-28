@@ -93,12 +93,7 @@ internal class QuietOrb(context: Context, private val session: Session, reveal: 
     }
     override fun onWindowFocusChanged(focus: Boolean) { super.onWindowFocusChanged(focus); sync() }
 
-    private var firstDraw=true
     override fun onDraw(canvas: Canvas) {
-        if(firstDraw) {
-            firstDraw=false
-            net.appsvc.bud.BootTrace.mark("43  QuietOrb 绘制 "+width+"×"+height)
-        }
         val active = session.capturing || session.speaking
         val waiting = session.thinking
         val step = if (motion) .36f else 1f

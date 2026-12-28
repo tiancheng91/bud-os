@@ -45,7 +45,6 @@ import org.json.JSONObject
 
 /** Main looper serializes playback, timers and command receipts. Bindings only expose local UI state. */
 class Session: Service() {
-    init { BootTrace.mark("10  Session 构造开始") }
     inner class Local: Binder() { val session get() = this@Session }
     private val h=Handler(Looper.getMainLooper())
     private val io=Executors.newSingleThreadExecutor()
@@ -258,16 +257,12 @@ class Session: Service() {
         val saved=bookmark
         io.execute { runCatching { db.save(item,saved) } }
     }
-    override fun onBind(intent:Intent)=Local().also { BootTrace.mark("26  onBind") }
+    override fun onBind(intent:Intent)=Local()
     override fun onStartCommand(intent:Intent?,flags:Int,id:Int)=START_NOT_STICKY
     override fun onCreate(){
-        BootTrace.mark("11  服务进入 onCreate")
         super.onCreate()
-        BootTrace.mark("12  语音配置")
         VoiceProfile.migrate(prefs)
-        BootTrace.mark("13  设备配置")
         if (device.id == "d10") clearKwsTrials()
-        BootTrace.mark("14  历史清理")
         conversations.startCleanup()
         Reminders.listener = { active ->
             if (active && (capturing || learning!=null)) endChat()
@@ -275,11 +270,8 @@ class Session: Service() {
             volume()
             refresh?.invoke()
         }
-        BootTrace.mark("15  恢复提醒")
         Reminders.restore(applicationContext)
-        BootTrace.mark("16  计时器")
         clock=Clock(now(),idleMinutes)
-        BootTrace.mark("17  媒体会话")
         media.setCallback(object:MediaSession.Callback(){
             override fun onPlay(){if(!asleep){touch();resume()}}
             override fun onPause(){touch();pause()}
@@ -287,25 +279,17 @@ class Session: Service() {
             override fun onSkipToPrevious(){touch();skip(-1)}
             override fun onStop(){sleep()}
         },h)
-        BootTrace.mark("18  供电状态")
         updateCharging()
-        BootTrace.mark("19  屏幕监听")
         registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF).apply{
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
-        BootTrace.mark("20  媒体权限")
         access = prefs.mediaAccess()
-        BootTrace.mark("21  网络监听")
         registerReceiver(wifiReceiver, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION))
         AccessSchedule.listener = ::applyWindow
-        BootTrace.mark("22  执行时段策略")
         AccessSchedule.activate(this)
-        BootTrace.mark("23  曲库任务")
         reload()
-        BootTrace.mark("24  休眠调度")
         schedule()
-        BootTrace.mark("25  Session 初始化完成")
     }
     private val tick=object:Runnable {
         override fun run(){
@@ -348,7 +332,6 @@ class Session: Service() {
             h.post {
                 if(disposed)return@post
                 if(!current())return@post
-                BootTrace.mark("曲库读取成功="+list.isSuccess)
                 if(list.isSuccess){
                     val (items,stats,initial)=list.getOrThrow()
                     filterLibrary(items)

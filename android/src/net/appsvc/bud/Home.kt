@@ -76,7 +76,6 @@ class Home : Activity(), ServiceConnection {
         val s=service ?: return
         if(!visible || panel!=null || s.restricted || s.asleep)return
         cancelInput()
-        BootTrace.mark("双击进入主页")
         revealed=true
         clearDim()
         s.touch()
@@ -98,22 +97,7 @@ class Home : Activity(), ServiceConnection {
     }
     private val darken=Runnable { if(visible && panel==null)dim() }
 
-    private var bindAttempt=false
-    private val opened=SystemClock.uptimeMillis()
-    private var taps=0
-    private var compact=false
-    private lateinit var report:TextView
-    private val updateReport=object:Runnable {
-        override fun run() {
-            val s=service
-            val title="D10 诊断  •  "+((SystemClock.uptimeMillis()-opened)/1000)+"s  触摸 "+taps
-            val status="窗口 "+root.width+"×"+root.height+"  服务 "+(if(s==null)"等待" else "已连")+"  "+lastScreen
-            report.text=if(compact) "D10 · 点此展开诊断" else title+"\n"+status+"\n"+BootTrace.tail(if(root.height>root.width)10 else 5)
-            if(visible)h.postDelayed(this,500)
-        }
-    }
     override fun onCreate(state:Bundle?){
-        BootTrace.begin(this)
         super.onCreate(state)
         page=Page.entries.getOrElse(state?.getInt("page")?:0){Page.HOME}
         category=state?.getInt("category")?:0
@@ -140,34 +124,13 @@ class Home : Activity(), ServiceConnection {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
             }
         }
-        BootTrace.mark("02  创建诊断层")
-        report=TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(0,69,91))
-            setPadding(12,10,12,10)
-            textSize=13f
-            text="芽芽  D10  启动诊断  1.1.5"
-            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        frame.addView(report,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(frame)
-        BootTrace.mark("03  窗口已建立")
         systemBars()
         root.addOnLayoutChangeListener { _,l,t,r,b,oldL,oldT,oldR,oldB ->
-            BootTrace.mark("07  布局 "+(r-l)+"×"+(b-t)+" GPU="+root.isHardwareAccelerated)
             val resized=r-l!=oldR-oldL || b-t!=oldB-oldT
             if(resized && panel==null && catalog==null)root.post{draw()}
         }
-        h.postDelayed({
-            BootTrace.mark("08  请求绑定 Session")
-            bindAttempt=true
-            try {
-                val ok=bindService(Intent(this,Session::class.java),this,BIND_AUTO_CREATE)
-                BootTrace.mark("09  bindService="+ok)
-            } catch(e:Exception) { BootTrace.failure("绑定失败",e) }
-        },450)
-        h.postDelayed({ if(service==null)BootTrace.mark("!! 5 秒未收到服务回调") },5000)
+        bindService(Intent(this,Session::class.java),this,BIND_AUTO_CREATE)
     }
     private fun systemBars(){
         if (Build.VERSION.SDK_INT >= 30) {
@@ -194,7 +157,6 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onWindowFocusChanged(focused:Boolean){
         super.onWindowFocusChanged(focused)
-        BootTrace.mark("窗口焦点="+focused)
         if(focused)refreshVolume()
         if(focused)systemBars() else cancelInput()
         if(focused && visible && !dimmed && panel==null)scheduleDim()
@@ -205,7 +167,6 @@ class Home : Activity(), ServiceConnection {
         out.putInt("category",category)
     }
     override fun onServiceConnected(n:ComponentName,b:IBinder){
-        BootTrace.mark("30  服务已连接")
         service=(b as Session.Local).session
         service?.onVolume=::refreshVolume
         service?.onVoiceWake={
@@ -231,7 +192,7 @@ class Home : Activity(), ServiceConnection {
         }
         if(visible)activate()
     }
-    override fun onServiceDisconnected(n:ComponentName){ lock();service=null;BootTrace.mark("!! 服务断开") }
+    override fun onServiceDisconnected(n:ComponentName){ lock();service=null }
     private fun refreshVolume() {
         playback?.volumeChanged()
         panel?.refreshVolume()
@@ -241,13 +202,8 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onResume(){
         super.onResume()
-        BootTrace.mark("04  onResume")
-        h.removeCallbacks(updateReport)
-        h.post(updateReport)
         visible=true
-        BootTrace.mark("05  检查可用时段")
         AccessSchedule.reconcile(this)
-        BootTrace.mark("06  时段已检查")
         contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
         activate()
         refreshVolume()
@@ -265,7 +221,6 @@ class Home : Activity(), ServiceConnection {
         clearDim()
         h.removeCallbacks(darken)
         playback?.stop()
-        h.removeCallbacks(updateReport)
         super.onPause()
     }
     override fun onDestroy(){
@@ -275,7 +230,7 @@ class Home : Activity(), ServiceConnection {
         service?.onVoiceWake=null
         catalog?.close()
         h.removeCallbacksAndMessages(null)
-        if(bindAttempt)runCatching { unbindService(this) }
+        unbindService(this)
         super.onDestroy()
     }
     override fun onNewIntent(i:Intent){
@@ -288,7 +243,6 @@ class Home : Activity(), ServiceConnection {
     }
     private fun activate(fromInput:Boolean=false){
         val s=service ?: return
-        BootTrace.mark("31  激活 restricted="+s.restricted+" asleep="+s.asleep)
         if(s.restricted){
             s.visibility(true,dimmed)
             if(page!=Page.HOME){stopPage();page=Page.HOME}
@@ -304,14 +258,6 @@ class Home : Activity(), ServiceConnection {
     }
     // Consume the first tap so it cannot also start a track or enter settings.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if(event.actionMasked==MotionEvent.ACTION_DOWN) {
-            taps++
-            if(event.y<36*resources.displayMetrics.density && panel==null) {
-                compact=!compact
-                return true
-            }
-            BootTrace.mark("触摸已收到")
-        }
         val s=service
         if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
             // Consume both taps completely. The second UP never reaches a desktop button.
@@ -362,7 +308,7 @@ class Home : Activity(), ServiceConnection {
         hideDesktop()
         dimmed=true
         service?.visibility(true,true)
-        BootTrace.mark("进入调暗状态，诊断包保留亮度")
+        window.attributes=window.attributes.apply{screenBrightness=.01f}
         draw()
         if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
             BudAdmin.requestLock(this)
@@ -532,7 +478,6 @@ class Home : Activity(), ServiceConnection {
             s.chat.isNotEmpty()->"chat"
             else->page.name
         }
-        BootTrace.mark("40  当前页面 "+mode)
         barsOnBlack(mode=="quiet" || mode=="dark")
         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
         if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
@@ -577,8 +522,6 @@ class Home : Activity(), ServiceConnection {
             if(!animate || child!==oldView)root.removeView(child)
         }
         root.addView(view,FrameLayout.LayoutParams(-1,-1))
-        BootTrace.mark("41  页面已挂载 "+mode)
-        view.post { BootTrace.mark("42  "+mode+" "+view.width+"×"+view.height) }
         if(animate){
             oldView.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             oldView.findViewWithTag<BudView>(BudView.TAG)?.tag=null
