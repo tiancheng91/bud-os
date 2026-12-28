@@ -202,12 +202,12 @@ index 4eb440e..3b5d618 100644
 +    private var taps=0
 +    private var compact=true
 +    private var touchState="请点屏幕"
-+    private lateinit var spot:View
++    private var touchSpot: View? = null
 +    private var toolbarTouch=false
-+    private val fadeSpot=Runnable { spot.visibility=View.INVISIBLE }
++    private val fadeSpot=Runnable { touchSpot?.visibility = View.INVISIBLE }
 +
 +    private fun showTouch(e:MotionEvent) {
-+        if(panel!=null || !::spot.isInitialized)return
++        val spot = touchSpot?.takeIf { panel == null } ?: return
 +        val action=e.actionMasked
 +        if(action==MotionEvent.ACTION_DOWN) taps++
 +        val tag=when(action) {
@@ -248,16 +248,16 @@ index 4eb440e..3b5d618 100644
 +        (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 +    }
 +    private fun renderTrace() {
-+        if (!diagnostics || !::report.isInitialized) return
++        val label = report ?: return
 +        val secs=(SystemClock.uptimeMillis()-opened)/1000
 +        val mode=lastScreen.ifBlank { "启动" }
 +        val title="D10 $mode · $secs"+"s · 触摸 $taps · $touchState"
 +        val sizes="窗 "+surface.width+"×"+surface.height+"  内容 "+root.width+"×"+root.height+"  ▾"
 +        val status=screenInfo+"\n服务 "+(if(service==null)"等待" else "已连")+"  点顶栏收起"
 +        val summary=title+"\n"+(if(compact) lastKey.ifEmpty { sizes } else sizes+"\n"+keyDetails)
-+        report.text=if(compact)summary else summary+"\n"+status+"\n"+BootTrace.tail(if(root.height>root.width)8 else 4)
++        label.text=if(compact)summary else summary+"\n"+status+"\n"+BootTrace.tail(if(root.height>root.width)8 else 4)
 +    }
-+    private lateinit var report:TextView
++    private var report: TextView? = null
 +    private val updateReport=object:Runnable {
 +        override fun run() {
 +            renderTrace()
@@ -294,7 +294,7 @@ index 4eb440e..3b5d618 100644
          }
 +        if (diagnostics) {
 +            BootTrace.mark("02  创建诊断层")
-+            report=TextView(this).apply {
++            val bar=TextView(this).apply {
 +                setTextColor(Color.WHITE)
 +                setBackgroundColor(Color.rgb(0,69,91))
 +                setPadding(8,0,8,0)
@@ -304,20 +304,20 @@ index 4eb440e..3b5d618 100644
 +                text="芽芽  D10  启动诊断  1.1.5"
 +                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +            }
-+            frame.addView(report,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
++            frame.addView(bar.also { report = it },FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
 +            val diameter=(42*resources.displayMetrics.density).toInt()
-+            spot=View(this).apply {
++            val spot=View(this).apply {
 +                visibility=View.INVISIBLE
 +                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +                background=android.graphics.drawable.GradientDrawable().apply {
 +                    shape=android.graphics.drawable.GradientDrawable.OVAL
 +                }
 +            }
-+            frame.addView(spot,FrameLayout.LayoutParams(diameter,diameter))
++            frame.addView(spot.also { touchSpot = it },FrameLayout.LayoutParams(diameter,diameter))
 +            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 +        }
          setContentView(frame)
-+        BootTrace.mark(screenInfo)
++        if (diagnostics) BootTrace.mark(screenInfo)
 +        BootTrace.mark("03  窗口已建立")
          systemBars()
          root.addOnLayoutChangeListener { _,l,t,r,b,oldL,oldT,oldR,oldB ->
@@ -388,7 +388,7 @@ index 4eb440e..3b5d618 100644
          h.removeCallbacks(darken)
          playback?.stop()
 +        h.removeCallbacks(updateReport)
-+        spot.visibility=View.INVISIBLE
++        touchSpot?.visibility = View.INVISIBLE
          super.onPause()
      }
      override fun onDestroy(){
@@ -423,7 +423,7 @@ index 4eb440e..3b5d618 100644
 +        if(diagnostics && panel==null) {
 +            showTouch(event)
 +            if(event.actionMasked==MotionEvent.ACTION_DOWN) {
-+                toolbarTouch=event.y>=report.top && event.y<report.bottom
++                toolbarTouch=report?.let { event.y>=it.top && event.y<it.bottom } == true
 +            }
 +            if(toolbarTouch) {
 +                if(event.actionMasked==MotionEvent.ACTION_UP) {
@@ -464,7 +464,7 @@ index 4eb440e..3b5d618 100644
 +        touchState="家长中心"
 +        lastKey=""
 +        keyDetails="等待实体键"
-+        spot.visibility=View.INVISIBLE
++        touchSpot?.visibility = View.INVISIBLE
 +        renderTrace()
          val gate=ParentPanel(this,s){panel=null;goHome()}
          panel=gate
@@ -488,7 +488,7 @@ index 4eb440e..3b5d618 100644
 +        renderTrace()
 +    }
 +    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-+        if (panel==null && ::report.isInitialized && visible &&
++        if (panel==null && report!=null && visible &&
 +            (event.action==KeyEvent.ACTION_DOWN || event.action==KeyEvent.ACTION_UP)) {
 +            val down=event.action==KeyEvent.ACTION_DOWN
 +            if(down && event.repeatCount==0) {
