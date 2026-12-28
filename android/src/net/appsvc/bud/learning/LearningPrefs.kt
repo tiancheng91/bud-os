@@ -8,6 +8,9 @@ import net.appsvc.bud.voice.Stage
 internal object LearningPrefs {
     const val AI = "learning.ai"
     const val MEMORY = "learning.memory"
+    const val LOCAL = "learning.bundledVoice"
+    fun local(prefs:SharedPreferences) = prefs.getBoolean(LOCAL,true)
+    fun audio(prefs:SharedPreferences) = local(prefs) || prefs.getBoolean(VOICE,false)
     const val VOICE = "learning.voice"
     const val MINUTES = "learning.minutes"
     const val TOPIC = "learning.topic"

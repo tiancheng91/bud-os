@@ -927,7 +927,7 @@ class Session: Service() {
         if (chat.isNotEmpty()) endChat()
         pause()
         releasePlayer()
-        val audio = prefs.getBoolean(LearningPrefs.VOICE,false) ||
+        val audio = LearningPrefs.audio(prefs) ||
             ((skill.isEmpty() || skill=="nursery") && "nursery" in allowed && songs.any { it.category==0 })
         if (audio && am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)
                 != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -948,6 +948,13 @@ class Session: Service() {
         schedule()
         refresh?.invoke()
         return true
+    }
+
+    internal fun lessonSpeaking(token:Long) {
+        if (learning!=null && isCurrentTurn(token) && !asleep) {
+            phase=Phase.TALK
+            updateWakePolicy()
+        }
     }
 
     private fun learningStep():Long {

@@ -237,6 +237,10 @@ def sync(a, catalog):
     validate(pack,settings)
     wanted={sha(t.encode()):t for t in catalog['lines']}
     clips=pack['clips']
+    baseline=getattr(a,'baseline',None)
+    if baseline and baseline.exists() and not a.import_zip:
+        import_zip(baseline,settings,pack,dest,wanted)
+        save(target,dump(pack))
     if a.import_zip:
         import_zip(a.import_zip,settings,pack,dest,wanted)
     missing=[]
@@ -340,7 +344,7 @@ def main():
     group.add_argument('--import-zip',type=Path,help='仅离线导入相同配置的 ZIP')
     group.add_argument('--standalone',type=Path,help='导出不依赖仓库的 Python 文件')
     p.add_argument('--out',type=Path,default=Path('budos_voice'),help='本地缓存与 ZIP 输出目录')
-    p.add_argument('--dest',type=Path,help='语音资产目录，仓库版默认 courses/voice')
+    p.add_argument('--dest',type=Path,help='语音工作目录，默认输出目录下的 voice')
     p.add_argument('--model',default=cfg['model'])
     p.add_argument('--voice',default=cfg['voice_id'])
     p.add_argument('--speed',type=float,default=cfg['speed'])
@@ -366,9 +370,11 @@ def main():
         with a.standalone.open('x',encoding='ascii',errors='backslashreplace') as f:
             f.write(source)
         return
-    a.dest=a.dest or (a.out/'voice' if SNAPSHOT else folder)
+    if not SNAPSHOT and not a.dest:
+        a.baseline=folder/'starter.zip'
+    a.dest=a.dest or a.out/'voice'
     a.out.mkdir(parents=True,exist_ok=True)
-    if not (a.run or a.demo or a.pack or a.import_zip):
+    if not (a.run or a.demo or a.pack or a.import_zip or getattr(a,'baseline',None)):
         return sync(a,catalog)
     a.dest.mkdir(parents=True,exist_ok=True)
     lock=a.dest/'.running'

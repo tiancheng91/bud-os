@@ -17,6 +17,7 @@ mkdir -p "$o"/{gen,classes,assets}
 abis=$(python3 devices/profile.py "$device" prepare "$o")
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
+python3 scripts/bundle_voice.py "$o/assets/course_voice"
 cp -R android/assets/kws "$o/assets/"
 cp android/models/yaya-e45.bin "$o/assets/kws/"
 cp config/deepseek.yaml "$o/assets/"
@@ -30,7 +31,7 @@ for arch in $abis; do
     unzip -jq android/libs/sherpa.aar "$abi/libonnxruntime.so" "$abi/libsherpa-onnx-jni.so" -d "$o/lib/$arch"
 done
 "$b/aapt2" compile --dir android/res -o "$o/res.zip"
-"$b/aapt2" link --manifest "$o/AndroidManifest.xml" -I "$platform" -A "$o/assets" --java "$o/gen" -o "$o/raw.apk" "$o/res.zip"
+"$b/aapt2" link -0 opus --manifest "$o/AndroidManifest.xml" -I "$platform" -A "$o/assets" --java "$o/gen" -o "$o/raw.apk" "$o/res.zip"
 javac -Xlint:-options --release 8 -d "$o/classes" "$o/gen/net/appsvc/bud/R.java" android/java/net/appsvc/bud/voice/YaYaDetector.java
 jar cf "$o/r.jar" -C "$o/classes" .
 python3 - "$o/StoryClips.kt" <<'PYGEN'

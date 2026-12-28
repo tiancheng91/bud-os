@@ -52,7 +52,7 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
             else put(startCard,MATCH_PARENT,dp(if(small)85 else 118))
             space(dp(10))
             val options=line().apply {
-                put(label(if(family) (if(LearningPrefs.stage(prefs)!!.start<24) "只给家长看，宝宝不用看屏幕" else "选一个，和家人一起试试") else if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
+                put(label(if(family) (if(LearningPrefs.stage(prefs)!!.start<24) "只给家长看，宝宝不用看屏幕" else "选一个，和家人一起试试") else if(LearningPrefs.audio(prefs)) "选一个，和芽芽一起玩" else
                     if(session.access.kids) "亲子共读 · 儿歌从本机播放" else "亲子共读",if(small)13 else 16,muted,false))
                 val enabled=session.childSkills.toList()
                 val usable=viewport.width-2*gap-(if(split) viewport.railWidth+dp(10) else 0)

@@ -67,7 +67,9 @@ internal class LearningRun(
         host.refresh?.invoke()
     }
     fun numberLabel() = FamilyPlay.numberLabel(count,english)
-    val canRead get() = prefs.getBoolean(LearningPrefs.VOICE,false) && !cacheOnly
+    private val local get() = LearningPrefs.local(prefs)
+    private val onlineRead get() = prefs.getBoolean(LearningPrefs.VOICE,false)
+    val canRead get() = (local && familyCard?.extra != true) || (onlineRead && !cacheOnly)
     private var seed = SystemClock.elapsedRealtime()
     private var steps = emptyList<Lesson>()
     private var cursor = 0
@@ -91,10 +93,11 @@ internal class LearningRun(
         private set
     var reading = false
         private set
-    val singing get() = player?.let { runCatching { it.isPlaying }.getOrDefault(false) } == true
+    val singing get() = lesson?.skill=="nursery" &&
+        player?.let { runCatching { it.isPlaying }.getOrDefault(false) } == true
     val remaining get() = ((deadline - SystemClock.elapsedRealtime() + 59999).coerceAtLeast(0) / 60000).toInt()
 
-    val visualOnly get() = !prefs.getBoolean(LearningPrefs.VOICE, false) && "nursery" !in enabled
+    val visualOnly get() = !LearningPrefs.audio(prefs) && "nursery" !in enabled
 
     fun start(skill: String) {
         val skills = host.childSkills
@@ -206,9 +209,7 @@ internal class LearningRun(
             return
         }
         display("正在准备朗读")
-        output.start(id,gain())
-        val words=card.spokenText(english,revealed,count)
-        voice.lesson(id,words,false)
+        narrate(card.spokenText(english,revealed,count), !card.extra)
     }
 
     fun finishFamily() {
@@ -260,10 +261,75 @@ internal class LearningRun(
             if (song == null) { skipBrokenTrack(); return }
             line = song.title
             playLocal(song)
-        } else if (prefs.getBoolean(LearningPrefs.VOICE,false)) {
+        } else if (LearningPrefs.audio(prefs)) {
             display("准备朗读…")
-            output.start(id, gain())
-            voice.lesson(id,item.text,cacheOnly)
+            narrate(item.text,true)
+        } else readTogether()
+    }
+
+    private fun narrationDone() {
+        credit()
+        id = begin()
+        if (familyCard != null) {
+            display("放下屏幕，一起试一试")
+            return
+        }
+        display(if (lesson?.skill != "storybook") "一起说一说" else "一起听一听")
+        schedule(lesson?.pauseMs?.toLong() ?: 2600L)
+    }
+
+    private fun narrate(text:String, bundled:Boolean) {
+        if (!local || !bundled) {
+            fallback(text)
+            return
+        }
+        val token=id
+        val p=runCatching { MediaPlayer() }.getOrNull() ?: return fallback(text)
+        player=p
+        fun current() = player===p && token==id && active()
+        fun failed() {
+            if (!current()) return
+            releaseTrack()
+            fallback(text)
+        }
+        val timeout=Runnable { failed() }
+        speechTimeout=timeout
+        p.setOnErrorListener { _,_,_ -> failed(); true }
+        p.setOnPreparedListener {
+            if (current()) {
+                main.removeCallbacks(timeout)
+                runCatching {
+                    volume()
+                    p.start()
+                    host.lessonSpeaking(token)
+                    display("正在离线朗读")
+                }.onFailure { failed() }
+            }
+        }
+        p.setOnCompletionListener {
+            if (current()) {
+                releaseTrack()
+                narrationDone()
+            }
+        }
+        main.postDelayed(timeout,6000L)
+        runCatching {
+            val name=CourseAudio.path(text)
+            host.assets.openFd(name).use { fd ->
+                p.setDataSource(fd.fileDescriptor,fd.startOffset,fd.length)
+            }
+            p.prepareAsync()
+        }.onFailure { failed() }
+    }
+
+    private fun fallback(text:String) {
+        if (onlineRead) {
+            output.start(id,gain())
+            voice.lesson(id,text,cacheOnly)
+        } else if (familyCard != null) {
+            quiet=false
+            reading=true
+            display("请家人读提示")
         } else readTogether()
     }
 
@@ -319,15 +385,7 @@ internal class LearningRun(
                 main.postDelayed({
                     if (!active() || token != id) return@postDelayed
                     output.stop()
-                    credit()
-                    id = begin()
-                    if (familyCard != null) {
-                        display("放下屏幕，一起试一试")
-                        return@postDelayed
-                    }
-                    val imitate = lesson?.skill != "storybook"
-                    display(if (imitate) "一起说一说" else "一起听一听")
-                    schedule(lesson?.pauseMs?.toLong() ?: 2600L)
+                    narrationDone()
                 }, delay)
             }
             "error" -> {
@@ -394,7 +452,10 @@ internal class LearningRun(
         val v = gain()
         player?.setVolume(v,v)
     }
+    private var speechTimeout:Runnable?=null
     private fun releaseTrack() {
+        speechTimeout?.let { main.removeCallbacks(it) }
+        speechTimeout=null
         main.removeCallbacks(preparedTimeout)
         player?.release()
         player = null

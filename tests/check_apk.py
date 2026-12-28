@@ -73,13 +73,22 @@ with ZipFile(Path('out') / filename(device)) as apk:
                 check_elf(apk.read(path), abi)
             except AssertionError as error:
                 raise AssertionError(f"{path}: wrong ABI or invalid segment alignment") from error
+    with ZipFile("courses/voice/starter.zip") as source:
+        clips = json.loads(source.read("manifest.json"))["clips"]
+        voice = {"assets/course_voice/"+i+".opus" for i in clips}
+        for i, row in clips.items():
+            path = "assets/course_voice/"+i+".opus"
+            assert apk.getinfo(path).compress_type == 0, path
+            assert apk.read(path) == source.read(row["file"]), path
+        assert sum(apk.getinfo(p).file_size for p in courses | voice) <= 5_000_000
+        print("Offline voice assets",len(voice))
     candidate = apk.read("assets/kws/yaya-e45.bin")
     assert candidate == Path("android/models/yaya-e45.bin").read_bytes()
     assert hashlib.sha256(candidate).hexdigest() == "64069d5f89b519cd96dae38c40e026ab400597a37b36083b058d63a340892293"
     assert candidate[:4] == b"YAY1" and len(candidate) == 123784
     assert "assets/kws/yaya-c.bin" not in files
     assert {f for f in files if f.startswith("assets/")} == {
-        *courses,
+        *courses, *voice,
         "assets/kws/yaya-e45.bin",
         "assets/device.json", "assets/deepseek.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",

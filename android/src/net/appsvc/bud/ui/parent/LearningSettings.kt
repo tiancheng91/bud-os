@@ -93,8 +93,14 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
             }
             note("点「陪我学」时请 DeepSeek 按年龄段、时长和候选内容安排一次，可能收费。断网时本机安排。")
             }
+            val local = LearningPrefs.local(prefs)
+            item(R.drawable.u_speaking, "内置课程朗读", checked = local) {
+                set(LearningPrefs.LOCAL, !local)
+                panel.refreshSettings()
+            }
+            note("优先播放随应用安装的语音，断网可用。清理缓存不会删除内置语音。")
             val voice = flag(LearningPrefs.VOICE)
-            item(R.drawable.u_speaking, "允许学习语音合成", checked = voice) {
+            item(R.drawable.u_speaking, "允许联网补充朗读", checked = voice) {
                 if (!voice && ParentKey(home).fingerprint == null)
                     toast("请到「AI 语音与对话」先保存 DeepSeek 密钥")
                 else {
@@ -102,7 +108,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
                     panel.refreshSettings()
                 }
             }
-            note("缺少缓存时，允许把内置和扩展课程短句交给 DeepSeek 朗读，可能收费。不开启时显示亲子共读卡片，可手动标记已读。")
+            note("未使用内置语音时，可使用缓存或将短句交给 DeepSeek 朗读，可能收费。关闭两种朗读即可亲子共读。")
             item(R.drawable.u_folder, "学习语音缓存", "查看或清理") { panel.show(Page.LESSON_CACHE) }
         }
     }
