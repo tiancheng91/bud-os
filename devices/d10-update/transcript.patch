@@ -1,0 +1,46 @@
+diff --git a/android/src/net/appsvc/bud/parent/ConversationHistory.kt b/android/src/net/appsvc/bud/parent/ConversationHistory.kt
+index 19d18f6..0c91851 100644
+--- a/android/src/net/appsvc/bud/parent/ConversationHistory.kt
++++ b/android/src/net/appsvc/bud/parent/ConversationHistory.kt
+@@ -17,3 +17,3 @@ internal data class ConversationPageData(val turns: List<ConversationEntry>, val
+ 
+-/** Only ciphertext and local calendar days cross the SQLite boundary. */
++/** D10 stores new transcripts as SQLite TEXT and still reads legacy BLOBs. */
+ internal class ConversationHistory(context: Context, private val io: Executor, private val main: Handler) {
+@@ -34,4 +34,4 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+ 
+-    private fun decode(blob: ByteArray): ConversationEntry {
+-        val bytes = cipher.open(blob)
++    private fun decode(blob: ByteArray, text: Boolean = false): ConversationEntry {
++        val bytes = if (text) blob else cipher.open(blob)
+         return try {
+@@ -99,5 +99,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+             runCatching {
+-                val bytes = JSONArray().put(at).put(first.second).put(response).toString().toByteArray()
+-                val blob = try { cipher.seal(bytes) } finally { bytes.fill(0) }
+-                database().append(date, blob)
++                database().appendText(date, JSONArray().put(at).put(first.second).put(response).toString())
+             }.onFailure { failed = true }
+@@ -113,3 +111,3 @@ internal class ConversationHistory(context: Context, private val io: Executor, p
+                     for (i in 0 until minOf(20, rows.size())) {
+-                        runCatching { decode(rows.at(i)) }.onSuccess { add(it) }.onFailure { failed = true }
++                        runCatching { decode(rows.at(i), rows.isText(i)) }.onSuccess { add(it) }.onFailure { failed = true }
+                     }
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
+index 436f000..2b3bdef 100644
+--- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
+@@ -67,3 +67,3 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
+         question("需要密钥吗？会保存录音吗？",
+-            "只听本地音频无需密钥。在线对话只需一把 DeepSeek 密钥。开启后，有效语音会交给 DeepSeek 识别、回答和朗读，可能收费。\n\n「AI 语音与对话」里的「对话记录」默认关闭。开启后本机加密保存近 30 天问答文字，不保存提示词和录音。关闭后不再新增，旧记录仍会到期，可手动清空。用量按日永久汇总。")
++            "只听本地音频无需密钥。在线对话只需一把 DeepSeek 密钥。开启后，有效语音会交给 DeepSeek 识别、回答和朗读，可能收费。\n\n「AI 语音与对话」里的「对话记录」默认关闭。开启后本机明文保存近 30 天问答文字，不保存提示词和录音。关闭后不再新增，旧记录仍会到期，可手动清空。用量按日永久汇总。")
+         question("怎么设置宝宝生日和技能？",
+diff --git a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt b/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
+index 8252a78..094ebd9 100644
+--- a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
+@@ -46,3 +46,3 @@ internal class VoiceSettings(
+         }
+-        note("本机加密保留近 30 天的提问、最终回答或操作结果。无录音、提示词或模型上下文。关闭后停止新增，旧记录仍按期清理。")
++        note("本机明文保留近 30 天的提问、最终回答或操作结果。无录音、提示词或模型上下文。关闭后停止新增，旧记录仍按期清理。")
+         val entries = line()

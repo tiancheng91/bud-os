@@ -6,13 +6,14 @@ import (
 	"time"
 )
 
-// Only the local day and row ID are indexed. Android owns the encrypted
-// timestamp, final question and response, including legacy v1 timestamps.
+// Keep the v2 schema. SQLite preserves the storage class in the BLOB-affinity
+// column: original records are BLOBs, new D10 transcripts are JSON TEXT.
 type History struct{ db *sql.DB }
 
 type SealedTurn struct {
 	ID   int64
 	Data []byte
+	Text bool
 }
 
 func OpenHistory(path string) (*History, error) {
@@ -73,6 +74,17 @@ func (h *History) Append(day string, sealed []byte) error {
 	if len(sealed) == 0 {
 		return errors.New("empty sealed turn")
 	}
+	return h.appendTurn(day, sealed)
+}
+
+func (h *History) AppendText(day, text string) error {
+	if text == "" {
+		return errors.New("empty transcript")
+	}
+	return h.appendTurn(day, text)
+}
+
+func (h *History) appendTurn(day string, value any) error {
 	first, err := firstDay(day)
 	if err != nil {
 		return err
@@ -82,7 +94,7 @@ func (h *History) Append(day string, sealed []byte) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec("INSERT INTO turns(day,sealed) VALUES (?,?)", day, sealed); err != nil {
+	if _, err = tx.Exec("INSERT INTO turns(day,sealed) VALUES (?,?)", day, value); err != nil {
 		return err
 	}
 	if _, err = tx.Exec("DELETE FROM turns WHERE day < ?", first); err != nil {
@@ -104,7 +116,7 @@ func (h *History) SetDay(id int64, day string) error {
 	return err
 }
 
-// Fetch one extra encrypted row for the page continuation indicator.
+// Fetch one extra row for the page continuation indicator.
 func (h *History) Page(today, day string, before int64) ([]SealedTurn, error) {
 	first, err := firstDay(today)
 	if err != nil {
@@ -131,8 +143,17 @@ func (h *History) query(q string, args ...any) ([]SealedTurn, error) {
 	var result []SealedTurn
 	for rows.Next() {
 		var row SealedTurn
-		if err = rows.Scan(&row.ID, &row.Data); err != nil {
+		var data any
+		if err = rows.Scan(&row.ID, &data); err != nil {
 			return nil, err
+		}
+		switch v := data.(type) {
+		case []byte:
+			row.Data = v
+		case string:
+			row.Data, row.Text = []byte(v), true
+		default:
+			return nil, errors.New("invalid transcript type")
 		}
 		result = append(result, row)
 	}
