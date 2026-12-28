@@ -26,6 +26,13 @@ internal object LearningPrefs {
             Stage.EXPLORE -> 36
         }
 
+    fun familyMode(prefs: SharedPreferences): Boolean {
+        val age = ChildAge.months(prefs.getString(ChildAge.KEY, null))
+        val choice = if (prefs.contains(FamilyPlay.KEY)) prefs.getBoolean(FamilyPlay.KEY,false) else null
+        // An unset birthday is not evidence that the child is eight months old.
+        return (age != null || choice == true) && FamilyPlay.enabled(age ?: months(prefs),choice,FamilyPlay.weights.keys)
+    }
+
     fun skillKey(skill: String) = "learning.skill.$skill"
 
     fun enabled(prefs: SharedPreferences): Set<String> {

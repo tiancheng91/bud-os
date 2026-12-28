@@ -25,7 +25,13 @@ internal class LearningRun(
     private val topic = LearningPrefs.topic(prefs)
     private val memory = GrowthLog.get(host)
     private val main = Handler(Looper.getMainLooper())
-    private val deadline = SystemClock.elapsedRealtime() + LearningPrefs.minutes(prefs) * 60_000L
+    private var deadline = SystemClock.elapsedRealtime() + LearningPrefs.minutes(prefs) * 60_000L
+    var familyCard: FamilyPlay.Card? = null
+        private set
+    var quiet = false
+        private set
+    private var recent = emptyList<String>()
+    val canRead get() = prefs.getBoolean(LearningPrefs.VOICE,false) && !cacheOnly
     private var seed = SystemClock.elapsedRealtime()
     private var steps = emptyList<Lesson>()
     private var cursor = 0
@@ -57,6 +63,26 @@ internal class LearningRun(
     fun start(skill: String) {
         val skills = host.childSkills
         enabled = if (skill.isBlank()) skills else skills.intersect(setOf(skill))
+        if (LearningPrefs.familyMode(prefs)) {
+            enabled = enabled.intersect(FamilyPlay.weights.keys)
+            deadline = SystemClock.elapsedRealtime() + 60_000L
+            main.postDelayed(end,60_000L)
+            id = begin()
+            if (prefs.getBoolean(LearningPrefs.MEMORY,false)) {
+                planning = true
+                memory.overview { report ->
+                    if (active() && planning) {
+                        planning = false
+                        if (prefs.getBoolean(LearningPrefs.MEMORY,false)) {
+                            recent = report?.entries.orEmpty().filter { it.topic == "family" }
+                                .flatMap { row -> List(row.count.coerceIn(0,10)) { row.line } }.take(10)
+                        }
+                        chooseFamily()
+                    }
+                }
+            } else chooseFamily()
+            return
+        }
         main.postDelayed(end, (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
         if (host.songs.none { it.category == 0 }) enabled = enabled - "nursery"
         id = begin()
@@ -89,7 +115,58 @@ internal class LearningRun(
         main.postDelayed(next, ms)
     }
 
+    private fun chooseFamily() {
+        val card = FamilyPlay.pick(enabled.intersect(host.childSkills),recent,familyCard)
+            ?: return end.run()
+        familyCard = card
+        line = card.prompt
+        credited = false
+        quiet = false
+        reading = true
+        display("家长带玩")
+    }
+
+    fun showPrompt() {
+        if (!active() || familyCard == null) return
+        clearStep()
+        id = begin()
+        quiet = false
+        reading = true
+        display("家长带玩")
+    }
+
+    fun listen() {
+        val card = familyCard ?: return
+        if (!active() || card.skill !in host.childSkills) return
+        clearStep()
+        id = begin()
+        quiet = true
+        reading = !canRead
+        if (reading) {
+            display("等一等，让宝宝来回应")
+            return
+        }
+        display("正在准备朗读")
+        output.start(id,gain())
+        voice.lesson(id,card.prompt,false)
+    }
+
+    fun finishFamily() {
+        if (!active() || familyCard == null) return
+        if (reading) credit()
+        end.run()
+    }
+
     fun advance(replay: Boolean = false) {
+        if (familyCard != null) {
+            if (!active()) return
+            if (replay) listen() else {
+                clearStep()
+                id = begin()
+                chooseFamily()
+            }
+            return
+        }
         if (closed || planning || steps.isEmpty()) return
         if (remaining == 0) { end.run(); return }
         clearStep()
@@ -145,6 +222,13 @@ internal class LearningRun(
     }
 
     private fun credit() {
+        familyCard?.let {
+            if (!credited) {
+                credited = true
+                memory.record(it,reading)
+            }
+            return
+        }
         val item = lesson ?: return
         if (credited) return
         credited = true
@@ -177,6 +261,10 @@ internal class LearningRun(
                     output.stop()
                     credit()
                     id = begin()
+                    if (familyCard != null) {
+                        display("等一等，让宝宝来回应")
+                        return@postDelayed
+                    }
                     val imitate = lesson?.skill != "storybook"
                     display(if (imitate) "一起说一说" else "一起听一听")
                     schedule(lesson?.pauseMs?.toLong() ?: 2600L)
@@ -187,7 +275,11 @@ internal class LearningRun(
                 id = begin()
                 // Stop requesting synthesis for this session, but still try cached cards.
                 cacheOnly = true
-                readTogether()
+                if (familyCard != null) {
+                    quiet = false
+                    reading = true
+                    display("朗读不可用，请家人读提示")
+                } else readTogether()
             }
         }
     }

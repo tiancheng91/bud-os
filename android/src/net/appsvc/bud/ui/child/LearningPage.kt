@@ -6,6 +6,7 @@ import android.widget.ScrollView
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
+import net.appsvc.bud.learning.FamilyPlay
 import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.learning.LearningRun
 import net.appsvc.bud.learning.Lessons
@@ -25,7 +26,8 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
     }
     fun choices() = line().apply {
         background=wash("#def4e6",cream)
-        put(header("启蒙学习",home::back),MATCH_PARENT,viewport.header)
+        val family=LearningPrefs.familyMode(prefs)
+        put(header(if(family) "亲子听玩" else "启蒙学习",home::back),MATCH_PARENT,viewport.header)
         val content=line().apply {
             pad(gap,dp(5))
             val topic=Lessons.topics[LearningPrefs.topic(prefs)] ?: "自动选主题"
@@ -36,14 +38,14 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
                 fill(line().apply {
                     put(label("陪我学",if(small)20 else 25))
                     space(dp(4))
-                    put(label("$topic · $minutes 分钟",if(small)12 else 15,ink,false))
+                    put(label(if(family) "家长带玩 · 约一分钟" else "$topic · $minutes 分钟",if(small)12 else 15,ink,false))
                 })
                 put(icon(R.drawable.u_play,ink),dp(28),dp(28))
                 space(dp(16))
                 tap("陪我学"){start("")}
             },MATCH_PARENT,dp(if(small)85 else 118))
             space(dp(10))
-            put(label(if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
+            put(label(if(family) "只给家长看，宝宝不用看屏幕" else if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
                 if(session.access.kids) "亲子共读 · 儿歌从本机播放" else "亲子共读",if(small)13 else 16,muted,false))
             val enabled=session.childSkills.toList()
             val columns=if(wide)3 else 2
@@ -54,7 +56,7 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
                         if (j>0) space(dp(10))
                         val key=row.getOrNull(j)
                         if (key==null) fill(View(home)) else {
-                            val title=Lessons.skills.getValue(key)
+                            val title=if(family) FamilyPlay.labels.getValue(key) else Lessons.skills.getValue(key)
                             fill(line().apply {
                                 background=box(colors[(i*columns+j)%colors.size],19)
                                 put(icon(art[key] ?: R.drawable.u_sun,ink),dp(25),dp(25))
@@ -73,7 +75,68 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
         fill(ScrollView(home).apply { addView(content,MATCH_PARENT,WRAP_CONTENT) })
     }
 
-    fun current(run:LearningRun)=line().apply {
+    private fun familyView(run:LearningRun, card:FamilyPlay.Card)=line().apply {
+        val quiet = run.quiet
+        val fg = if (quiet) "#9ebeb0" else ink
+        val bg = if (quiet) "#12241e" else "#d6efe3"
+        if (quiet) setBackgroundColor(color("#000000")) else {
+            background=wash("#ccefe9",cream)
+            put(header("家长带玩",home::back),MATCH_PARENT,viewport.header)
+        }
+        val body=line().apply {
+            pad(gap,dp(8))
+            if (quiet) {
+                put(icon(R.drawable.u_heart,fg),dp(32),dp(32))
+                space(dp(12))
+                put(label(run.hint,16,fg,false,2))
+            } else {
+                put(icon(R.drawable.art_chick),dp(92),dp(if(small)62 else 90))
+                put(label(card.title,if(small)20 else 25,ink,true,2))
+                space(dp(10))
+                put(label(card.prompt,if(small)16 else 20,ink,false,6))
+                space(dp(10))
+                val note=when {
+                    run.hint!="家长带玩" -> run.hint
+                    card.skill=="vocabulary" -> "大人全程陪同，用不可吞咽、无小零件的大软球"
+                    else -> "宝宝转开或想休息，随时停下来"
+                }
+                put(label(note,13,muted,false,3))
+            }
+        }
+        fill(ScrollView(home).apply {
+            isFillViewport=true
+            addView(body,MATCH_PARENT,WRAP_CONTENT)
+        })
+        put(line().apply {
+            pad(gap,dp(8))
+            if (!quiet) {
+                put(chip(R.drawable.u_headphones,if(run.canRead) "黑屏听提示" else "黑屏陪宝宝玩",cream,ink){
+                    run.listen()
+                },MATCH_PARENT,touch)
+                space(dp(8))
+            }
+            put(line(true).apply {
+                if (quiet) {
+                    fill(chip(R.drawable.u_book,"提示",fg,bg,13){run.showPrompt()})
+                    space(dp(5))
+                    if (run.canRead) {
+                        fill(chip(R.drawable.u_repeat,"再听",fg,bg,13){run.listen()})
+                        space(dp(5))
+                    }
+                } else {
+                    fill(chip(R.drawable.u_next,"换一个",fg,bg){run.advance()})
+                    space(dp(6))
+                }
+                if (run.reading) {
+                    fill(chip(R.drawable.u_check,"玩好了",fg,bg,13){run.finishFamily()})
+                } else {
+                    fill(chip(R.drawable.u_x,"结束",fg,bg,13){session.endChat()})
+                }
+            },MATCH_PARENT,touch)
+        })
+    }
+
+    fun current(run:LearningRun)=run.familyCard?.let { familyView(run,it) } ?: line().apply {
         val lesson=run.lesson
         val name=lesson?.let { Lessons.skills[it.skill] } ?: "陪我学"
         val topic=lesson?.let { Lessons.topics[it.topic] }.orEmpty()

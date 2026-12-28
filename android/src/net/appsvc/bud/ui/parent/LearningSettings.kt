@@ -7,6 +7,7 @@ import mobile.Mobile
 import net.appsvc.bud.Home
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
+import net.appsvc.bud.learning.FamilyPlay
 import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.learning.Lessons
 import net.appsvc.bud.parent.ParentKey
@@ -22,7 +23,18 @@ internal class LearningSettings(home: Home, s: Session, private val panel: Paren
         val duration = LearningPrefs.durations
         val topics = Lessons.topics
         val topic = LearningPrefs.topic(prefs)
-        note("陪我学 · 每次陪伴时长")
+        if (LearningPrefs.months(prefs) in 6..11) {
+            val family = prefs.getBoolean(FamilyPlay.KEY,age != null)
+            card {
+                item(R.drawable.u_heart,"亲子听玩 · 6–11 个月",checked=family) {
+                    set(FamilyPlay.KEY,!family)
+                    panel.refreshSettings()
+                }
+                note("家长读一句，放下屏幕陪宝宝玩。每次最多一分钟，不连续播放，不用 AI 排课。")
+                note("咿呀学语、认识世界、声音模仿分别控制回应、探索和节奏。推荐约 5∶3∶2。")
+            }
+        }
+        note("常规陪我学 · 每次陪伴时长")
         card {
             gap(6)
             choices(duration.map { "$it 分钟" }, duration.indexOf(LearningPrefs.minutes(prefs))) {
@@ -33,7 +45,7 @@ internal class LearningSettings(home: Home, s: Session, private val panel: Paren
             item(R.drawable.u_sun, "宝宝生日", if (age == null) "跟随「${Stage.read(prefs).title}」"
                 else ChildAge.label(age)) { panel.show(Page.BIRTHDAY) }
             item(R.drawable.u_sparkles, "学习主题", topics[topic] ?: "自动挑选") { panel.show(Page.TOPICS) }
-            item(R.drawable.u_book, "启蒙技能", "${LearningPrefs.enabled(prefs).size} 项开启") {
+            item(R.drawable.u_book, "启蒙技能", "${s.childSkills.size} 项可用") {
                 panel.show(Page.LESSONS)
             }
         }
@@ -91,6 +103,7 @@ internal class LearningSettings(home: Home, s: Session, private val panel: Paren
         note("仅用于「陪我学」。未手动调整的技能会随年龄变化，普通聊天技能在「陪伴与技能」设置。")
         card {
             for ((id, name) in Lessons.skills) {
+                if (LearningPrefs.familyMode(prefs) && id !in FamilyPlay.weights) continue
                 val key = LearningPrefs.skillKey(id)
                 val icon = when (id) {
                     "nursery" -> R.drawable.u_music
@@ -100,11 +113,8 @@ internal class LearningSettings(home: Home, s: Session, private val panel: Paren
                 }
                 val on = id in enabled
                 item(icon, name, if (prefs.contains(key)) "手动" else "按龄", checked = on) {
-                    if (on && enabled.size == 1) toast("请至少保留一项启蒙技能")
-                    else {
-                        set(key, !on)
-                        panel.refreshSettings()
-                    }
+                    set(key, !on)
+                    panel.refreshSettings()
                 }
             }
         }

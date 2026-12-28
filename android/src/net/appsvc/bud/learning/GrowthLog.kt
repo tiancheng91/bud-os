@@ -33,11 +33,19 @@ internal class GrowthLog private constructor(context: Context) {
     val planPath get() = if (enabled) path else ""
 
     fun record(item: Lesson, manual: Boolean, line: String = item.text) {
+        record(item.topic,item.skill,manual,line)
+    }
+
+    fun record(card:FamilyPlay.Card, manual:Boolean) {
+        record("family",card.skill,manual,card.title)
+    }
+
+    private fun record(topic:String,skill:String,manual:Boolean,line:String) {
         if (!enabled) return
         val today = day()
         io.execute {
             if (enabled) runCatching {
-                val entry = JSONObject().put("day",today).put("topic",item.topic).put("skill",item.skill)
+                val entry = JSONObject().put("day",today).put("topic",topic).put("skill",skill)
                     .put("manual",manual).put("line",line)
                 Mobile.recordLesson(path,entry.toString())
             }

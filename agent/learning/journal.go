@@ -59,6 +59,10 @@ func (j *Journal) Record(e Entry) error {
 
 // Only known phrases may be recorded. Raw user input is never an activity.
 func bundled(e Entry) bool {
+	if e.Topic == "family" {
+		skill, ok := familyTitles[e.Line]
+		return ok && skill == e.Skill
+	}
 	if e.Skill == "nursery" {
 		return false
 	}
@@ -109,4 +113,20 @@ func (j *Journal) Recent(today int64) ([]Entry, error) {
 		result = append(result, e)
 	}
 	return result, rows.Err()
+}
+
+// Only curated titles, never the caregiver prompt or a recording.
+var familyTitles = map[string]string{
+	"跟着宝宝说": "babble",
+	"你在看什么": "babble",
+	"小手挥一挥": "babble",
+	"学个表情": "babble",
+	"小手藏哪儿啦": "babble",
+	"叫叫小名": "babble",
+	"小球还在吗": "vocabulary",
+	"一推就跑啦": "vocabulary",
+	"从篮子里拿出来": "vocabulary",
+	"摸一摸": "vocabulary",
+	"拍拍停停": "sounds",
+	"听一声，等一等": "sounds",
 }
