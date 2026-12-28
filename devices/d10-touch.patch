@@ -636,43 +636,6 @@ index e06e81a..cdc81c1 100644
          val active = session.capturing || session.speaking
          val waiting = session.thinking
          val step = if (motion) .36f else 1f
-@@ -114,18 +119,19 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
-         val light = (when {
-             active -> .74f+.20f*level
-             waiting -> .60f
--            else -> .36f+.05f*breath
-+            else -> .58f+.06f*breath
-         } + .115f*emphasis).coerceAtMost(.98f)
-         val amplitude = when {
-             active -> .22f+.35f*level
-             waiting -> .17f
--            else -> .085f+.02f*breath
-+            else -> .135f+.03f*breath
-         } * (1f + .14f*emphasis)
-         val phase = t * (if (active) 3.1415927f else if (waiting) 2.0943952f else 1.0471976f)
-         canvas.save()
-         canvas.translate(width*.5f,height*.5f)
-         canvas.scale(r,r)
-         ink.style=Paint.Style.FILL
-+        ink.color=Color.WHITE
-         ink.shader=halo
-         ink.alpha=(light*(125f+14f*emphasis)).toInt()
-         canvas.drawCircle(0f,0f,1.45f,ink)
-@@ -147,8 +153,13 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
-             ink.alpha=((if(i==2) 238f else 148f+16f*emphasis)*light).toInt()
-             canvas.drawPath(line,ink)
-         }
-+        ink.shader=null
-+        ink.style=Paint.Style.FILL
-+        ink.color=Color.rgb(127,222,219)
-+        ink.alpha=184
-+        canvas.drawCircle(0f,0f,.052f,ink)
-         canvas.restore()
-         removeCallbacks(tick)
--        if (motion && isShown && hasWindowFocus()) postDelayed(tick,if(active) 50L else 100L)
-+        if (motion && isShown && hasWindowFocus()) postDelayed(tick,if(active) 50L else 180L)
-     }
- }
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 index ace71ad..768a0d8 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt

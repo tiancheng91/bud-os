@@ -11,5 +11,7 @@ flags="-s -w"
 if [[ $target == *android/arm64* ]]; then
     flags+=" -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384"
 fi
-gomobile bind -tags=sqlite_omit_load_extension -target="$target" -androidapi 23 -trimpath -ldflags="$flags" -o ../android/libs/agent.aar ./mobile
+tags=sqlite_omit_load_extension
+if [[ ${DEVICE:-generic} == d10 ]]; then tags+=,bud_d10; fi
+gomobile bind -tags="$tags" -target="$target" -androidapi 23 -trimpath -ldflags="$flags" -o ../android/libs/agent.aar ./mobile
 unzip -l ../android/libs/agent.aar

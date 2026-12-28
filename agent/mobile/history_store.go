@@ -1,3 +1,5 @@
+//go:build !bud_d10
+
 package mobile
 
 import "bud/storage"

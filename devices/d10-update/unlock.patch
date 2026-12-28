@@ -1,0 +1,56 @@
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
+@@ -28,2 +28,3 @@
+     private var busy = false
++    var preparing: (() -> Unit)? = null
+     private val caption = label("", if (small) 17 else 22, bold = true)
+@@ -153,2 +154,3 @@
+         busy = true
++        status.post { if (active && busy) preparing?.invoke() }
+         update("正在验证…")
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+@@ -107,2 +107,3 @@
+         closed = true
++        prepared = null
+         s.parentPanelVisible(false)
+@@ -133,3 +134,3 @@
+         volumes = null
+-        root.windowToken?.let { home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it, 0) }
++        if (pin == null) root.windowToken?.let { home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it, 0) }
+         pin?.close()
+@@ -161,2 +162,5 @@
+ 
++    // Detached until verification succeeds. Never expose a parent action to the keypad.
++    private var prepared: LinearLayout? = null
++
+     private fun showPin(change: Boolean) {
+@@ -168,2 +172,12 @@
+         }
++        if (!change) keypad.preparing = {
++            if (pin === keypad && !closed && prepared == null) {
++                prepared = line().apply {
++                    gravity = Gravity.TOP
++                    pad(margin, 2)
++                    overview()
++                    gap(16)
++                }
++            }
++        }
+         pin = keypad
+@@ -174,2 +188,5 @@
+         if (!authorized || closed) return
++        val unlocking = pin != null
++        val cached = if (dest == Page.MAIN) prepared else null
++        prepared = null
+         val refreshing = dest == page && scroll != null
+@@ -201,3 +218,3 @@
+         }
+-        val body = line().apply {
++        val body = cached ?: line().apply {
+             gravity = Gravity.TOP
+@@ -260,3 +277,3 @@
+         })
+-        if (!refreshing && !reducedMotion) {
++        if (!unlocking && !refreshing && !reducedMotion) {
+             panel.alpha = .7f

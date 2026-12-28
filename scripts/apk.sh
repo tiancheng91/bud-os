@@ -19,6 +19,7 @@ src=android/src
 if [[ "$device" == d10 ]]; then
     mkdir -p "$o/android"
     cp -R android/src android/AndroidManifest.xml "$o/android/"
+    cp devices/d10-update/QuietOrb.kt "$o/android/src/net/appsvc/bud/ui/child/"
     if [[ "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
         git apply --directory=out/apk devices/d10-touch.patch
         mkdir -p "$o/lib/armeabi-v7a"
@@ -27,6 +28,7 @@ if [[ "$device" == d10 ]]; then
     git apply --directory=out/apk devices/d10-update/entry.patch
     git apply --directory=out/apk devices/d10-update/parent.patch
     git apply --directory=out/apk devices/d10-update/transcript.patch
+    git apply --directory=out/apk devices/d10-update/unlock.patch
     src="$o/android/src"
     cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
     python3 devices/d10-update/manifest.py "$o"

@@ -27,7 +27,10 @@ private fun folder(ctx:Context)=File(ctx.cacheDir,"d10-updates")
 
 // A single read-only, explicitly granted URI. Never resolve arbitrary document paths.
 class UpdateProvider:ContentProvider() {
-    override fun onCreate()=true
+    override fun onCreate():Boolean {
+        context?.let { D10Update.cleanCache(it.applicationContext) }
+        return true
+    }
     private fun file(uri:Uri):File {
         val key=uri.pathSegments.singleOrNull() ?: throw FileNotFoundException()
         if(uri.authority!=AUTH || !filename.matches(key))throw FileNotFoundException()
@@ -67,7 +70,31 @@ internal class D10Update(home:Home,private val panel:ParentPanel):ParentViews(ho
     private var status="只在点击检查时联网，不会自动安装。"
     @Volatile private var generation=0
     private lateinit var body:LinearLayout
-    private companion object { val worker=Executors.newSingleThreadExecutor() }
+    companion object {
+        private val worker=Executors.newSingleThreadExecutor()
+
+        // Run once per app process, serialized with the downloader. A provider
+        // restart while Android reads a pending upgrade must keep that file.
+        fun cleanCache(app:Context) {
+            worker.execute {
+                val files=folder(app).listFiles() ?: return@execute
+                val pm=app.packageManager
+                val installed=pm.getPackageInfo(app.packageName,0).versionCode
+                var pending=installed
+                var keep:File?=null
+                for(file in files) {
+                    if(file.name.endsWith(".part")) file.delete()
+                    if(!filename.matches(file.name)) continue
+                    val pkg=runCatching { pm.getPackageArchiveInfo(file.path,0) }.getOrNull()
+                    if(pkg!=null && pkg.packageName==app.packageName && pkg.versionCode>pending) {
+                        keep?.delete()
+                        keep=file
+                        pending=pkg.versionCode
+                    } else file.delete()
+                }
+            }
+        }
+    }
 
     fun close(){generation++}
     fun render(v:LinearLayout){body=v;draw()}
