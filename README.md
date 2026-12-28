@@ -4,7 +4,7 @@
 
 基于 Kotlin 原生 Views 和 Go Fantasy 的轻量 Android 桌面。包名为 `net.appsvc.bud`，可直接作为普通应用打开。运行不依赖电脑、私有服务器或 API Key。首次构建需要下载依赖。
 
-[版本记录](CHANGELOG.md) · [提示词与对话记忆](docs/prompt-design.md) · [陪我学使用说明](docs/design/learning.md) · [业务与设备分工](docs/design/architecture.md) · [语音状态与打断流程](docs/voice-states.md) · **0.20.0 实机测试版**。本地播放、收藏、推荐和本地故事互动无需联网。在线对话与「芽芽讲故事」默认关闭，分别授权。双击黑色画面打开桌面。点右上角的小锁，展开后再点一次进入家长中心。
+[D10 实机参考与黑屏排查](docs/d10-setup.md) · [版本记录](CHANGELOG.md) · [提示词与对话记忆](docs/prompt-design.md) · [陪我学使用说明](docs/design/learning.md) · [业务与设备分工](docs/design/architecture.md) · [语音状态与打断流程](docs/voice-states.md) · **0.20.0 实机测试版**。本地播放、收藏、推荐和本地故事互动无需联网。在线对话与「芽芽讲故事」默认关闭，分别授权。双击黑色画面打开桌面。点右上角的小锁，展开后再点一次进入家长中心。
 
 ## 使用时长与唤醒对比
 
