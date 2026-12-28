@@ -32,6 +32,7 @@ internal class LearningRun(
         private set
     val stage = LearningPrefs.stage(prefs)
     private var deck = emptyList<FamilyPlay.Card>()
+    val canSwitch get() = deck.count { it.skill in enabled }>1
     private var recent = emptyList<String>()
     var revealed = false
         private set

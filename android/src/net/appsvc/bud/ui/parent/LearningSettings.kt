@@ -102,7 +102,7 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
                     panel.refreshSettings()
                 }
             }
-            note("缺少缓存时，允许把内置启蒙短句交给 DeepSeek 朗读，可能收费。不开启时显示亲子共读卡片，可手动标记已读。")
+            note("缺少缓存时，允许把内置和扩展课程短句交给 DeepSeek 朗读，可能收费。不开启时显示亲子共读卡片，可手动标记已读。")
             item(R.drawable.u_folder, "学习语音缓存", "查看或清理") { panel.show(Page.LESSON_CACHE) }
         }
     }

@@ -76,6 +76,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
     assert weights == Path("android/models/yaya-c.bin").read_bytes()
     assert weights[:4] == b"YAY1" and len(weights) == 123784
     assert {f for f in files if f.startswith("assets/")} == {
+        *courses,
         "assets/kws/yaya-c.bin",
         "assets/device.json", "assets/deepseek.yaml", "assets/kws/tokens.txt",
         "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",

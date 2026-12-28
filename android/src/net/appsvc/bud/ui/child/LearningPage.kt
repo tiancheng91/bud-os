@@ -113,7 +113,7 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
                         fill(chip(R.drawable.u_repeat,"再听",fg,bg,13){run.listen()})
                         space(dp(5))
                     }
-                } else {
+                } else if(run.canSwitch) {
                     fill(chip(R.drawable.u_next,"换一个",fg,bg){run.advance()})
                     space(dp(6))
                 }

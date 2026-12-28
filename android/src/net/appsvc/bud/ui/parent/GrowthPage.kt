@@ -3,6 +3,7 @@ package net.appsvc.bud.ui.parent
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.LinearLayout
 import net.appsvc.bud.Home
+import net.appsvc.bud.learning.FamilyPlay
 import net.appsvc.bud.learning.GrowthLog
 import net.appsvc.bud.learning.LearningPrefs
 import net.appsvc.bud.learning.Lessons
@@ -49,10 +50,12 @@ internal class GrowthPage(home: Home, private val panel: ParentPanel) : ParentVi
                         if (i > 0) action("往后看") { show(i - 1) }
                     })
                     for ((topic, items) in rows.groupBy { it.topic }) card {
-                        put(label(Lessons.topics[topic] ?: "本地儿歌", font + 1, green, true).apply { pad(5, 8) })
+                        val group = if (topic=="family") "分龄陪我学" else Lessons.topics[topic] ?: "本地儿歌"
+                        put(label(group, font + 1, green, true).apply { pad(5, 8) })
                         for (entry in items) {
                             val source = if (entry.read) "共读" else "播完"
-                            note("${Lessons.skills[entry.skill]} · $source ${entry.count} 次\n${entry.line}")
+                            val skill = if (topic=="family") FamilyPlay.labels[entry.skill] else Lessons.skills[entry.skill]
+                            note("${skill ?: "亲子活动"} · $source ${entry.count} 次\n${entry.line}")
                         }
                     }
                 }
