@@ -14,6 +14,37 @@ import sync_course_tts as tts
 
 
 class Incremental(unittest.TestCase):
+    def test_rate_limit(self):
+        with patch.object(tts.http.client,'HTTPSConnection') as conn:
+            resp=conn.return_value.getresponse.return_value
+            resp.getheader.return_value='90'
+            for resp.status in (429,200):
+                resp.read.return_value=b'{"base_resp":{"status_code":1002}}'
+                with self.assertRaises(tts.RateLimited) as ctx:
+                    tts.api('t2a_v2',{},'test')
+                self.assertEqual(ctx.exception.delay,90)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            args=tts.argparse.Namespace(out=root,model='speech-2.8-turbo',speed=.9,
+                rpm=12,pack=False,key='test',next_time=0,retry_uncertain=False)
+            text='flower。小花。flower。'
+            voice=tts.VOICES['warm']
+            payload=tts.dump(tts.request(args,voice,text))
+            pending=root/'cache'/(tts.sha(payload)+'.pending')
+            tts.save(pending,payload)
+            with self.assertRaises(ValueError):
+                tts.clip(args,voice,text)
+            args.resume_text=text
+            result={'data':{'audio':b'RIFF0000WAVE'.hex()}}
+            with patch.object(tts,'api',side_effect=[tts.RateLimited(),tts.RateLimited('180'),result]) as api, patch.object(tts.time,'sleep') as sleep, patch.object(tts,'encode',return_value={}):
+                tts.clip(args,voice,text)
+                self.assertEqual(api.call_count,3)
+                sleep.assert_any_call(65)
+                sleep.assert_any_call(180)
+                self.assertEqual(args.rpm,6)
+                self.assertFalse(pending.exists())
+
     def test_sync(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

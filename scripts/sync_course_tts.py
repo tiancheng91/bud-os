@@ -42,6 +42,15 @@ def secret():
         raise ValueError('请设置 MINIMAX_API_KEY 或在终端输入')
     return key
 
+class RateLimited(RuntimeError):
+    def __init__(self, retry_after=None):
+        super().__init__('MiniMax 请求限流')
+        try:
+            self.delay=max(0,int(retry_after))
+        except (ValueError,TypeError):
+            self.delay=0
+
+
 def api(route, req, key):
     conn = http.client.HTTPSConnection('api.minimax.cn', timeout=100)
     try:
@@ -51,10 +60,14 @@ def api(route, req, key):
         raw = resp.read()
     finally:
         conn.close()
+    if resp.status == 429:
+        raise RateLimited(resp.getheader('Retry-After'))
     if resp.status != 200:
         raise RuntimeError('MiniMax HTTP '+str(resp.status))
     obj = json.loads(raw)
     base = obj.get('base_resp') or {}
+    if str(base.get('status_code')) == '1002':
+        raise RateLimited(resp.getheader('Retry-After'))
     if base.get('status_code') != 0:
         raise RuntimeError(('MiniMax '+str(base.get('status_code'))+' '+str(base.get('status_msg')))[:250].replace(key,'***'))
     return obj
@@ -115,14 +128,27 @@ def clip(a,voice,text):
     if not wav.exists():
         if a.pack:
             raise ValueError(f'尚未合成 {text}')
-        if pending.exists() and not a.retry_uncertain:
+        if pending.exists() and not a.retry_uncertain and not (
+                text == getattr(a,'resume_text',None) and pending.read_bytes()==dump(req)):
             raise ValueError(f'上次请求结果不明 {text}，核对用量后可加 --retry-uncertain 继续')
         if not a.key:
             a.key = secret()
-        time.sleep(max(0,a.next_time-time.monotonic()))
-        save(pending,dump(req))
-        a.next_time = time.monotonic()+60/a.rpm
-        result = api('t2a_v2',req,a.key)
+        backoff=65
+        while True:
+            time.sleep(max(0,a.next_time-time.monotonic()))
+            save(pending,dump(req))
+            a.next_time = time.monotonic()+60/a.rpm
+            try:
+                result = api('t2a_v2',req,a.key)
+                break
+            except RateLimited as exc:
+                # Explicit rejection: no unresolved synthesis to reconcile on restart.
+                pending.unlink(missing_ok=True)
+                a.rpm=max(1,a.rpm*3//4)
+                delay=max(backoff,exc.delay)
+                print(f'限流，{delay} 秒后自动重试本条，降至 {a.rpm} RPM。',flush=True)
+                time.sleep(delay)
+                backoff=min(300,backoff*2)
         data = result.get('data') or {}
         if data.get('status',2)!=2 or not data.get('audio'):
             raise ValueError('未得到完整音频')
@@ -182,6 +208,13 @@ def sync(a, catalog):
     voice=VOICES.get(a.voice,a.voice).strip()
     if not voice or not .5<=a.speed<=2 or not 1<=a.rpm<=600:
         raise ValueError('请检查音色、语速 (0.5–2) 和 rpm (1–600)')
+    a.resume_text=None
+    index=getattr(a,'resume_rpm',None)
+    if index is not None:
+        if not a.run or not 1<=index<=len(catalog['lines']):
+            raise ValueError('--resume-rpm 需要 --run 和原清单中被限流的行号')
+        a.resume_text=list(catalog['lines'])[index-1]
+        print('允许重试旧版限流条目',index,a.resume_text)
     a.key=''
     a.next_time=0
     dest=a.dest
@@ -256,7 +289,7 @@ def sync(a, catalog):
         print('仅为缺失且无本地缓存的台词调用付费 API。')
         for n,i in enumerate(missing,1):
             text=wanted[i]
-            print(f'[{n}/{len(missing)}]',text,flush=True)
+            print(f'[{len(wanted)-len(missing)+n}/{len(wanted)}]',text,flush=True)
             opus,_,record=clip(a,voice,text)
             member='audio/'+i+'.opus'
             row=dict(record,text=text,sources=catalog['lines'][text],file=member)
@@ -311,7 +344,8 @@ def main():
     p.add_argument('--model',default=cfg['model'])
     p.add_argument('--voice',default=cfg['voice_id'])
     p.add_argument('--speed',type=float,default=cfg['speed'])
-    p.add_argument('--rpm',type=int,default=30)
+    p.add_argument('--rpm',type=int,default=12,help='每分钟请求数，默认 12，限流后自动降速重试')
+    p.add_argument('--resume-rpm',type=int,help='仅用于旧版明确限流的请求，填原全量清单序号，从 1 开始')
     p.add_argument('--retry-uncertain',action='store_true',help='重试结果不明的请求，可能重复计费')
     a=p.parse_args()
     if a.list_voices:
