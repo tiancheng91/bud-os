@@ -22,6 +22,8 @@ if [[ "$device" == d10 && "${D10_TOUCH_DIAG:-1}" == 1 ]]; then
     git apply --directory=out/apk devices/d10-touch.patch
     cp "$o/android/AndroidManifest.xml" "$o/AndroidManifest.xml"
     src="$o/android/src"
+    mkdir -p "$o/lib/armeabi-v7a"
+    bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
 fi
 mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"

@@ -1,11 +1,11 @@
 diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
-index b32c6bd..f4d278a 100644
+index b32c6bd..d77a927 100644
 --- a/android/AndroidManifest.xml
 +++ b/android/AndroidManifest.xml
 @@ -1,5 +1,5 @@
  <manifest xmlns:android="http://schemas.android.com/apk/res/android"
 -    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5">
-+    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5-compatdiag">
++    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5-kwsdiag">
      <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
      <uses-permission android:name="android.permission.RECORD_AUDIO"/>
      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -674,7 +674,7 @@ index e06e81a..cdc81c1 100644
      }
  }
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-index ace71ad..40dd078 100644
+index ace71ad..768a0d8 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 @@ -33,7 +33,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
@@ -686,7 +686,15 @@ index ace71ad..40dd078 100644
          THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
          TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
      }
-@@ -200,6 +200,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -146,6 +146,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             Page.BIRTHDAY -> show(birthdayOrigin)
+             Page.LESSONS, Page.TOPICS, Page.GROWTH, Page.LESSON_CACHE -> show(Page.LEARNING)
+             Page.REMINDERS -> show(Page.SKILLS)
++            Page.D10_APPS -> show(Page.D10_TOOLS)
+             Page.MAIN -> leave()
+             Page.POWER -> show(powerOrigin)
+             Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
+@@ -200,6 +201,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
              pad(margin, 2)
              when (page) {
                  Page.MAIN -> overview()
@@ -694,7 +702,7 @@ index ace71ad..40dd078 100644
                  Page.D10_APPS -> if (s.device.id=="d10") d10Apps()
                  Page.DEVELOPER -> developer()
                  Page.ACCESS -> access.render(this)
-@@ -288,14 +289,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -288,14 +290,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
              item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
              item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
          }
@@ -713,6 +721,55 @@ index ace71ad..40dd078 100644
                  external(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
              }
              item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
+@@ -323,18 +324,6 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         } else toast("请在存储页面点「文件」")
+     }
+ 
+-    private fun files(folder:String="") {
+-        val uri=Uri.Builder().scheme("content").authority("com.android.externalstorage.documents")
+-            .appendPath("document").appendPath("primary:"+folder).build()
+-        val view=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"vnd.android.document/directory")
+-        if (!openD10(view.setPackage("com.android.documentsui"),
+-                Intent(Intent.ACTION_MAIN).setClassName("com.android.documentsui","com.android.documentsui.files.FilesActivity"),
+-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.android.documentsui"),
+-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.google.android.documentsui"))) {
+-            openStorage()
+-        }
+-    }
+-
+     private fun LinearLayout.d10Tools() {
+         note("D10 系统工具")
+         card {
+@@ -351,9 +340,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+                 }
+             }
+             item(R.drawable.u_home,"应用列表","打开其他应用") { show(Page.D10_APPS) }
+-            item(R.drawable.u_folder,"文件管理器","内部存储") { files() }
+-            item(R.drawable.u_folder,"蓝牙接收目录","bluetooth") { files("bluetooth") }
+-            item(R.drawable.u_folder,"存储 → 文件","备用入口") { openStorage() }
++            item(R.drawable.u_folder,"存储 → 文件","打开后点文件，蓝牙文件在 bluetooth") { openStorage() }
+         }
+     }
+ 
+@@ -417,11 +404,15 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         note("本地唤醒模型")
+         card {
+             val current = s.wakeModel
+-            choices(WakeModel.entries.map { it.title }, current.ordinal) { index ->
+-                s.selectWakeModel(WakeModel.entries[index])
+-                refreshSettings()
++            WakeModel.entries.forEach { candidate ->
++                item(R.drawable.u_mic, candidate.title, if (current==candidate) "使用中" else "切换") {
++                    s.selectWakeModel(candidate)
++                    refreshSettings()
++                }
+             }
+             note(when (current) {
++                WakeModel.YAYA_F2 -> "F2 · 近音负例强化，阈值 0.99998254。离线实验版。"
++                WakeModel.PINYIN -> "WeKWS · 拼音 ni hao ya ya，阈值 0.32。请对比近音词和背景噪声。"
+                 WakeModel.SHERPA -> "默认模型。可随时切换到轻量版进行对比。"
+                 WakeModel.YAYA_E45 -> "轻量实验版，阈值 0.997。说「你好芽芽」唤醒。请对比安静和有背景声时的效果。"
+             })
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
 index feaa919..4ce0983 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
@@ -744,3 +801,62 @@ index feaa919..4ce0983 100644
                  }
              }
          }
+diff --git a/android/src/net/appsvc/bud/voice/WakeEngine.kt b/android/src/net/appsvc/bud/voice/WakeEngine.kt
+index 7c9ff6c..d5d84ec 100644
+--- a/android/src/net/appsvc/bud/voice/WakeEngine.kt
++++ b/android/src/net/appsvc/bud/voice/WakeEngine.kt
+@@ -12,6 +12,7 @@ internal interface WakeEngine {
+ 
+     companion object {
+         fun open(assets: AssetManager, model: WakeModel): WakeEngine = when (model) {
++            WakeModel.YAYA_F2, WakeModel.PINYIN -> NativeWake(model)
+             WakeModel.SHERPA -> SherpaWake(assets)
+             WakeModel.YAYA_E45 ->
+                 YaYaWake(assets.open(requireNotNull(model.asset)), requireNotNull(model.threshold))
+@@ -56,3 +57,21 @@ private class SherpaWake(assets: AssetManager) : WakeEngine {
+         return KeywordSpotter(assets,cfg)
+     }
+ }
++
++private class NativeWake(private val model:WakeModel):WakeEngine {
++    private external fun create(cn:Boolean):Long
++    private external fun release(handle:Long)
++    private external fun score(handle:Long,pcm:ShortArray):Float
++    private var handle=0L
++    init { System.loadLibrary("budwake"); reset() }
++    override fun accept(frame:ShortArray)=score(handle,frame)>=requireNotNull(model.threshold)
++    override fun reset() {
++        close()
++        handle=create(model==WakeModel.PINYIN)
++        check(handle!=0L)
++    }
++    override fun close() {
++        if(handle!=0L)release(handle)
++        handle=0L
++    }
++}
+diff --git a/android/src/net/appsvc/bud/voice/WakeModel.kt b/android/src/net/appsvc/bud/voice/WakeModel.kt
+index a730136..52a3ace 100644
+--- a/android/src/net/appsvc/bud/voice/WakeModel.kt
++++ b/android/src/net/appsvc/bud/voice/WakeModel.kt
+@@ -2,14 +2,18 @@ package net.appsvc.bud.voice
+ 
+ internal enum class WakeModel(val id: String, val title: String, val threshold: Float? = null) {
+     SHERPA("sherpa", "Sherpa"),
+-    YAYA_E45("yaya-e45", "芽芽 E45", .997f);
++    YAYA_E45("yaya-e45", "芽芽 E45", .997f),
++    YAYA_F2("yaya-f2","芽芽 F2",.99998254f),
++    PINYIN("yaya-pinyin","WeKWS 拼音",.32f);
+ 
+-    val asset get() = threshold?.let { "kws/$id.bin" }
++    val asset get() = if(this==YAYA_E45) "kws/$id.bin" else null
+ 
+     companion object {
+         const val KEY = "wake.model"
+         fun from(value: String?) = when (value) {
+             "yaya-c", YAYA_E45.id -> YAYA_E45
++            YAYA_F2.id -> YAYA_F2
++            PINYIN.id -> PINYIN
+             else -> SHERPA
+         }
+     }

@@ -64,6 +64,8 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert any(path.startswith(f"res/{folder}/") or path.startswith(f"res/{folder}-v")
                    for path in files if path.endswith(f"/{name}")), name
     libs = {"libgojni.so", "libonnxruntime.so", "libsherpa-onnx-jni.so"}
+    if device["id"]=="d10" and __import__("os").environ.get("D10_TOUCH_DIAG","1")=="1":
+        libs.add("libbudwake.so")
     assert {f for f in files if f.endswith(".so")} == {
         f"lib/{abi}/{lib}" for abi in device["abis"] for lib in libs}
     for abi in device["abis"]:
