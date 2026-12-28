@@ -51,7 +51,10 @@ internal class LibraryPage(
 
     private val root = panel(true)
     private val header = panel()
-    private val tabs = panel()
+    private val split = viewport.splitContent
+    private val tabs = panel(split)
+    private val rail = line()
+    private val tabScroll = ScrollView(home)
     private val list = ListView(home)
     private val intro = panel(true)
     private val footer = panel()
@@ -77,20 +80,31 @@ internal class LibraryPage(
         this.category = if (category in 0..2 && !s.shelf(category)) s.firstShelf ?: 3 else category
         root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(color("#e4f4ec"), color(cream), color(cream)))
-        val margin = maxOf(gap, dp((width - 850) / 2))
+        val margin = if (split) gap else maxOf(gap, dp((width - 850) / 2))
         root.setPadding(margin, 0, margin, 0)
         root.addView(header, match, square)
-        root.addView(tabs, match, square)
+        if (!split) root.addView(tabs, match, square)
         list.addHeaderView(intro, null, false)
         list.itemsCanFocus = true
         list.adapter = rows
         list.divider = null
         list.isVerticalScrollBarEnabled = true
-        root.addView(list, LinearLayout.LayoutParams(match, 0, 1f))
-        root.addView(footer, LinearLayout.LayoutParams(match, dp(if (small) 58 else 80)).apply {
-            topMargin = dp(5)
-            bottomMargin = gap
-        })
+        if (split) {
+            tabScroll.addView(tabs,match,wrap)
+            rail.setPadding(0,0,gap,dp(4))
+            rail.fill(tabScroll)
+            rail.put(footer,match,square+dp(8))
+            root.fill(line(true).apply {
+                put(rail,viewport.railWidth+gap,match)
+                fill(list)
+            })
+        } else {
+            root.fill(list)
+            root.addView(footer, LinearLayout.LayoutParams(match, dp(if (small) 58 else 80)).apply {
+                topMargin = dp(5)
+                bottomMargin = gap
+            })
+        }
         reload()
         return root
     }
@@ -159,7 +173,7 @@ internal class LibraryPage(
                 reload()
             }, square, square)
             if (!s.access.local) header.addView(View(home),square,square)
-            tabs.visibility = if(category==RECOMMENDED) View.GONE else View.VISIBLE
+            tabs.visibility = if(category==RECOMMENDED && !split) View.GONE else View.VISIBLE
             (mediaNames + listOf("收藏", "启蒙")).forEachIndexed { index, label ->
                 if (index in 0..2 && !s.shelf(index) || index == 4 && !s.canLearn) return@forEachIndexed
                 if (index == 3 && !s.access.local) return@forEachIndexed
@@ -177,7 +191,8 @@ internal class LibraryPage(
                         reload()
                     }
                 }
-                tabs.addView(tab, flex(square - dp(4)))
+                if (split) tabs.addView(tab,match,square)
+                else tabs.addView(tab, flex(square - dp(4)))
             }
         }
         source = null
@@ -345,7 +360,7 @@ internal class LibraryPage(
     private fun albumShelf() {
         val title = panel()
         title.addView(text("听个专辑", 17), flex())
-        val columns = (width / 160).coerceIn(2, 5)
+        val columns = ((width - if(split) (viewport.railWidth/viewport.unit).roundToInt() else 0) / 160).coerceIn(2, 5)
         if (albums.size > columns || viewport.short) {
             title.addView(text("全部专辑  ›", 14, muted))
             title.tap("全部专辑") { albumsOnly = true; reload() }
@@ -386,18 +401,27 @@ internal class LibraryPage(
         footer.removeAllViews()
         val song = s.selected
         footer.visibility = if (song == null || searchField != null) View.GONE else View.VISIBLE
+        if (split) {
+            rail.visibility = if (tabs.visibility==View.VISIBLE || footer.visibility==View.VISIBLE) View.VISIBLE else View.GONE
+            tabScroll.visibility = if (tabs.visibility==View.VISIBLE) View.VISIBLE else View.INVISIBLE
+        }
         if (footer.visibility != View.VISIBLE || song == null) return
         footer.background = box("#123f39", 22)
         footer.tap(song.title, player)
-        val inset = dp(if (small) 6 else 10)
+        val inset = dp(if (split) 4 else if (small) 6 else 10)
         footer.setPadding(inset, inset, inset, inset)
-        val side = dp(if (small) 42 else 56)
-        footer.addView(cover(song), side, side)
-        val label = panel(true)
-        label.setPadding(inset, 0, inset, 0)
-        label.addView(text(song.title, 16, cream))
-        label.addView(text(song.label().ifBlank { names[song.category] }, 12, "#c5dcd2", false))
-        footer.addView(label, flex())
+        if (split) {
+            footer.addView(cover(song).apply { contentDescription=song.title },square,square)
+            footer.addView(Space(home),flex())
+        } else {
+            val side = dp(if (small) 42 else 56)
+            footer.addView(cover(song), side, side)
+            val label = panel(true)
+            label.setPadding(inset, 0, inset, 0)
+            label.addView(text(song.title, 16, cream))
+            label.addView(text(song.label().ifBlank { names[song.category] }, 12, "#c5dcd2", false))
+            footer.addView(label, flex())
+        }
         val toggle = button(if (s.playing) R.drawable.u_pause else R.drawable.u_play,
             "播放或暂停") { s.toggle() }
         toggle.background = box("#ffda72", 30)

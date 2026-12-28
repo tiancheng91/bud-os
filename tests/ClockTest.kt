@@ -28,6 +28,11 @@ fun main() {
 
     val landscape=Viewport(1280,720,1f)
     check(landscape.wide && landscape.heroWidth in 540..650 && landscape.heroHeight==720)
+    for (view in listOf(Viewport(480,270,1f),Viewport(800,480,1.5f),Viewport(1280,720,2f))) {
+        check(view.splitContent && view.railWidth>=view.dp(148))
+        check(view.width-view.railWidth-3*view.margin>=view.dp(250))
+    }
+    check(!Viewport(480,800,1.5f).splitContent && !Viewport(320,240,1f).splitContent)
     val small=Viewport(240,320,.75f)
     check(!small.wide && small.compact && !small.showShortcuts && small.heroWidth==240)
     for ((w,h) in listOf(240 to 320,320 to 240,360 to 740,600 to 600,720 to 1280,1080 to 2340,1920 to 1080)) {

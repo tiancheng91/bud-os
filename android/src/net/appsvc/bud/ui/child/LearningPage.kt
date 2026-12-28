@@ -28,51 +28,64 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
         background=wash("#def4e6",cream)
         val family=LearningPrefs.familyMode(prefs)
         put(header(if(family) "分龄陪我学" else "启蒙学习",home::back),MATCH_PARENT,viewport.header)
-        val content=line().apply {
+        val split=viewport.splitContent
+        val content=line(split).apply {
             pad(gap,dp(5))
             val topic=Lessons.topics[LearningPrefs.topic(prefs)] ?: "自动选主题"
             val minutes=LearningPrefs.minutes(prefs)
-            put(line(true).apply {
+            val startCard=line(!split).apply {
                 background=box("#ffdf89",24)
-                put(icon(R.drawable.art_chick),dp(if(small)72 else 100),MATCH_PARENT)
-                fill(line().apply {
+                if(split) pad(dp(6))
+                if (split) fill(icon(R.drawable.art_chick))
+                else put(icon(R.drawable.art_chick),dp(if(small)72 else 100),MATCH_PARENT)
+                val info=line().apply {
                     put(label("陪我学",if(small)20 else 25))
                     space(dp(4))
-                    put(label(if(family) LearningPrefs.stage(prefs)!!.let { "${it.name} · ${it.duration}" } else "$topic · $minutes 分钟",if(small)12 else 15,ink,false))
-                })
+                    put(label(if(family) LearningPrefs.stage(prefs)!!.let { "${it.name} · ${it.duration}" } else "$topic · $minutes 分钟",if(small)12 else 15,ink,false,if(split)2 else 1))
+                }
+                if(split) put(info) else fill(info)
                 put(icon(R.drawable.u_play,ink),dp(28),dp(28))
-                space(dp(16))
+                if(!split) space(dp(16))
                 tap("陪我学"){start("")}
-            },MATCH_PARENT,dp(if(small)85 else 118))
-            space(dp(10))
-            put(label(if(family) (if(LearningPrefs.stage(prefs)!!.start<24) "只给家长看，宝宝不用看屏幕" else "选一个，和家人一起试试") else if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
-                if(session.access.kids) "亲子共读 · 儿歌从本机播放" else "亲子共读",if(small)13 else 16,muted,false))
-            val enabled=session.childSkills.toList()
-            val columns=if(wide)3 else 2
-            enabled.chunked(columns).forEachIndexed { i,row ->
-                space(dp(10))
-                put(line(true).apply {
-                    for (j in 0 until columns) {
-                        if (j>0) space(dp(10))
-                        val key=row.getOrNull(j)
-                        if (key==null) fill(View(home)) else {
-                            val title=if(family) FamilyPlay.labels.getValue(key) else Lessons.skills.getValue(key)
-                            fill(line().apply {
-                                background=box(colors[(i*columns+j)%colors.size],19)
-                                put(icon(art[key] ?: R.drawable.u_sun,ink),dp(25),dp(25))
-                                space(dp(5))
-                                put(label(title,if(small)14 else 17))
-                                tap(title){start(key)}
-                            })
-                        }
-                    }
-                },MATCH_PARENT,dp(if(small)76 else 92))
             }
-            space(dp(13))
-            put(label("家长可在「启蒙与成长」调整内容和朗读",13,muted,false,2))
+            if (split) put(startCard,viewport.railWidth,MATCH_PARENT)
+            else put(startCard,MATCH_PARENT,dp(if(small)85 else 118))
             space(dp(10))
+            val options=line().apply {
+                put(label(if(family) (if(LearningPrefs.stage(prefs)!!.start<24) "只给家长看，宝宝不用看屏幕" else "选一个，和家人一起试试") else if(prefs.getBoolean(LearningPrefs.VOICE,false)) "选一个，和芽芽一起玩" else
+                    if(session.access.kids) "亲子共读 · 儿歌从本机播放" else "亲子共读",if(small)13 else 16,muted,false))
+                val enabled=session.childSkills.toList()
+                val usable=viewport.width-2*gap-(if(split) viewport.railWidth+dp(10) else 0)
+                val columns=if(wide && (!split || usable>=dp(306)))3 else 2
+                enabled.chunked(columns).forEachIndexed { i,row ->
+                    space(dp(10))
+                    put(line(true).apply {
+                        for (j in 0 until columns) {
+                            if (j>0) space(dp(10))
+                            val key=row.getOrNull(j)
+                            if (key==null) fill(View(home)) else {
+                                val title=if(family) FamilyPlay.labels.getValue(key) else Lessons.skills.getValue(key)
+                                fill(line().apply {
+                                    background=box(colors[(i*columns+j)%colors.size],19)
+                                    put(icon(art[key] ?: R.drawable.u_sun,ink),dp(25),dp(25))
+                                    space(dp(5))
+                                    put(label(title,if(small)14 else 17))
+                                    tap(title){start(key)}
+                                })
+                            }
+                        }
+                    },MATCH_PARENT,dp(if(split && viewport.short)62 else if(small)76 else 92))
+                }
+                space(dp(13))
+                put(label("家长可在「启蒙与成长」调整内容和朗读",13,muted,false,2))
+                space(dp(10))
+            }
+            if(split) fill(ScrollView(home).apply {
+                isFillViewport=true
+                addView(options,MATCH_PARENT,WRAP_CONTENT)
+            }) else put(options)
         }
-        fill(ScrollView(home).apply { addView(content,MATCH_PARENT,WRAP_CONTENT) })
+        if(split) fill(content) else fill(ScrollView(home).apply { addView(content,MATCH_PARENT,WRAP_CONTENT) })
     }
 
     private fun familyView(run:LearningRun, card:FamilyPlay.Card)=line().apply {
@@ -93,19 +106,20 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
                 put(CourseActivityView(home,session,viewport).build(run,card))
             }
         }
-        fill(ScrollView(home).apply {
+        val split=viewport.splitContent && !quiet
+        val page=ScrollView(home).apply {
             isFillViewport=true
             addView(body,MATCH_PARENT,WRAP_CONTENT)
-        })
-        put(line().apply {
-            pad(gap,dp(8))
+        }
+        val actions=line().apply {
+            pad(if(split)dp(6) else gap,dp(8))
             if (!quiet) {
                 put(chip(R.drawable.u_headphones,if(run.canRead) "黑屏听提示" else "黑屏一起玩",cream,ink){
                     run.listen()
                 },MATCH_PARENT,touch)
                 space(dp(8))
             }
-            put(line(true).apply {
+            val buttons=line(!split).apply {
                 if (quiet) {
                     fill(chip(R.drawable.u_book,"提示",fg,bg,13){run.showPrompt()})
                     space(dp(5))
@@ -122,8 +136,17 @@ internal class LearningPage(home:Home,s:Session,v:Viewport) : ChildViews(home,s,
                 } else {
                     fill(chip(R.drawable.u_x,"结束",fg,bg,13){session.endChat()})
                 }
-            },MATCH_PARENT,touch)
-        })
+            }
+            val rows=if(split && run.canSwitch) 2*touch+dp(6) else touch
+            put(buttons,MATCH_PARENT,rows)
+        }
+        if(split) fill(line(true).apply {
+            fill(page)
+            put(actions,viewport.railWidth,MATCH_PARENT)
+        }) else {
+            fill(page)
+            put(actions)
+        }
     }
 
     fun current(run:LearningRun)=run.familyCard?.let { familyView(run,it) } ?: line().apply {

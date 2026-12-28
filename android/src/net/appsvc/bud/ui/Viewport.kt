@@ -15,6 +15,9 @@ internal class Viewport(val width: Int, val height: Int, density: Float) {
     val margin = dp(if (compact) 11 else 19)
     val touch = dp(if (short) 40 else 48)
     val header = minOf(dp(74), maxOf(touch,(height * .085f).roundToInt()))
+    // Keep room for cover, playback controls and a readable track row.
+    val splitContent = wide && width >= dp(440)
+    val railWidth = if (splitContent) (width*.30f).roundToInt().coerceIn(dp(154),dp(226)) else 0
     val heroWidth = if (wide) (width * .46f).roundToInt() else width
     val heroHeight = if (wide) height else (height * if (compact) .50f else .54f).roundToInt()
     fun dp(value:Int) = (value*unit).roundToInt()
