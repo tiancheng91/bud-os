@@ -325,9 +325,12 @@ def main():
         if SNAPSHOT:
             p.error('请从仓库导出')
         code=Path(__file__).read_text(encoding='utf8')
-        embedded=repr({'config':cfg,'catalog':catalog})
-        with a.standalone.open('x',encoding='utf8') as f:
-            f.write(code.replace('SNAPSHOT = None','SNAPSHOT = '+embedded,1))
+        # Avoid large UTF-8 source lines on older interpreters and during file transfer.
+        import pprint
+        embedded=pprint.pformat({'config':cfg,'catalog':catalog},width=100,sort_dicts=False)
+        source=code.replace('SNAPSHOT = None','SNAPSHOT = '+embedded,1)
+        with a.standalone.open('x',encoding='ascii',errors='backslashreplace') as f:
+            f.write(source)
         return
     a.dest=a.dest or (a.out/'voice' if SNAPSHOT else folder)
     a.out.mkdir(parents=True,exist_ok=True)
