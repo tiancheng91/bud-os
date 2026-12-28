@@ -509,26 +509,6 @@ index 4eb440e..a5ff4bb 100644
              if(e.isCanceled || service?.prefs?.getBoolean("quietScreen",true)!=true) cancelInput() else input.release(k)
              return true
          }
-@@ -468,9 +647,10 @@ class Home : Activity(), ServiceConnection {
-         if (page==Page.LIBRARY && (s.firstShelf==null || !s.access.local && category !in 0..2 ||
-                 category==LibraryPage.RECOMMENDED && !s.access.kids)) page=Page.HOME
-         val mode=when{
--            dimmed->"dark"
-             s.restricted->"rest"
-             s.asleep->"sleep"
-+            dimmed && s.prefs.getBoolean("quietScreen",true)->"quiet"
-+            dimmed->"dark"
-             !revealed && s.prefs.getBoolean("quietScreen",true)->"quiet"
-             s.story!=null->"story"
-             s.learning!=null->"lesson"
-@@ -478,6 +658,7 @@ class Home : Activity(), ServiceConnection {
-             s.chat.isNotEmpty()->"chat"
-             else->page.name
-         }
-+        BootTrace.mark("40  当前页面 "+mode)
-         barsOnBlack(mode=="quiet" || mode=="dark")
-         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
-         if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
 @@ -522,6 +703,15 @@ class Home : Activity(), ServiceConnection {
              if(!animate || child!==oldView)root.removeView(child)
          }
@@ -628,7 +608,7 @@ diff --git a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt b/android/src/net/a
 index e06e81a..cdc81c1 100644
 --- a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
 +++ b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
-@@ -93,7 +93,12 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
+@@ -93,6 +93,11 @@ internal class QuietOrb(context: Context, private val session: Session, reveal:
      }
      override fun onWindowFocusChanged(focus: Boolean) { super.onWindowFocusChanged(focus); sync() }
  
@@ -640,7 +620,6 @@ index e06e81a..cdc81c1 100644
 +        }
          val active = session.capturing || session.speaking
          val waiting = session.thinking
-         val step = if (motion) .36f else 1f
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 index ace71ad..768a0d8 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt

@@ -1,11 +1,34 @@
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
-@@ -213,3 +213,3 @@
+@@ -53,3 +53,4 @@
+     private lateinit var surface: FrameLayout
+-    private var revealed=false
++    private var revealed=true
++    private var inlineVoice=false
+     private var blackBars=true
+@@ -173,3 +174,5 @@
+             if(visible && panel==null) {
+-                hideDesktop()
++                cancelInput()
++                inlineVoice = revealed && !dimmed && D10Screens.supportsVoice(lastScreen)
++                if (inlineVoice) scheduleDim()
+                 if(dimmed && service?.prefs?.getBoolean("wakeLights",true)==true) {
+@@ -183,3 +186,8 @@
+                 if(service?.restricted==true) panel?.onRestricted()
+-                if(service?.asleep==true || service?.restricted==true) hideDesktop()
++                if(service?.asleep==true || service?.restricted==true) {
++                    cancelInput()
++                    inlineVoice=false
++                    revealed=true
++                    clearDim()
++                }
+                 if(service?.asleep==true && service?.restricted!=true) {
+@@ -213,3 +221,3 @@
          visible=false
 -        hideDesktop()
-+        if (getSystemService(PowerManager::class.java).isInteractive) cancelInput() else hideDesktop()
++        cancelInput()
          mascot?.pauseMotion()
-@@ -237,8 +237,16 @@
+@@ -237,8 +245,16 @@
          super.onNewIntent(i)
 -        val leavingParent = panel != null
 -        hideDesktop()
@@ -26,7 +49,22 @@
 +        }
 +        revealed=true
          goHome()
-@@ -399,6 +407,6 @@
+@@ -297,3 +313,3 @@
+         h.removeCallbacks(doze)
+-        if(visible && !dimmed && panel==null && !root.keepScreenOn){
++        if(visible && !dimmed && panel==null && !root.keepScreenOn && service?.asleep!=true && service?.restricted!=true){
+             val ms=(service?.prefs?.getInt("dimSeconds",30) ?: 30).coerceIn(10,300)*1000L
+@@ -307,2 +323,3 @@
+         if(!visible || dimmed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
++        if (service?.restricted==true || service?.asleep==true) return
+         h.removeCallbacks(doze)
+@@ -349,3 +366,4 @@
+             cancelInput()
+-            revealed=visible && !s.restricted && !s.asleep
++            revealed=true
++            s.takePlayerRequest()
+             clearDim()
+@@ -399,6 +417,6 @@
              panel!=null -> panel?.back()
 -            dimmed -> light()
 +            s?.restricted==true -> Unit
@@ -35,12 +73,12 @@
              !s?.chat.isNullOrEmpty() -> s?.endChat()
 -            lastScreen=="quiet" -> Unit
              page==Page.LEARNING && s?.firstShelf==null -> goHome()
-@@ -408,3 +416,3 @@
+@@ -408,3 +426,3 @@
              page!=Page.HOME -> goHome()
 -            intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
 +            else -> Unit
          }
-@@ -413,2 +421,7 @@
+@@ -413,2 +431,7 @@
          val s=service ?: return super.onKeyDown(k,e)
 +        if(k==KeyEvent.KEYCODE_HOME) {
 +            if(e.repeatCount==0) returnToDesktop()
@@ -48,6 +86,145 @@
 +        }
 +        if(k==KeyEvent.KEYCODE_BACK) cancelInput()
          if(s.restricted)return super.onKeyDown(k,e)
+@@ -419,2 +442,8 @@
+             if(e.repeatCount!=0)return true
++            if(revealed && !dimmed) {
++                cancelInput()
++                inlineVoice=D10Screens.supportsVoice(lastScreen)
++                if (s.asleep) activate(true) else s.beginChat()
++                return true
++            }
+             if(input.press(k,e.eventTime)) {
+@@ -423,3 +452,2 @@
+                 h.removeCallbacks(singleTalk)
+-                revealed=false
+                 clearDim()
+@@ -431,11 +459,3 @@
+         if (action=="talk") {
+-            if (e.repeatCount != 0) return true
+-            // With the overlay disabled one press navigates, never starts capture.
+-            cancelInput()
+-            clearDim()
+-            if (s.asleep) activate(true)
+-            if (s.chat.isNotEmpty() || s.learning != null || s.cloudStory) s.endChat()
+-            if (s.story != null) s.pause()
+-            s.takePlayerRequest()
+-            goHome()
++            if (e.repeatCount == 0) returnToDesktop()
+             return true
+@@ -463,7 +483,3 @@
+         if(!visible || root.width<1 || root.height<1 || panel!=null)return
+-        if(s.chat.isEmpty() && s.takeHomeRequest()){
+-            previousList=null
+-            fromQueue=false
+-            page=Page.HOME
+-        }else if(s.chat.isEmpty() && s.takePlayerRequest()){
++        if(s.chat.isEmpty() && s.takePlayerRequest()){
+             previousList=null
+@@ -477,15 +493,10 @@
+                 category==LibraryPage.RECOMMENDED && !s.access.kids)) page=Page.HOME
+-        val mode=when{
+-            dimmed->"dark"
+-            s.restricted->"rest"
+-            s.asleep->"sleep"
+-            !revealed && s.prefs.getBoolean("quietScreen",true)->"quiet"
+-            s.story!=null->"story"
+-            s.learning!=null->"lesson"
+-            s.cloudStory->"narration"
+-            s.chat.isNotEmpty()->"chat"
+-            else->page.name
+-        }
++        if (s.chat.isEmpty()) inlineVoice=false
++        if (lastScreen=="rest" || lastScreen=="sleep") scheduleDim()
++        val mode=D10Screens.resolve(page.name, s.restricted, s.asleep, dimmed || !revealed,
++            s.prefs.getBoolean("quietScreen",true), s.story!=null, s.learning!=null, s.cloudStory,
++            s.chat.isNotEmpty(), inlineVoice)
+         barsOnBlack(mode=="quiet" || mode=="dark")
+-        val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
++        val inPlace=inlineVoice && s.chat.isNotEmpty() && D10Screens.supportsVoice(mode)
++        val keep=inPlace || mode=="chat" || mode=="story"
+         if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
+@@ -495,2 +506,21 @@
+         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
++        if (inPlace && mode==lastScreen && root.childCount>0) {
++            val current=root.getChildAt(root.childCount-1)
++            val badge=current.findViewWithTag<TextView>("d10-voice")
++            if (badge!=null) {
++                badge.text=when {
++                    s.speaking -> "芽芽在说话"
++                    s.thinking -> "想一想…"
++                    s.capturing && s.following -> "可以接着说"
++                    s.capturing || s.handingOff -> "我在听"
++                    else -> s.chat.take(14)
++                }
++                current.findViewWithTag<BudView>(BudView.TAG)?.display(when {
++                    s.speaking -> net.appsvc.bud.ui.child.BudMotion.Mood.TALK
++                    s.thinking -> net.appsvc.bud.ui.child.BudMotion.Mood.THINK
++                    else -> net.appsvc.bud.ui.child.BudMotion.Mood.LISTEN
++                })
++                return
++            }
++        }
+         if ((mode=="sleep" || mode=="rest") && lastScreen==mode && root.childCount>0 &&
+--- a/android/src/net/appsvc/bud/Session.kt
++++ b/android/src/net/appsvc/bud/Session.kt
+@@ -265,3 +265,3 @@
+         if (device.id == "d10") {
+-            if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
++            // Absence means enabled. Preserve an explicit choice.
+             clearKwsTrials()
+@@ -623,3 +623,2 @@
+         autoPlay=true
+-        pausedByVoice=false
+         if(!ready)return
+@@ -771,6 +770,3 @@
+     private var openPlayer=false
+-    private var openHome=false
+-    internal fun takeHomeRequest():Boolean=openHome.also{openHome=false}
+     private var acceptedInstruction=false
+-    private var pausedByVoice=false
+     private var followWhenReady:Long?=null
+@@ -940,3 +936,2 @@
+         acceptedInstruction=false
+-        openHome=false
+         openPlayer=false
+@@ -992,3 +987,2 @@
+         openPlayer=false
+-        openHome=false
+         cloudStory=true
+@@ -1025,6 +1019,4 @@
+         commands.begin()
+-        openHome=false
+         openPlayer=false
+         acceptedInstruction=false
+-        pausedByVoice=false
+         chat="我在听，你想听什么？"
+@@ -1109,3 +1101,2 @@
+         pause()
+-        pausedByVoice = true
+     }
+@@ -1167,4 +1158,3 @@
+         if(acceptedInstruction && chat.isNotEmpty() && !asleep){
+-            openHome=pausedByVoice && !playing && !autoPlay
+-            openPlayer=playing || autoPlay
++            openPlayer=(playing || autoPlay) && !snapshot.pending(version)
+         }
+@@ -1186,3 +1176,2 @@
+         if(snapshot.restore(version) && !asleep){
+-            if(wasChat && acceptedInstruction)openPlayer=true
+             resume()
+@@ -1193,3 +1182,3 @@
+         if(asleep)return
+-        asleep=true;playStart=PlayStart();openPlayer=false;openHome=false
++        asleep=true;playStart=PlayStart();openPlayer=false
+         updateTime(true)
+--- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
++++ b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
+@@ -128,3 +128,3 @@
+         space(dp(4))
+-        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark),WRAP_CONTENT,MATCH_PARENT)
++        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark).apply { tag="d10-voice" },WRAP_CONTENT,MATCH_PARENT)
+     }
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 @@ -509,2 +509,17 @@
@@ -68,3 +245,19 @@
 +            note("在家长中心开启息屏动画后生效。节能或减少动效时显示静态图案。")
 +        }
          note("选择首页")
+--- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
+@@ -38,4 +38,4 @@
+         note("点问题看说明，再点一次收起")
+-        question("为什么屏幕中间只有一团微光？",
+-            "这是黑屏听音。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，关闭后单按对话键直接进入首页，不会发起对话。")
++        question("为什么屏幕中间只有声点或微光球？",
++            "这是无操作到时后出现的黑屏听音。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，关闭后单按对话键直接进入首页，不会发起对话。")
+         question("第一次用，怎么给宝宝放儿歌？",
+--- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
+@@ -68,3 +68,3 @@
+             with(panel) { this@card.animationSwitch() }
+-            note("开启时显示黑屏听音微光，双击屏幕或连按两次对话键进入桌面。关闭后单按对话键直接回首页，不启动对话。")
++            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。关闭后单按对话键直接回首页，不启动对话。")
+             note("不会自动开麦或延长亮屏时间。系统锁屏时请先解锁。")

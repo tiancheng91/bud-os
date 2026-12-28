@@ -30,6 +30,9 @@ if [[ "$device" == d10 ]]; then
     git apply --directory=out/apk devices/d10-update/transcript.patch
     git apply --directory=out/apk devices/d10-update/unlock.patch
     git apply --directory=out/apk devices/d10-update/navigation.patch
+    cp devices/d10-update/D10Screens.kt "$o/android/src/net/appsvc/bud/"
+    kotlinc devices/d10-update/D10Screens.kt tests/D10ScreensTest.kt -include-runtime -d "$o/test-screens.jar"
+    java -jar "$o/test-screens.jar"
     cp devices/d10-update/orb.png "$o/assets/"
     src="$o/android/src"
     cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
