@@ -54,7 +54,7 @@ jobs:
       - name: 编译并校验调试包
         run: make apk
       - name: 使用固定调试签名
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v1.x') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           BUDOS_DEBUG_KEYSTORE_BASE64: ${{ secrets.BUDOS_DEBUG_KEYSTORE_BASE64 }}
         run: ./scripts/sign-ci.sh
