@@ -17,7 +17,7 @@
 
 ## 2. 用电脑蓝牙发送 APK 并安装
 
-这台 D10 上没找到能直接下载 APK 的内置浏览器。先在电脑上下载[正式版 r.apk](https://cdn.appsvc.net/apk/r.apk)。蓝牙传输较慢，有数据线时优先使用 [README 中的有线 ADB 安装方式](../README.md#安装到-d10)。
+这台 D10 上没找到能直接下载 APK 的内置浏览器。先在电脑上下载[正式版 r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk)。蓝牙传输较慢，有数据线时优先使用 [README 中的有线 ADB 安装方式](../README.md#安装到-d10)。
 
 1. Mac 与 D10 配对。按本次实测流程，Mac 打开蓝牙共享，D10 停留在「设置 → 蓝牙」并保持亮屏。
 2. 仅使用可信来源的安装包。若蓝牙文件交换拒收 APK，可将副本的后缀由 `.apk` 改为 `.txt`，用 Mac「蓝牙文件交换」发送，在 D10 确认接收。更名不改变文件内容。
@@ -92,8 +92,8 @@ adb logcat -v time AndroidRuntime:E ActivityManager:I WindowManager:I OpenGLRend
 
 | 渠道 | 编译开关 | 版本与变更来源 | CDN 清单 | 唯一 APK |
 | --- | --- | --- | --- | --- |
-| 测试版 | D10_TOUCH_DIAG=1 | devices/d10-update/test.json | apk/test.json | apk/d.apk |
-| 正式版 | D10_TOUCH_DIAG=0 | devices/d10-update/release.json | apk/release.json | apk/r.apk |
+| 测试版 | D10_TOUCH_DIAG=1 | devices/d10-update/test.json | apk/bud-os/test_d10.json | apk/bud-os/d_d10.apk |
+| 正式版 | D10_TOUCH_DIAG=0 | devices/d10-update/release.json | apk/bud-os/release_d10.json | apk/bud-os/r_d10.apk |
 
 ### 发布维护
 

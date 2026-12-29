@@ -8,7 +8,7 @@
 
 ## 安装到 D10
 
-**[下载正式版 r.apk](https://cdn.appsvc.net/apk/r.apk)** · [查看界面](#界面预览) · [首次使用](#首次使用) · [常见问题](#常见问题)
+**[下载正式版 r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk)** · [查看界面](#界面预览) · [首次使用](#首次使用) · [常见问题](#常见问题)
 
 本指南按 D10 1.1.7 编写。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装推荐在电脑上一键安装**，脚本会下载正式版。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
 
@@ -38,11 +38,11 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 - 已下载脚本时，运行 `bash install.sh test` 安装测试版，运行 `bash install.sh` 安装正式版。切换渠道需注意[版本号](#手动更新)。
 - 使用 macOS 12+ 或 Linux（需要 curl、unzip、Python 3 或 jq）。非 x86_64 的 Linux 电脑请提前安装 adb。
-- Windows 请下载并解压 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，把 [r.apk](https://cdn.appsvc.net/apk/r.apk) 放在 `adb.exe` 旁。在该目录打开 PowerShell，先执行第一行并在 D10 确认授权，设备状态为 `device` 后再执行第二行。
+- Windows 请下载并解压 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，把 [r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk) 放在 `adb.exe` 旁。在该目录打开 PowerShell，先执行第一行并在 D10 确认授权，设备状态为 `device` 后再执行第二行。
 
 ```powershell
 .\adb.exe devices -l
-.\adb.exe install -r r.apk
+.\adb.exe install -r r_d10.apk
 ```
 
 </details>
@@ -51,18 +51,18 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 | 渠道 | 最新安装包 |
 | --- | --- |
-| 正式版（日常使用） | [https://cdn.appsvc.net/apk/r.apk](https://cdn.appsvc.net/apk/r.apk) |
-| 测试版（体验新功能） | [https://cdn.appsvc.net/apk/d.apk](https://cdn.appsvc.net/apk/d.apk) |
+| 正式版（日常使用） | [https://cdn.appsvc.net/apk/bud-os/r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk) |
+| 测试版（体验新功能） | [https://cdn.appsvc.net/apk/bud-os/d_d10.apk](https://cdn.appsvc.net/apk/bud-os/d_d10.apk) |
 
 ### 蓝牙传包
 
-先在电脑上下载上方的正式版 `r.apk`，再通过蓝牙发送。**传输较慢，无需打开 USB 调试**。以下流程在 Mac 与 D10 上实测。
+先在电脑上下载上方的正式版 `r_d10.apk`，再通过蓝牙发送。**传输较慢，无需打开 USB 调试**。以下流程在 Mac 与 D10 上实测。
 
 1. 在 D10 原生「设置 → 蓝牙」中打开蓝牙，与电脑配对。传输时让 D10 停留在蓝牙页面并保持亮屏。
-2. 在电脑上复制一份 `r.apk`，把副本改名为 `r.txt`，避免蓝牙拒收 APK。只改扩展名，保留原文件内容。
-3. Mac 打开「蓝牙共享」，用「蓝牙文件交换」选择 `r.txt`，发送到已配对的 D10。在 D10 上确认接收，等待传输完成。
-4. 在 D10 上从原生 **设置 → 存储 → 文件** 进入 `bluetooth` 文件夹，把 `r.txt` 改回 `r.apk`。确认文件名末尾没有多余的 `.txt`。
-5. 点开 `r.apk` 安装。若提示需要授权，临时允许当前文件管理器安装未知应用，装好后关闭授权。
+2. 在电脑上复制一份 `r_d10.apk`，把副本改名为 `r_d10.txt`，避免蓝牙拒收 APK。只改扩展名，保留原文件内容。
+3. Mac 打开「蓝牙共享」，用「蓝牙文件交换」选择 `r_d10.txt`，发送到已配对的 D10。在 D10 上确认接收，等待传输完成。
+4. 在 D10 上从原生 **设置 → 存储 → 文件** 进入 `bluetooth` 文件夹，把 `r_d10.txt` 改回 `r_d10.apk`。确认文件名末尾没有多余的 `.txt`。
+5. 点开 `r_d10.apk` 安装。若提示需要授权，临时允许当前文件管理器安装未知应用，装好后关闭授权。
 
 之后可直接在芽芽「家长中心 → 版本更新」手动检查更新，无需每次都用蓝牙传包。
 
@@ -128,7 +128,9 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/bud-os/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
 
-两个渠道共用包名和签名，能否覆盖安装取决于内部版本号 `versionCode`。例如正式版 1.1.6 为 44，测试版 1.1.6-test.41 为 43，已装正式版要等测试版超过 44 才能通过更新切过去。可查看[正式版清单](https://cdn.appsvc.net/apk/release.json)和[测试版清单](https://cdn.appsvc.net/apk/test.json)中的版本、更新说明及 SHA-256。
+旧 D10 正式版用户先升级到 1.1.7，之后自动使用新目录。旧测试版用户可先切到正式渠道完成迁移。
+
+两个渠道共用包名和签名，能否覆盖安装取决于内部版本号 `versionCode`。例如正式版 1.1.6 为 44，测试版 1.1.6-test.41 为 43，已装正式版要等测试版超过 44 才能通过更新切过去。可查看[正式版清单](https://cdn.appsvc.net/apk/bud-os/release_d10.json)和[测试版清单](https://cdn.appsvc.net/apk/bud-os/test_d10.json)中的版本、更新说明及 SHA-256。
 
 > 从 test.35 或更早版本升级会清空旧问答明细。卸载应用也会删除应用私有数据，遇到更新失败请先核对版本和签名。
 

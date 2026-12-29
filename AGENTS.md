@@ -15,14 +15,14 @@
 
 ## 发布测试版
 
-从已验证的 `v1.x` 提交发布，仅更新 CDN 的 `apk/d.apk` 和 `apk/test.json`。不更新正式渠道，不同步 `main`，不打正式标签，不创建 GitHub Release。
+从已验证的 `v1.x` 提交发布，仅更新 CDN 的 `apk/bud-os/d_d10.apk` 和 `apk/bud-os/test_d10.json`。不更新正式渠道，不同步 `main`，不打正式标签，不创建 GitHub Release。
 
 ## 发布正式版
 
 1. 确认目标提交已通过验证，版本标签尚未使用。重新获取远端引用，确认 `origin/main` 是目标提交的祖先。将 `main` 快进到**已验证的 SHA**，不要顺带发布之后的开发提交。若分支分叉，先在 `v1.x` 整合差异并重新验证。
 2. 核对远端 `main` 后，在同一 SHA 上创建并推送附注标签 `v<versionName>`，例如 `v1.2.0`。保留 `v1.x` 继续开发。重试时如标签已存在，核对它指向的提交，任何不一致都先停止并报告。
 3. 基于该标签创建 **GitHub Release**，标题使用 `BudOS v<versionName>`。写明主要变化、适用设备、升级注意事项及验证范围。每个正式 Release 同时保留 D10 和通用手机版两个正式安装包，分别命名为 `BudOS-<版本>-d10.apk` 和 `BudOS-<版本>-generic.apk`，附包含两个文件的 `SHA256SUMS`。发布前分别验证实际机型配置、版本号和签名。通用版来自同一提交的 generic 构建，不能用 D10 包改名代替。发布为正式版本并设为 Latest，保留历史正式版本。Actions 临时构建产物不能代替 Release 附件。
-4. 将 **GitHub Release 中同一个已签名 D10 APK** 发布到 CDN 的 `apk/r.apk`，更新 `apk/release.json`。禁止为两个平台分别重打包。正式版单独发布时保留测试渠道原样。
+4. 将 **GitHub Release 中同一个已签名 D10 APK** 发布到 CDN 的 `apk/bud-os/r_d10.apk`，更新 `apk/bud-os/release_d10.json`。禁止为两个平台分别重打包。正式版单独发布时保留测试渠道原样。
 5. 核对 `main`、标签与发布提交一致，验证 GitHub Release 可公开下载，两份附件的 SHA-256 与校验文件一致，已上线 CDN 的各机型与各自清单分别一致。报告版本、提交、标签、Release 链接和 CDN 地址。若部分发布失败，说明已完成和待补步骤，沿用同一提交与产物补齐，避免重复发版。
 
 ## CDN 与应用内更新
@@ -35,9 +35,11 @@ D10 路径如下。
 
 | 渠道 | 更新清单 | APK |
 | --- | --- | --- |
-| 正式 | [release.json](https://cdn.appsvc.net/apk/release.json) | [r.apk](https://cdn.appsvc.net/apk/r.apk) |
-| 测试 | [test.json](https://cdn.appsvc.net/apk/test.json) | [d.apk](https://cdn.appsvc.net/apk/d.apk) |
+| 正式 | [release_d10.json](https://cdn.appsvc.net/apk/bud-os/release_d10.json) | [r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk) |
+| 测试 | [test_d10.json](https://cdn.appsvc.net/apk/bud-os/test_d10.json) | [d_d10.apk](https://cdn.appsvc.net/apk/bud-os/d_d10.apk) |
 
 - CDN 每个渠道只保留最新包和清单。先上传 APK 并验证 CDN 回读，再更新清单。刷新对应缓存，确认固定地址返回新文件。
 - 发布清单以仓库中的渠道 JSON 为基础，补齐 `device`、`package`、`channel`、`available`、`size` 和 `sha256`。保留客户端的清单请求时间戳、按 `versionCode` 判断升级及下载完整性校验。
 - 发布后通过公开 CDN 地址重新获取清单和 APK，核对渠道、版本、字节数、SHA-256 和本地签名产物。修复已发布版本时递增版本号，使用新标签。
+
+旧 D10 根路径 `apk/r.apk` 和 `apk/release.json` 固定在 1.1.7 作为迁移入口。后续只更新 `apk/bud-os/` 下的文件，通用版省略后缀，D10 加 _d10 后缀。

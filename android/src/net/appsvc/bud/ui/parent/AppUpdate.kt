@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 import java.util.zip.ZipFile
 import javax.net.ssl.HttpsURLConnection
 
-private const val CDN="https://cdn.appsvc.net/apk/"
+private const val CDN="https://cdn.appsvc.net/apk/bud-os/"
 private const val MIME="application/vnd.android.package-archive"
 private const val AUTH="net.appsvc.bud.updates"
 private const val MAX=96L*1024*1024
@@ -62,15 +62,11 @@ internal class AppUpdate(home:Home,private val panel:ParentPanel,private val dev
     private val prefs=home.getSharedPreferences("bud",0)
     private val phone=deviceId=="generic"
     private val deviceLabel=if(phone)"手机通用版" else "D10"
-    private val base=when(deviceId){
-        "generic" -> CDN+"bud-os/"
-        "d10" -> CDN
-        else -> error("不支持的设备")
-    }
+    init { require(deviceId=="d10" || phone) }
     private val titles=listOf("正式版","测试版")
     private var channel=if(phone) 0 else prefs.getInt("update.channel",if(local.versionName.orEmpty().contains("-test"))1 else 0).coerceIn(0,1)
     private val key get()=if(channel==1)"test" else "release"
-    private val apk get()=if(channel==1)"d.apk" else "r.apk"
+    private val apk get()=if(phone)"r.apk" else if(channel==1)"d_d10.apk" else "r_d10.apk"
     private var offer:BuildInfo?=null
     private var ready:File?=null
     private var busy=false
@@ -160,7 +156,7 @@ internal class AppUpdate(home:Home,private val panel:ParentPanel,private val dev
         }
     }
     private fun get(id:Int,path:String,limit:Long,write:(ByteArray,Int,Long)->Unit){
-        val conn=URL(base+path).openConnection() as HttpsURLConnection
+        val conn=URL(CDN+path).openConnection() as HttpsURLConnection
         try{
             conn.connectTimeout=10000;conn.readTimeout=20000
             conn.instanceFollowRedirects=false;conn.useCaches=false
@@ -183,10 +179,11 @@ internal class AppUpdate(home:Home,private val panel:ParentPanel,private val dev
     }
     private fun checkNow(){
         val tag=key
+        val manifest=if(phone)"release.json" else "${tag}_d10.json"
         offer=null;ready=null
         start("正在检查更新…"){id->
             val buf=ByteArrayOutputStream()
-            get(id,"$tag.json?t=${System.currentTimeMillis()}",65536){bytes,n,_->buf.write(bytes,0,n)}
+            get(id,"$manifest?t=${System.currentTimeMillis()}",65536){bytes,n,_->buf.write(bytes,0,n)}
             val j=JSONObject(buf.toString("UTF-8"))
             if(j.getString("channel")!=tag||j.getString("device")!=deviceId||j.getString("package")!=home.packageName)
                 throw Problem("更新渠道或机型不匹配。")

@@ -4,8 +4,8 @@ set -euo pipefail
 umask 077
 die() { echo "安装中止：$*" >&2; exit 1; }
 case "$#:${1:-}" in
-    0:|1:release) channel=release; apk=r.apk ;;
-    1:test) channel=test; apk=d.apk ;;
+    0:|1:release) channel=release; apk=r_d10.apk ;;
+    1:test) channel=test; apk=d_d10.apk ;;
     *) die "用法：bash install.sh [release|test]" ;;
 esac
 case "$(uname -s)" in
@@ -65,9 +65,9 @@ if ! grep -Ei '^\[ro\.(product\.(board|device|model|name)|build\.product)\]: \[(
     read -r answer </dev/tty && [[ "$answer" == D10 ]] || die "未确认设备。"
 fi
 
-base=https://cdn.appsvc.net/apk
+base=https://cdn.appsvc.net/apk/bud-os
 manifest="$tmp/version.json"
-fetch "$base/$channel.json?t=$(date +%s)" "$manifest"
+fetch "$base/${channel}_d10.json?t=$(date +%s)" "$manifest"
 field() {
     if [[ "$platform" == darwin ]]; then
         /usr/bin/plutil -extract "$1" raw -o - "$manifest"
