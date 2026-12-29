@@ -6,7 +6,7 @@
 
 **[下载正式版 r.apk](https://cdn.appsvc.net/apk/r.apk)** · [查看界面](#界面预览) · [首次使用](#首次使用) · [常见问题](#常见问题)
 
-本指南按 D10 1.1.6 编写。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装请用电脑下载**，推荐有线 ADB。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
+本指南按 D10 1.1.6 编写。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装推荐在电脑上一键安装**，脚本会下载正式版。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
 
 ### 1. 打开原生设置，启用 USB 调试
 
@@ -14,43 +14,45 @@
 
 1. 在 D10 自带的设置里打开 **关于本机**。连续点 **SN 号 3 次**，紧接着点 **版本号 1 次**。
 2. 弹出验证框后输入 `jxw@2024` 并确认。进入 Android 原生设置后，前两步就完成了。
-3. **仅有线 ADB 安装需要以下两步**，使用蓝牙可跳到第 2 节。在原生 **设置 → 系统 → 关于设备** 中，连续点 **版本号 7 次**，直到提示已进入开发者模式。
+3. **仅有线 ADB 安装需要以下两步**，使用蓝牙可跳到[蓝牙传包](#蓝牙传包)。在原生 **设置 → 系统 → 关于设备** 中，连续点 **版本号 7 次**，直到提示已进入开发者模式。
 4. 返回 **系统 → 开发者选项**，打开总开关和 **USB 调试**，确认提示。等接上电脑后，还要在 D10 上允许这台电脑调试。
 
-### 2. 从 CDN 下载安装包
+### 2. 用数据线一键安装
 
-| 渠道 | 下载地址 | 适合谁 |
-| --- | --- | --- |
-| 正式版 | [https://cdn.appsvc.net/apk/r.apk](https://cdn.appsvc.net/apk/r.apk) | 日常使用，首次安装选这个 |
-| 测试版 | [https://cdn.appsvc.net/apk/d.apk](https://cdn.appsvc.net/apk/d.apk) | 想试新功能或查看诊断信息 |
+用 **USB-A 转 Type-C 数据线** 连接电脑，只接一台 D10。Mac 可用带 USB-A 口的扩展坞，部分 D10 用双头 USB-C 线无法连接。
 
-每个地址只保留该渠道最新包。在电脑上下载正式版 `r.apk`，然后任选一种方式安装。
-
-### 3. 用数据线和 ADB 安装
-
-1. 在电脑下载并解压 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)。把 `r.apk` 放进解压后的 `platform-tools` 文件夹，和 `adb` 或 `adb.exe` 放在一起。
-2. 用支持数据传输的 **USB-A 转 Type-C 线** 连接 D10。Mac 只有 USB-C 口时可接带 USB-A 口的扩展坞。部分 D10 用双头 USB-C 线无法充电或连接。
-3. 在该文件夹打开终端。先运行第一行，解锁 D10，在弹窗中允许这台电脑调试。再运行第一行，看到序列号旁显示 `device` 后，执行第二行。
-
-**macOS / Linux**
+**macOS / Linux** 打开终端，复制下面一行运行。保持 D10 解锁，弹出「允许 USB 调试」时点允许。
 
 ```sh
-./adb devices -l
-./adb install -r r.apk
+curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh -o install.sh && bash install.sh
 ```
 
-**Windows PowerShell**
+[安装脚本](install.sh) 优先使用本机 ADB，找不到时自动下载 [Google 官方 Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 到 `~/.cache/budos`。脚本从 CDN 获取最新正式版，核对文件大小和 SHA-256 后覆盖安装。看到「安装成功」即可打开芽芽，之后可以关闭 USB 调试。
+
+<details>
+<summary>测试版、系统要求和 Windows 手动安装</summary>
+
+- 已下载脚本时，运行 `bash install.sh test` 安装测试版，运行 `bash install.sh` 安装正式版。切换渠道需注意[版本号](#手动更新)。
+- 使用 macOS 12+ 或 Linux（需要 curl、unzip、Python 3 或 jq）。非 x86_64 的 Linux 电脑请提前安装 adb。
+- Windows 请下载并解压 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，把 [r.apk](https://cdn.appsvc.net/apk/r.apk) 放在 `adb.exe` 旁。在该目录打开 PowerShell，先执行第一行并在 D10 确认授权，设备状态为 `device` 后再执行第二行。
 
 ```powershell
 .\adb.exe devices -l
 .\adb.exe install -r r.apk
 ```
 
-出现 `Success` 后，从应用列表打开「芽芽」。测试版把命令中的 `r.apk` 换成 `d.apk`。安装完成后可以关闭 USB 调试。若找不到应用图标，可在断开前用 `./adb shell am start -n net.appsvc.bud/.Home` 启动，Windows 请将 `./adb` 换成 `.\adb.exe`。
+</details>
+
+### 手动下载
+
+| 渠道 | 最新安装包 |
+| --- | --- |
+| 正式版（日常使用） | [https://cdn.appsvc.net/apk/r.apk](https://cdn.appsvc.net/apk/r.apk) |
+| 测试版（体验新功能） | [https://cdn.appsvc.net/apk/d.apk](https://cdn.appsvc.net/apk/d.apk) |
 
 ### 蓝牙传包
 
-没有合适的数据线时，可用电脑蓝牙发送安装包。**传输较慢，无需打开 USB 调试**。以下流程在 Mac 与 D10 上实测。
+先在电脑上下载上方的正式版 `r.apk`，再通过蓝牙发送。**传输较慢，无需打开 USB 调试**。以下流程在 Mac 与 D10 上实测。
 
 1. 在 D10 原生「设置 → 蓝牙」中打开蓝牙，与电脑配对。传输时让 D10 停留在蓝牙页面并保持亮屏。
 2. 在电脑上复制一份 `r.apk`，把副本改名为 `r.txt`，避免蓝牙拒收 APK。只改扩展名，保留原文件内容。
