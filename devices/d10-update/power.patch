@@ -1,5 +1,5 @@
 diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
-index 3c87b5c..d6a4067 100644
+index 3c87b5c..049080d 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
 @@ -63,3 +63,3 @@ class Home : Activity(), ServiceConnection {
@@ -47,13 +47,18 @@ index 3c87b5c..d6a4067 100644
          h.removeCallbacks(doze)
 +        clearDim()
          stopPage()
+@@ -663,3 +678,3 @@ class Home : Activity(), ServiceConnection {
+                 cancelInput()
+-                inlineVoice=D10Screens.supportsVoice(lastScreen)
++                inlineVoice=false
+                 if (s.asleep) activate(true) else s.beginChat()
 @@ -678,3 +693,11 @@ class Home : Activity(), ServiceConnection {
          if (action=="talk") {
 -            if (e.repeatCount == 0) returnToDesktop()
 +            if (e.repeatCount == 0) {
-+                if (s.playing || s.buttonPlayback) {
++                if ((revealed && !dimmed && !s.asleep) || s.playing || s.buttonPlayback) {
 +                    cancelInput()
-+                    inlineVoice = D10Screens.supportsVoice(page.name)
++                    inlineVoice = false
 +                    revealed = true
 +                    clearDim()
 +                    s.beginChat()
@@ -75,11 +80,6 @@ index 3c87b5c..d6a4067 100644
 +            scheduleDim()
 +        }
          if(s.chat.isEmpty() && s.takePlayerRequest()){
-@@ -712,3 +744,3 @@ class Home : Activity(), ServiceConnection {
-                 category==LibraryPage.RECOMMENDED && !s.access.kids)) page=Page.HOME
--        if (s.chat.isEmpty()) inlineVoice=false
-+        if (s.chat.isEmpty() && !s.micStarting) inlineVoice=false
-         if (lastScreen=="rest" || lastScreen=="sleep") scheduleDim()
 @@ -720,2 +752,7 @@ class Home : Activity(), ServiceConnection {
          val mode = timedScreen(requested, voice)
 +        if (mode == "rest" && lastScreen != "rest") restInteraction()
@@ -94,7 +94,7 @@ index 3c87b5c..d6a4067 100644
 +            lastScreen in listOf("HOME","PLAYER","chat") && !s.systemSaver && !s.prefs.getBoolean("reduceMotion",false) &&
              s.prefs.getString("powerMode","normal")!="eco" && !getSystemService(PowerManager::class.java).isPowerSaveMode
 diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
-index d7803b5..d3a5a59 100644
+index d7803b5..b78a463 100644
 --- a/android/src/net/appsvc/bud/Session.kt
 +++ b/android/src/net/appsvc/bud/Session.kt
 @@ -100,3 +100,4 @@ class Session: Service() {
@@ -103,11 +103,13 @@ index d7803b5..d3a5a59 100644
 +    private fun applyWindow(scheduled: Boolean, at: Long?) {
 +        val blocked = scheduled || batteryGuard
          h.removeCallbacks(boundary)
-@@ -124,7 +125,13 @@ class Session: Service() {
+@@ -124,7 +125,15 @@ class Session: Service() {
      val autoSleep get() = !prefs.contains("idleMinutes")
 +    var batteryGuard = false
 +        private set
 +    var systemSaver = false
++        private set
++    var warningPercent: Int? = null
 +        private set
 +    private var lowBattery = false
      val idleMinutes get() = sleepMinutes(
@@ -119,25 +121,28 @@ index d7803b5..d3a5a59 100644
 -    val sleepLabel get() = if (autoSleep) "待机 5 分钟 · 播放 15 分钟" else "空闲 $idleMinutes 分钟"
 +    val sleepLabel get() = if (autoSleep && (lowBattery || systemSaver)) "节能待机 2 分钟 · 播放 15 分钟" else if (autoSleep) "待机 5 分钟 · 播放 15 分钟" else "空闲 $idleMinutes 分钟"
      fun restoreAutoSleep() {
-@@ -182,3 +189,3 @@ class Session: Service() {
+@@ -182,3 +191,3 @@ class Session: Service() {
              checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED
 -        if(!allowed && ear!=null)microphone(false)
 +        if (!allowed && ear != null) microphone(false)
          else if(allowed && visible && !asleep && ear==null)microphone(true)
-@@ -220,2 +227,21 @@ class Session: Service() {
+@@ -220,2 +229,24 @@ class Session: Service() {
          override fun onReceive(context:Context,intent:Intent) {
 +            if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
-+                val low = lowUnplugged(intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
-+                    intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
-+                    intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1))
-+                val guard = criticalBattery(intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
-+                    intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
-+                    intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1), batteryGuard)
++                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
++                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
++                val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
++                val low = lowUnplugged(level, scale, plugged)
++                val guard = criticalBattery(level, scale, plugged, batteryGuard)
++                val percent = if (low) (level * 100L / scale).toInt() else null
++                val changed = warningPercent != percent
++                warningPercent = percent
 +                if (guard != batteryGuard) {
 +                    batteryGuard = guard
 +                    AccessSchedule.reconcile(this@Session)
 +                    refresh?.invoke()
 +                }
++                if (changed) refresh?.invoke()
 +                if (lowBattery == low) return
 +                lowBattery = low
 +            }
@@ -146,20 +151,20 @@ index d7803b5..d3a5a59 100644
 +                refresh?.invoke()
 +            }
              if(intent.action==Intent.ACTION_SCREEN_OFF){
-@@ -310,2 +336,3 @@ class Session: Service() {
+@@ -310,2 +341,3 @@ class Session: Service() {
          },h)
 +        systemSaver = getSystemService(PowerManager::class.java).isPowerSaveMode
          BootTrace.mark("18  供电状态")
-@@ -314,2 +341,4 @@ class Session: Service() {
+@@ -314,2 +346,4 @@ class Session: Service() {
          registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF).apply{
 +            addAction(Intent.ACTION_BATTERY_CHANGED)
 +            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
              addAction(Intent.ACTION_POWER_CONNECTED)
-@@ -518,2 +547,3 @@ class Session: Service() {
+@@ -518,2 +552,3 @@ class Session: Service() {
      internal fun parentPanelVisible(visible: Boolean) {
 +        if (visible) manualStart = false
          inParentPanel = visible
-@@ -530,3 +560,29 @@ class Session: Service() {
+@@ -530,3 +565,29 @@ class Session: Service() {
      }
 +    private var manualStart = false
 +    private var parked = false
@@ -189,17 +194,17 @@ index d7803b5..d3a5a59 100644
 +            if (!disposed && !asleep && !restricted && ear == null) syncMic()
 +        }
          val source = ear ?: return
-@@ -746,3 +802,4 @@ class Session: Service() {
+@@ -746,3 +807,4 @@ class Session: Service() {
          if(!enable){
 -            generation++;ear?.close();ear=null;listening=false
 +            parked = false
 +            closeRecorder()
              if (asleep || (!cloudStory && learning==null)) endChat()
-@@ -751,2 +808,3 @@ class Session: Service() {
+@@ -751,2 +813,3 @@ class Session: Service() {
          if(ear!=null||asleep||timerMuted||dark && screenMicOnly)return
 +        if (shouldPark) { parked = true; return }
          val tag=++generation
-@@ -761,2 +819,13 @@ class Session: Service() {
+@@ -761,2 +824,13 @@ class Session: Service() {
                      listening=true
 +                    if (manualStart) {
 +                        try {
@@ -213,16 +218,16 @@ index d7803b5..d3a5a59 100644
 +                        return@postMic
 +                    }
                      if (thinking || speaking || phase==Phase.NOTICE) ear?.interruptible(turn)
-@@ -798,3 +867,3 @@ class Session: Service() {
+@@ -798,3 +872,3 @@ class Session: Service() {
          runCatching{promote();recorder.execute{source.run()}}.onFailure{
 -            ear=null;status="无法启动麦克风";promote()
 +            closeRecorder();status="无法启动麦克风";promote()
          }
-@@ -976,2 +1045,3 @@ class Session: Service() {
+@@ -976,2 +1050,3 @@ class Session: Service() {
          learning=run
 +        updateWakePolicy()
          if (audio && runCatching { promote() }.isFailure) {
-@@ -1039,3 +1109,14 @@ class Session: Service() {
+@@ -1039,3 +1114,14 @@ class Session: Service() {
          if (Reminders.signaling) return
 -        if(asleep || inParentPanel)return
 +        if(asleep || inParentPanel || restricted)return
@@ -238,6 +243,41 @@ index d7803b5..d3a5a59 100644
 +            return
 +        }
          if(cloudStory || learning!=null){if(canInterrupt)interruptChat() else endChat();return}
+diff --git a/android/src/net/appsvc/bud/ui/child/BudView.kt b/android/src/net/appsvc/bud/ui/child/BudView.kt
+index 805e7b7..530491c 100644
+--- a/android/src/net/appsvc/bud/ui/child/BudView.kt
++++ b/android/src/net/appsvc/bud/ui/child/BudView.kt
+@@ -22,2 +22,3 @@ internal class BudView(
+     private val motion: Boolean,
++    private val low: Boolean = false,
+     private val voice: () -> Float = { 0f }
+@@ -147,3 +148,4 @@ internal class BudView(
+         c.save()
+-        c.rotate(pose.leaf,128f,51f)
++        if (low) c.scale(1f,.76f,128f,51f)
++        c.rotate(if (low) 28f else pose.leaf,128f,51f)
+         leaves.draw(c)
+@@ -171,2 +173,20 @@ internal class BudView(
+         if (sleeping) night?.blanket(c, pose.tuck, pose.breath)
++        if (low) {
++            // A tilted battery sticker above the left ear. No animation clock.
++            c.save()
++            c.rotate(-14f,43f,35f)
++            paint.style = Paint.Style.FILL
++            paint.color = 0xfffff6dc.toInt()
++            c.drawRoundRect(9f,13f,79f,56f,12f,12f,paint)
++            paint.color = 0xff653c39.toInt()
++            c.drawRoundRect(14f,18f,66f,51f,8f,8f,paint)
++            c.drawRoundRect(63f,27f,74f,42f,4f,4f,paint)
++            paint.color = 0xfffff6dc.toInt()
++            c.drawRoundRect(18f,22f,62f,47f,5f,5f,paint)
++            paint.color = 0xffef623c.toInt()
++            c.drawRoundRect(21f,25f,31f,44f,3f,3f,paint)
++            c.drawLine(44f,28f,44f,35f,paint.apply { strokeWidth = 4f })
++            c.drawCircle(44f,41f,2.2f,paint)
++            c.restore()
++        }
+         c.restore()
 diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
 index bcd4cd9..31a8cb4 100644
 --- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
@@ -255,6 +295,39 @@ index bcd4cd9..31a8cb4 100644
              session.micStarting -> "麦克风准备中"
 +            session.buttonPlayback && session.prefs.getBoolean("mic",false) -> "播放中 · 按 A 键说话"
              !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
+diff --git a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
+index f9ba408..f4ccc19 100644
+--- a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
++++ b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
+@@ -96,3 +96,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
+             status(if(online)R.drawable.u_wifi else R.drawable.u_offline, if(online)"已联网" else "离线")
+-            if(cap in 0..100){
++            val warning = session.warningPercent
++            if (warning != null) {
++                space(dp(6))
++                put(label("低电量 $warning%",if(small)13 else 15,"#9D361E"),WRAP_CONTENT,MATCH_PARENT)
++            } else if(cap in 0..100){
+                 space(dp(6))
+@@ -137,3 +141,3 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
+         val available=(heroHeight-head-pill).coerceAtLeast(1)
+-        val mascot=BudView(home,motion).apply {
++        val mascot=BudView(home,motion,session.warningPercent != null).apply {
+             display(when {
+diff --git a/android/src/net/appsvc/bud/ui/child/PlayerPage.kt b/android/src/net/appsvc/bud/ui/child/PlayerPage.kt
+index f85e503..61d539a 100644
+--- a/android/src/net/appsvc/bud/ui/child/PlayerPage.kt
++++ b/android/src/net/appsvc/bud/ui/child/PlayerPage.kt
+@@ -43,3 +43,4 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
+         if(animateHeart)heart.pop()
+-        val title=if(session.playing)"正在播放" else "已暂停"
++        val title=(if(session.playing)"正在播放" else "已暂停") +
++            (session.warningPercent?.let { " · 低电量 $it%" } ?: "")
+         put(header(title,home::back,heart,night,wakeStatus(dark=true)),MATCH_PARENT,viewport.header)
+@@ -59,3 +60,3 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
+             },side,side)
+-            layer(BudView(home,motion).apply {
++            layer(BudView(home,motion,session.warningPercent != null).apply {
+                 if(session.playing)display(BudMotion.Mood.MUSIC)
 diff --git a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
 index 991f2c3..1ae5162 100644
 --- a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
@@ -265,9 +338,14 @@ index 991f2c3..1ae5162 100644
 +    private val muted = session.systemSaver || session.prefs.getBoolean("reduceMotion",false) ||
          session.prefs.getString("powerMode","normal")=="eco"
 diff --git a/android/src/net/appsvc/bud/ui/child/SleepPage.kt b/android/src/net/appsvc/bud/ui/child/SleepPage.kt
-index ab938ff..2f52d4b 100644
+index ab938ff..d0e9c51 100644
 --- a/android/src/net/appsvc/bud/ui/child/SleepPage.kt
 +++ b/android/src/net/appsvc/bud/ui/child/SleepPage.kt
+@@ -19,3 +19,3 @@ internal class SleepPage(home: Home, s: Session, v: Viewport) : ChildViews(home,
+         pad(gap,gap)
+-        val image = BudView(home,motion).apply { display(BudMotion.Mood.SLEEP) }
++        val image = BudView(home,motion,session.warningPercent != null).apply { display(BudMotion.Mood.SLEEP) }
+         val info = line().apply {
 @@ -23,5 +23,5 @@ internal class SleepPage(home: Home, s: Session, v: Viewport) : ChildViews(home,
              if (rest) {
 -                put(label("芽芽睡着啦",if(small) 21 else 26,"#ffedbe"))
@@ -289,14 +367,23 @@ index 3157c36..f46a62b 100644
 +                }
 +                note("休息页无操作 10 秒后调暗，触摸或进入家长中心恢复。只影响芽芽窗口。")
              }
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
+index b353a49..7e50594 100644
+--- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
+@@ -39,3 +39,3 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
+         question("为什么屏幕中间只有声点或微光球？",
+-            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，关闭后单按对话键直接进入首页，不会发起对话。")
++            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，正常亮屏时单按 A 键进入对话页，唤醒词留在主页或播放页。")
+         question("第一次用，怎么给宝宝放儿歌？",
 diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-index 6e7133f..5871103 100644
+index 6e7133f..a303e72 100644
 --- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
 @@ -68,5 +68,6 @@ internal class PowerSettings(
              with(panel) { this@card.animationSwitch() }
 -            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。关闭后单按对话键直接回首页，不启动对话。")
-+            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。关闭动画后，空闲时单按 A 键回首页，音乐播放中单按 A 键说话。")
++            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。正常亮屏时单按 A 键进对话页，说“你好芽芽”留在主页或播放页。")
              note("暗屏后仍可唤醒时，聆听和回答会显示动画。系统熄屏后能否亮屏取决于设备。")
          }
 +        note("系统省电时减少动效，空闲最多 15 秒暗屏。自动待机缩至 2 分钟。未接电且电量 ≤5% 时停播、关麦，接电解除。")
