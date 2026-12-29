@@ -244,31 +244,102 @@ index d7803b5..b78a463 100644
 +        }
          if(cloudStory || learning!=null){if(canInterrupt)interruptChat() else endChat();return}
 diff --git a/android/src/net/appsvc/bud/ui/child/BudMotion.kt b/android/src/net/appsvc/bud/ui/child/BudMotion.kt
-index d283ad8..4d307e9 100644
+index d283ad8..67dd126 100644
 --- a/android/src/net/appsvc/bud/ui/child/BudMotion.kt
 +++ b/android/src/net/appsvc/bud/ui/child/BudMotion.kt
-@@ -5,3 +5,3 @@ import kotlin.random.Random
+@@ -5,6 +5,6 @@ import kotlin.random.Random
  /** Time-based motion. A still pose has no frame clock. All times are uptime in ms. */
 -internal class BudMotion(private val random: Random = Random.Default) {
 +internal class BudMotion(private val random: Random = Random.Default, private val livelyHome: Boolean = false) {
      enum class Mood { IDLE, MUSIC, LISTEN, THINK, TALK, DROWSY, SLEEP }
-@@ -46,3 +46,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+     private enum class Action(val duration: Int) {
+-        BLINK(210), TILT(1560), LEAF(960), SWAY(1840), TAP(520)
++        BLINK(210), TILT(1560), LEAF(960), SWAY(1840), TAP(520), NOD(1120), WINK(880), LOOK(1320)
+     }
+@@ -33,2 +33,21 @@ internal class BudMotion(private val random: Random = Random.Default) {
+
++    // Home-only expressions. No callbacks are scheduled for a held pose.
++    var glance = 0f
++        private set
++    var wink = 0f
++        private set
++    private var rest = 0
++    private var previousRest = 0
++    private var lastGesture = -1
++    private val gestures = arrayOf(Action.TILT, Action.LEAF, Action.NOD, Action.WINK, Action.LOOK)
++    private fun homeGesture(): Action {
++        val pick = random.nextInt(if (lastGesture < 0) gestures.size else gestures.size - 1)
++        lastGesture = if (lastGesture >= 0 && pick >= lastGesture) pick + 1 else pick
++        previousRest = rest
++        rest = (rest + random.nextInt(1, 3)) % 3
++        return gestures[lastGesture]
++    }
++    private fun smileSize(face: Int) = when (face) { 1 -> .20f; 2 -> .62f; else -> 1f }
++    private fun eyeSize(face: Int) = when (face) { 1 -> .84f; 2 -> 1.14f; else -> 1f }
++
+     private var action: Action? = null
+@@ -46,3 +65,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
 
 -    private fun nextBlink(now: Long) = now + random.nextLong(6500, 12001)
 +    private fun nextBlink(now: Long) = now + if (livelyHome) random.nextLong(4500, 8001) else random.nextLong(6500, 12001)
 
-@@ -70,3 +70,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+@@ -56,2 +75,5 @@ internal class BudMotion(private val random: Random = Random.Default) {
+         mood = next
++        glance = 0f
++        wink = 0f
++        previousRest = rest
+         tuck = 0f
+@@ -70,3 +92,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
          blinkAt = nextBlink(now)
 -        moveAt = now + random.nextLong(16500, 27001)
 +        moveAt = now + if (livelyHome) random.nextLong(10000, 15001) else random.nextLong(16500, 27001)
      }
-@@ -172,3 +172,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+@@ -103,2 +125,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+                 mood == Mood.MUSIC -> Action.SWAY
++                livelyHome -> homeGesture()
+                 random.nextBoolean() -> Action.TILT
+@@ -148,2 +171,8 @@ internal class BudMotion(private val random: Random = Random.Default) {
+         val current = action
++        if (casual && livelyHome && mood == Mood.IDLE && !moving) {
++            val blend = if (current == null) 1f else ease(elapsed.toFloat() / current.duration)
++            if (blend == 1f) previousRest = rest
++            eyes = mix(eyeSize(previousRest), eyeSize(rest), blend)
++            mouth = mix(smileSize(previousRest), smileSize(rest), blend)
++        }
+         if (casual && current != null) {
+@@ -162,2 +191,21 @@ internal class BudMotion(private val random: Random = Random.Default) {
+                 Action.LEAF -> leaf = direction * flutter(p)
++                Action.NOD -> {
++                    val nod = pulse(p, .34f, .57f)
++                    lift = 7f * nod
++                    closed = pulse(p, .28f, .48f)
++                    leaf = -7f * nod
++                }
++                Action.WINK -> {
++                    val grin = pulse(p, .30f, .50f)
++                    wink = direction * grin
++                    tilt = direction * 5f * grin
++                    mouth = mix(mouth, 1f, grin)
++                }
++                Action.LOOK -> {
++                    val curiosity = pulse(p, .27f, .35f)
++                    glance = direction * 5f * curiosity
++                    tilt = -direction * 3.5f * curiosity
++                    lift = -3f * curiosity
++                    leaf = direction * 6f * curiosity
++                }
+                 Action.SWAY -> {
+@@ -171,4 +219,7 @@ internal class BudMotion(private val random: Random = Random.Default) {
+                 action = null
++                previousRest = rest
++                wink = 0f
++                glance = 0f
                  blinkAt = nextBlink(now)
 -                if (current != Action.BLINK) moveAt = now + random.nextLong(20000, 37001)
 +                if (current != Action.BLINK) moveAt = now + (if (livelyHome) random.nextLong(14000, 22001) else random.nextLong(20000, 37001))
                  else moveAt = maxOf(moveAt, now + 3200)
 diff --git a/android/src/net/appsvc/bud/ui/child/BudView.kt b/android/src/net/appsvc/bud/ui/child/BudView.kt
-index 805e7b7..c80b5b3 100644
+index 805e7b7..ba7be43 100644
 --- a/android/src/net/appsvc/bud/ui/child/BudView.kt
 +++ b/android/src/net/appsvc/bud/ui/child/BudView.kt
 @@ -22,2 +22,4 @@ internal class BudView(
@@ -287,6 +358,13 @@ index 805e7b7..c80b5b3 100644
 +        if (low) c.scale(1f,.76f,128f,51f)
 +        c.rotate(if (low) 28f else pose.leaf,128f,51f)
          leaves.draw(c)
+@@ -153,4 +156,4 @@ internal class BudView(
+         c.drawOval(165f,143f,191f,159f,paint)
+-        eye(c,98f)
+-        eye(c,163f)
++        eye(c,98f + pose.glance, -pose.wink)
++        eye(c,163f + pose.glance, pose.wink)
+         paint.color = 0xff282e32.toInt()
 @@ -171,2 +174,20 @@ internal class BudView(
          if (sleeping) night?.blanket(c, pose.tuck, pose.breath)
 +        if (low) {
@@ -308,6 +386,14 @@ index 805e7b7..c80b5b3 100644
 +            c.restore()
 +        }
          c.restore()
+@@ -174,5 +195,5 @@ internal class BudView(
+
+-    private fun eye(c: Canvas, x: Float) {
++    private fun eye(c: Canvas, x: Float, wink: Float) {
+         paint.color = 0xff282e32.toInt()
+-        val open = 1f - pose.closed
++        val open = 1f - maxOf(pose.closed, wink)
+         if (open < .23f) {
 diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
 index bcd4cd9..31a8cb4 100644
 --- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
