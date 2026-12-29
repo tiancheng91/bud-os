@@ -1,8 +1,7 @@
 name: BudOS 安卓构建
 on:
   push:
-    branches: [main, 'v1.x']
-    paths: ['courses/**', 'agent/**', 'android/**', 'config/**', 'devices/**', 'scripts/**', 'tests/**', 'Makefile', 'CHANGELOG.md', '.github/workflows/android.yml']
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -14,7 +13,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 扫描当前提交的完整历史
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz -o gitleaks.tar.gz
+          echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --ignore-gitleaks-allow --log-opts="--full-history HEAD" .
+
   android:
+    needs: gitleaks
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v1.x'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:

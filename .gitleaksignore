@@ -1,0 +1,2 @@
+# False positive: D10 silence gate preference name, not a credential.
+db20caa32c95a65c31266e04209a8f724634e8ee:android/src/net/appsvc/bud/voice/KwsSilenceGate.kt:generic-api-key:20
