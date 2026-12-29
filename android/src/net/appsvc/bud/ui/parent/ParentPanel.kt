@@ -6,7 +6,6 @@ import net.appsvc.bud.access.window
 import net.appsvc.bud.R
 import net.appsvc.bud.Session
 import net.appsvc.bud.voice.KwsTrial
-import net.appsvc.bud.voice.WakeModel
 
 import android.Manifest
 import android.content.Intent
@@ -306,7 +305,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
             item(R.drawable.u_lock, "安全与系统") { show(Page.SYSTEM) }
-            item(R.drawable.u_settings, if (s.device.id=="d10") "芽芽开发者选项" else "开发者选项", s.wakeModel.title) { show(Page.DEVELOPER) }
+            item(R.drawable.u_settings, if (s.device.id=="d10") "芽芽开发者选项" else "开发者选项", "芽芽 119") { show(Page.DEVELOPER) }
         }
         action("锁定并返回首页", onClick = ::leave)
     }
@@ -420,22 +419,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     private fun LinearLayout.developer() {
-        note("本地唤醒模型")
-        card {
-            val current = s.wakeModel
-            choices(WakeModel.entries.map { it.title }, current.ordinal) { index ->
-                s.selectWakeModel(WakeModel.entries[index])
-                refreshSettings()
-            }
-            note(when (current) {
-                WakeModel.SHERPA -> "默认模型。可随时切换到轻量版进行对比。"
-                WakeModel.YAYA_E45 -> "轻量实验版，阈值 0.997。说「你好芽芽」唤醒。请对比安静和有背景声时的效果。"
-            })
-            note("切换后退出家长中心即可测试。只在本地识别，不会自动开启麦克风。")
-        }
+        note("本地唤醒 · 芽芽 119（FunASR）")
+        note("说「你好芽芽」唤醒，识别在设备上完成。")
         if (!flag("mic")) note("本地语音唤醒未开启。请先到「唤醒与休眠」开启。")
         if (s.device.id != "d10") return
-        note("切换模型会清空本次门控对比统计。")
         val enabled = flag(KwsTrial.KEY)
         card {
             item(R.drawable.u_mic, "KWS 静音门控", checked = enabled) {

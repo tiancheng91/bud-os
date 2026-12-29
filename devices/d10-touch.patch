@@ -797,24 +797,6 @@ index a61f20b..68e9022 100644
          }
      }
  
-@@ -418,11 +405,14 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-         note("本地唤醒模型")
-         card {
-             val current = s.wakeModel
--            choices(WakeModel.entries.map { it.title }, current.ordinal) { index ->
--                s.selectWakeModel(WakeModel.entries[index])
--                refreshSettings()
-+            WakeModel.entries.forEach { candidate ->
-+                item(R.drawable.u_mic, candidate.title, if (current==candidate) "使用中" else "切换") {
-+                    s.selectWakeModel(candidate)
-+                    refreshSettings()
-+                }
-             }
-             note(when (current) {
-+                WakeModel.PINYIN -> "WeKWS · 拼音 ni hao ya ya，阈值 0.32。请对比近音词和背景噪声。"
-                 WakeModel.SHERPA -> "默认模型。可随时切换到轻量版进行对比。"
-                 WakeModel.YAYA_E45 -> "轻量实验版，阈值 0.997。说「你好芽芽」唤醒。请对比安静和有背景声时的效果。"
-             })
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
 index feaa919..d444d72 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
@@ -846,60 +828,3 @@ index feaa919..d444d72 100644
                  }
              }
          }
-diff --git a/android/src/net/appsvc/bud/voice/WakeEngine.kt b/android/src/net/appsvc/bud/voice/WakeEngine.kt
-index 7c9ff6c..6b013ed 100644
---- a/android/src/net/appsvc/bud/voice/WakeEngine.kt
-+++ b/android/src/net/appsvc/bud/voice/WakeEngine.kt
-@@ -12,6 +12,7 @@ internal interface WakeEngine {
- 
-     companion object {
-         fun open(assets: AssetManager, model: WakeModel): WakeEngine = when (model) {
-+            WakeModel.PINYIN -> NativeWake(model)
-             WakeModel.SHERPA -> SherpaWake(assets)
-             WakeModel.YAYA_E45 ->
-                 YaYaWake(assets.open(requireNotNull(model.asset)), requireNotNull(model.threshold))
-@@ -56,3 +57,21 @@ private class SherpaWake(assets: AssetManager) : WakeEngine {
-         return KeywordSpotter(assets,cfg)
-     }
- }
-+
-+private class NativeWake(private val model:WakeModel):WakeEngine {
-+    private external fun create():Long
-+    private external fun release(handle:Long)
-+    private external fun score(handle:Long,pcm:ShortArray):Float
-+    private var handle=0L
-+    init { System.loadLibrary("budwake"); reset() }
-+    override fun accept(frame:ShortArray)=score(handle,frame)>=requireNotNull(model.threshold)
-+    override fun reset() {
-+        close()
-+        handle=create()
-+        check(handle!=0L)
-+    }
-+    override fun close() {
-+        if(handle!=0L)release(handle)
-+        handle=0L
-+    }
-+}
-diff --git a/android/src/net/appsvc/bud/voice/WakeModel.kt b/android/src/net/appsvc/bud/voice/WakeModel.kt
-index a730136..c7df3db 100644
---- a/android/src/net/appsvc/bud/voice/WakeModel.kt
-+++ b/android/src/net/appsvc/bud/voice/WakeModel.kt
-@@ -2,14 +2,16 @@ package net.appsvc.bud.voice
- 
- internal enum class WakeModel(val id: String, val title: String, val threshold: Float? = null) {
-     SHERPA("sherpa", "Sherpa"),
--    YAYA_E45("yaya-e45", "芽芽 E45", .997f);
-+    YAYA_E45("yaya-e45", "芽芽 E45", .997f),
-+    PINYIN("yaya-pinyin","WeKWS 拼音",.32f);
- 
--    val asset get() = threshold?.let { "kws/$id.bin" }
-+    val asset get() = if(this==YAYA_E45) "kws/$id.bin" else null
- 
-     companion object {
-         const val KEY = "wake.model"
-         fun from(value: String?) = when (value) {
-             "yaya-c", YAYA_E45.id -> YAYA_E45
-+            PINYIN.id -> PINYIN
-             else -> SHERPA
-         }
-     }

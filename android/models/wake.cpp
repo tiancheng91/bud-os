@@ -1,4 +1,4 @@
-// D10, mono 16 kHz. One state owned by the recorder thread.
+// BudOS, mono 16 kHz. One state owned by the recorder thread.
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
@@ -61,7 +61,7 @@ struct Mandarin:Detector {
  }
  void infer(){
   const float*w=cweights;
-  float x[400],y[250],z[140],h[128],logits[2599];
+  float x[400],y[250],z[140],h[128],logits[127];
   for(int i=0;i<400;i++)x[i]=(ctx[i/80][i%80]-w[i])*w[i+400];
   w+=800;
   fc(w,x,400,z,140);fc(w,z,140,y,250,true,true);
@@ -82,12 +82,12 @@ struct Mandarin:Detector {
   }
   for(int j=0;j<140;j++){float s=0;for(int k=0;k<250;k++)s+=y[k]**w++;z[j]=s;}
   for(float &a:z)a+=*w++;
-  fc(w,z,140,logits,2599);
-  float peak=*max_element(logits,logits+2599),sum=0;
+  fc(w,z,140,logits,127);
+  float peak=*max_element(logits,logits+127),sum=0;
   for(auto &a:logits){a=expf(a-peak);sum+=a;}
   auto lp=[&](initializer_list<int> ids){float p=0;for(int i:ids)p+=logits[i];return logf(max(p/sum,1e-20f));};
-  float b=lp({0}),ya=lp({980,1185,1233,1955,2519});
-  float v[]={lp({1027,1407,1471,2439}),b,lp({1212,1401,2253,2355,2460}),b,ya,b,ya};
+  float b=lp({0}),ya=lp({34});
+  float v[]={lp({16}),b,lp({53}),b,ya,b,ya};
   for(int i=6;i>=0;i--){
    int j=i;
    if(i && paths[i-1]>paths[j])j=i-1;
@@ -112,8 +112,17 @@ struct Mandarin:Detector {
   return *max_element(recent,recent+3);
  }
 };
+#include <time.h>
+double cpu(){timespec t;clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);return t.tv_sec+1e-9*t.tv_nsec;}
 #ifdef HOST_TEST
 int main(int argc,char**argv){
+ if(argc==2){
+   vector<int16_t> a(320*6000);
+   if(fread(a.data(),2,a.size(),stdin)!=a.size())return 1;
+   for(int i=0;i<4;i++){ Mandarin m;double sum=0;double st=cpu();for(int j=0;j<6000;j++)sum+=m.accept(a.data()+320*j);
+     printf("FunASR %.6f %.6f\n",(cpu()-st)*1000/120,sum);}
+   return 0;
+ }
  unsigned char b[4];int16_t x[320];
  while(fread(b,1,4,stdin)==4){
   unique_ptr<Detector>d(new Mandarin);

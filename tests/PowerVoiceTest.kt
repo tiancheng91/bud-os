@@ -4,7 +4,6 @@ import net.appsvc.bud.playback.VolumeScale
 import net.appsvc.bud.voice.ConversationPolicy
 import net.appsvc.bud.voice.SpeechEnvelope
 import net.appsvc.bud.voice.WakeBuffer
-import net.appsvc.bud.voice.WakeModel
 
 import net.appsvc.bud.voice.KwsTrial
 import net.appsvc.bud.voice.KwsSilenceGate
@@ -45,13 +44,6 @@ private fun testStandby() {
     check(!ring.copyFrame(31,frame) && !ring.copyFrame(0,frame))
     ring.keyword()
     check(ring.take().size==3200 && !ring.copyFrame(1,frame))
-    check(WakeModel.from(null)==WakeModel.SHERPA)
-    check(WakeModel.from("invalid")==WakeModel.SHERPA)
-    check(WakeModel.from("yaya-c")==WakeModel.YAYA_E45)
-    check(WakeModel.SHERPA.asset == null && WakeModel.SHERPA.threshold == null)
-    check(WakeModel.entries.size == 2)
-    val e45 = WakeModel.from("yaya-e45")
-    check(e45 == WakeModel.YAYA_E45 && e45.asset == "kws/yaya-e45.bin" && e45.threshold == .997f)
     println("PASS D10 standby gate, DC, hold, pre-roll, bypass and net frames")
 }
 

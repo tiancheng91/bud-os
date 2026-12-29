@@ -15,7 +15,6 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     private val alive = AtomicBoolean(true)
     @Volatile private var mode = "wake"
     @Volatile private var record: AudioRecord? = null
-    @Volatile var requestedModel = WakeModel.SHERPA
     @Volatile var suppressWake=false
     @Volatile var standbyTrial: KwsTrial? = null
     private fun attach(create:()->AudioEffect?):AudioEffect? {
@@ -63,15 +62,14 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
     }
     @android.annotation.SuppressLint("MissingPermission")
     fun run() {
-        var active: WakeEngine? = null
+        var active: NativeWake? = null
         var gate:SpeechGate?=null
         var aec:AudioEffect?=null
         var ns:AudioEffect?=null
         val tail=WakeBuffer()
         try {
             if (!alive.get()) return
-            var model = requestedModel
-            var engine = WakeEngine.open(assets, model)
+            val engine = NativeWake()
             active = engine
             val preRollFrame = ShortArray(320)
             gate=SpeechGate(assets,device.vadThreshold)
@@ -107,17 +105,6 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                 if (storyReply==null || mode!="wake") responseFrames=0
                 val state=mode
                 val id=captureId
-                val selected = requestedModel
-                if (selected != model && (state == "wake" || state == "interrupt")) {
-                    active = null
-                    engine.close()
-                    engine = WakeEngine.open(assets, selected)
-                    active = engine
-                    model = selected
-                    tail.clear()
-                    silence?.reset()
-                    muted = false
-                }
                 if((previousMode!=state || previousId!=id) && (state=="wake" || state=="interrupt")){
                     tail.clear()
                     engine.reset()
@@ -173,7 +160,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         tail.append(frame)
                         if (hit || engine.accept(frame)) {
                             engine.reset()
-                            if (model != requestedModel || !claimKeyword(state,id)) continue
+                            if (!claimKeyword(state,id)) continue
                             trial?.hit()
                             tail.keyword()
                             if(state=="interrupt")signal("interrupt",null,id)

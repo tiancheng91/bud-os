@@ -24,7 +24,6 @@ import net.appsvc.bud.voice.ConversationPolicy
 import net.appsvc.bud.voice.Phase
 import net.appsvc.bud.voice.Ear
 import net.appsvc.bud.voice.KwsTrial
-import net.appsvc.bud.voice.WakeModel
 import net.appsvc.bud.voice.ActiveTime
 import net.appsvc.bud.voice.PlayStart
 import net.appsvc.bud.voice.UsageLog
@@ -478,13 +477,6 @@ class Session: Service() {
         updateWakePolicy()
         if (visible && chat.isNotEmpty()) endChat()
     }
-    internal val wakeModel get() = WakeModel.from(prefs.getString(WakeModel.KEY, null))
-    internal fun selectWakeModel(model: WakeModel) {
-        if (model == wakeModel) return
-        prefs.edit().putString(WakeModel.KEY, model.id).apply()
-        ear?.requestedModel = model
-        clearKwsTrials()
-    }
     internal var kwsTrials: List<KwsTrial> = emptyList()
         private set
     internal fun clearKwsTrials() {
@@ -758,7 +750,6 @@ class Session: Service() {
                 }
             }
         }}
-        source.requestedModel = wakeModel
         ear=source
         updateWakePolicy()
         runCatching{promote();recorder.execute{source.run()}}.onFailure{

@@ -52,7 +52,6 @@ with ZipFile(Path('out') / filename(device)) as apk:
     print("starter course bytes",sum(apk.getinfo(p).file_size for p in courses))
     for path in courses:
         assert apk.read(path)==(Path("courses/starter") / Path(path).name).read_bytes()
-    assert apk.read("assets/kws/keywords.txt") == Path("config/keywords.txt").read_bytes()
     assert "res/raw/wake_here.pcm" not in files
     for part in ("body", "head", "sprout"):
         assert any(f.endswith(f"/bud_{part}.png") for f in files)
@@ -64,8 +63,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert any(path.startswith(f"res/{folder}/") or path.startswith(f"res/{folder}-v")
                    for path in files if path.endswith(f"/{name}")), name
     libs = {"libgojni.so", "libonnxruntime.so", "libsherpa-onnx-jni.so"}
-    if device["id"]=="d10":
-        libs.add("libbudwake.so")
+    libs.add("libbudwake.so")
     assert {f for f in files if f.endswith(".so")} == {
         f"lib/{abi}/{lib}" for abi in device["abis"] for lib in libs}
     for abi in device["abis"]:
@@ -91,11 +89,13 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert offset == len(bank)
         voice = {"assets/voice.idx"}
         print("Verified external course voices", len(clips))
-    candidate = apk.read("assets/kws/yaya-e45.bin")
-    assert candidate == Path("android/models/yaya-e45.bin").read_bytes()
-    assert hashlib.sha256(candidate).hexdigest() == "64069d5f89b519cd96dae38c40e026ab400597a37b36083b058d63a340892293"
-    assert candidate[:4] == b"YAY1" and len(candidate) == 123784
-    assert "assets/kws/yaya-c.bin" not in files
+    weights = Path("android/models/yaya119.bin").read_bytes()
+    for abi in device["abis"]:
+        native = apk.read(f"lib/{abi}/libbudwake.so")
+        assert native.count(weights) == 1
+        for method in ("create", "score", "release"):
+            assert ("Java_net_appsvc_bud_voice_NativeWake_" + method).encode() in native
+    assert "芽芽 119".encode() in apk.read("classes.dex")
     orb = apk.read("assets/orb.png")
     assert orb == Path("android/assets/orb.png").read_bytes()
     assert struct.unpack(">II", orb[16:24]) == (192, 192) and len(orb) <= 32768
@@ -103,11 +103,8 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert text.encode() in apk.read("classes.dex")
     assert {f for f in files if f.startswith("assets/")} == {
         *courses, *voice, "assets/orb.png",
-        "assets/kws/yaya-e45.bin",
-        "assets/device.json", "assets/deepseek.yaml", "assets/kws/tokens.txt",
-        "assets/kws/keywords.txt", "assets/kws/ten-vad.onnx",
-        *{f"assets/kws/{part}-epoch-13-avg-2-chunk-8-left-64{suffix}.onnx"
-          for part,suffix in (("encoder",".int8"),("decoder",""),("joiner",".int8"))}}
+        "assets/device.json", "assets/deepseek.yaml", "assets/kws/ten-vad.onnx",
+        "assets/LICENSE-FunASR", "assets/LICENSE-Model"}
     assert not any(f.endswith((".jks", ".keystore", ".pem", ".key")) for f in files)
     if device["id"]=="d10":
         test = __import__("os").environ.get("D10_TOUCH_DIAG","1")=="1"
@@ -118,7 +115,6 @@ with ZipFile(Path('out') / filename(device)) as apk:
             assert token.encode("utf-16le") in axml or token.encode() in axml
         dex = apk.read("classes.dex")
         assert b"cdn.appsvc.net/apk/" in dex and b"cdn.appsvc.net/voice/" in dex
-        assert ("芽芽 F2".encode() not in dex and "WeKWS 拼音".encode() in dex)
         assert ("本地故事".encode() not in dex and "D10 系统工具".encode() not in dex)
         assert (b".BootReport" in axml or ".BootReport".encode("utf-16le") in axml) == test
     else:

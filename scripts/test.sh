@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p out
 python3 tests/profiles.py
+bash scripts/kws-test.sh
 python3 scripts/export_course_tts.py --check
 python3 scripts/sync_course_tts.py --check --out out/course-tts
 python3 tests/course_tts_test.py
@@ -16,7 +17,7 @@ kotlinc "$src"/catalog/{Song,Catalog,LibraryMatch,Recommendations}.kt tests/{Cat
 java -cp out/catalog.jar CatalogTestKt
 java -cp out/catalog.jar MatchTestKt
 java -cp out/catalog.jar RecommendationsTestKt
-kotlinc "$src"/{ui/child/BudMotion,ui/QuietInput,playback/Clock,playback/VolumeScale,voice/ConversationPolicy,voice/SpeechEnvelope,voice/WakeBuffer,voice/WakeModel,voice/ActiveTime,voice/KwsSilenceGate}.kt tests/{PowerVoice,BudMotion}Test.kt -include-runtime -d out/policy.jar
+kotlinc "$src"/{ui/child/BudMotion,ui/QuietInput,playback/Clock,playback/VolumeScale,voice/ConversationPolicy,voice/SpeechEnvelope,voice/WakeBuffer,voice/ActiveTime,voice/KwsSilenceGate}.kt tests/{PowerVoice,BudMotion}Test.kt -include-runtime -d out/policy.jar
 java -cp out/policy.jar BudMotionTestKt
 java -cp out/policy.jar PowerVoiceTestKt
 kotlinc "$src"/learning/Rhymes.kt "$src"/catalog/Song.kt tests/LessonPlanTest.kt -include-runtime -d out/lessons.jar

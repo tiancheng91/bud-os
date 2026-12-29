@@ -20,8 +20,6 @@ if [[ "$device" == d10 ]]; then
     mkdir -p "$o/android"
     cp -R android/src android/AndroidManifest.xml "$o/android/"
     git apply --directory=out/apk devices/d10-touch.patch
-    mkdir -p "$o/lib/armeabi-v7a"
-    bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
     git apply --directory=out/apk devices/d10-update/parent.patch
     git apply --directory=out/apk devices/d10-update/transcript.patch
     git apply --directory=out/apk devices/d10-update/unlock.patch
@@ -36,21 +34,23 @@ mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
 python3 scripts/bundle_voice.py "$root/out/voice" "$o/assets/voice.idx"
 cp android/assets/orb.png "$o/assets/"
-cp -R android/assets/kws "$o/assets/"
-cp android/models/yaya-e45.bin "$o/assets/kws/"
+mkdir -p "$o/assets/kws"
+cp android/assets/kws/ten-vad.onnx "$o/assets/kws/"
+cp android/models/LICENSE-* "$o/assets/"
 cp config/deepseek.yaml "$o/assets/"
 for name in agent sherpa; do
     unzip -p android/libs/$name.aar classes.jar > "$o/$name.jar"
 done
 for arch in $abis; do
     abi=jni/$arch
+    bash android/models/build.sh "$o/lib/$arch/libbudwake.so" "$arch"
     mkdir -p "$o/lib/$arch"
     unzip -jq android/libs/agent.aar "$abi/libgojni.so" -d "$o/lib/$arch"
     unzip -jq android/libs/sherpa.aar "$abi/libonnxruntime.so" "$abi/libsherpa-onnx-jni.so" -d "$o/lib/$arch"
 done
 "$b/aapt2" compile --dir android/res -o "$o/res.zip"
 "$b/aapt2" link -0 opus --manifest "$o/AndroidManifest.xml" -I "$platform" -A "$o/assets" --java "$o/gen" -o "$o/raw.apk" "$o/res.zip"
-javac -Xlint:-options --release 8 -d "$o/classes" "$o/gen/net/appsvc/bud/R.java" android/java/net/appsvc/bud/voice/YaYaDetector.java
+javac -Xlint:-options --release 8 -d "$o/classes" "$o/gen/net/appsvc/bud/R.java"
 jar cf "$o/r.jar" -C "$o/classes" .
 python3 - "$o/StoryClips.kt" <<'PYGEN'
 from pathlib import Path
