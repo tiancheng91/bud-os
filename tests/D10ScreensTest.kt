@@ -3,8 +3,23 @@ import net.appsvc.bud.sleepMinutes
 import net.appsvc.bud.playback.Clock
 
 import net.appsvc.bud.lowUnplugged
+import net.appsvc.bud.criticalBattery
+import net.appsvc.bud.parkRecorder
 
 fun main() {
+    check(criticalBattery(5,100,0,false))
+    check(!criticalBattery(6,100,0,false))
+    check(criticalBattery(7,100,0,true))
+    check(!criticalBattery(8,100,0,true))
+    check(!criticalBattery(0,100,1,true))
+    check(!criticalBattery(-1,100,0,false))
+    check(criticalBattery(1,20,0,false))
+    check(parkRecorder(true,true,false,false))
+    check(!parkRecorder(false,true,false,false))
+    check(!parkRecorder(true,true,false,true))
+    check(!parkRecorder(true,true,true,false))
+    check(!parkRecorder(true,false,false,false))
+    println("PASS D10 battery guard, charging recovery, button recording")
     check(lowUnplugged(10,100,0) && lowUnplugged(0,100,0))
     check(!lowUnplugged(11,100,0) && !lowUnplugged(5,100,1))
     check(!lowUnplugged(-1,100,0) && !lowUnplugged(0,0,0))
