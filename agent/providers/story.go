@@ -25,10 +25,10 @@ func (f Flash) StreamStory(ctx context.Context, topic string, delta func(string)
 func stageHint(stage string) string {
 	switch stage {
 	case "speak":
-		return "\n陪伴侧重学说话。顺着孩子的词扩成自然短句。听到“猫猫”，可说“小猫咪，喵喵叫，它在晒太阳呢”。轻轻重复关键词。不考试。不催跟读。不批评发音。故事里自然重复同一个词。"
+		return "\n学说话：顺着孩子的词扩成短句，故事也轻重复关键词。不考试、不催跟读、不批评发音。"
 	case "explore":
-		return "\n陪伴侧重探索。接住孩子的发现与疑问。用具体例子讲清因果。分清想象和事实。故事里让主角观察、尝试、发现。"
+		return "\n侧重探索：顺着发现和问题举例讲因果，区分想象和事实。故事让主角观察、尝试、发现。"
 	default:
-		return "\n陪伴侧重听声音。家长常代孩子操作。控制请求要简洁。生活场景有节奏。拟声轻柔。重复温暖有趣。不要求回应。"
+		return "\n听声音：家长常代操作。生活场景有节奏，轻柔拟声，温暖重复，不要求回应。"
 	}
 }

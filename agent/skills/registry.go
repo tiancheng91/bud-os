@@ -16,11 +16,11 @@ type Profile struct {
 
 var hints = map[string]string{
 	"":        "",
-	"baby":    "宝宝主要听声音。多用叠词和拟声词。一次一个画面。不要求回答。",
-	"words":   "宝宝正在学单词。用具体名词和动作。重复关键词。不要求回答。",
-	"phrases": "宝宝正在学短句。用短句串起熟悉的生活场景。一次讲清一个变化。",
-	"curious": "孩子会问为什么。用具体的例子讲简单因果，不说抽象术语。",
-	"older":   "孩子喜欢探索。可以讲连贯的因果、比较和简单的规律。",
+	"baby":    "叠词拟声，一次一个画面，不要求回答。",
+	"words":   "学单词：具体名词和动作，重复关键词，不要求回答。",
+	"phrases": "用短句串起熟悉场景，一次一个变化。",
+	"curious": "举例讲简单因果，不用抽象术语。",
+	"older":   "可讲连贯因果、比较和简单规律。",
 }
 
 func New(band, csv string) (Profile, bool) {
@@ -75,12 +75,16 @@ func (p Profile) Story(stage string) string {
 func (p Profile) Base() string {
 	base := hints[p.band]
 	if !p.Enabled("storybook") {
-		base += "家长已关闭云故事。不编讲故事。不推荐此入口。"
+		base += "家长已关闭云故事，不编讲或推荐。"
 	}
+	var disabled []string
 	for _, rule := range []struct{ id, title string }{{"english", "英语启蒙"}, {"speak", "学说话"}, {"why", "十万个为什么"}} {
 		if !p.Enabled(rule.id) {
-			base += "家长已关闭「" + rule.title + "」专项教学。保持日常中文聊天。"
+			disabled = append(disabled, rule.title)
 		}
+	}
+	if len(disabled) > 0 {
+		base += "家长已关闭「" + strings.Join(disabled, "、") + "」专项教学。保持日常中文聊天。"
 	}
 	return base
 }
