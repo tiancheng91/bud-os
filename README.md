@@ -2,7 +2,7 @@
 
 把 D10 变成孩子的音乐播放器、故事机和语音伙伴。装好就能当普通应用用，也可设为默认桌面。无需刷机或 Root，播放本地音频无需 AI 密钥。
 
-**[下载手机通用版](https://cdn.appsvc.net/apk/generic/r.apk)** · [GitHub 正式版本](https://github.com/tiancheng91/bud-os/releases/latest)
+**[下载手机通用版](https://cdn.appsvc.net/apk/bud-os/r.apk)** · [GitHub 正式版本](https://github.com/tiancheng91/bud-os/releases/latest)
 
 手机通用版支持 ARMv7 和 ARM64。1.1.7 之前的手机用户请先手动安装一次通用版，此后可在「家长中心 → 版本更新」检查正式版。D10 请使用下方专用包。两者共用包名，手动安装前请核对机型。
 
@@ -126,7 +126,7 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 ### 手动更新
 
-进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/generic/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
+进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/bud-os/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
 
 两个渠道共用包名和签名，能否覆盖安装取决于内部版本号 `versionCode`。例如正式版 1.1.6 为 44，测试版 1.1.6-test.41 为 43，已装正式版要等测试版超过 44 才能通过更新切过去。可查看[正式版清单](https://cdn.appsvc.net/apk/release.json)和[测试版清单](https://cdn.appsvc.net/apk/test.json)中的版本、更新说明及 SHA-256。
 

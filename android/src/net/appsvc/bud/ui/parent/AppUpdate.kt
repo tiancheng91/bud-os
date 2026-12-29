@@ -63,7 +63,7 @@ internal class AppUpdate(home:Home,private val panel:ParentPanel,private val dev
     private val phone=deviceId=="generic"
     private val deviceLabel=if(phone)"手机通用版" else "D10"
     private val base=when(deviceId){
-        "generic" -> CDN+"generic/"
+        "generic" -> CDN+"bud-os/"
         "d10" -> CDN
         else -> error("不支持的设备")
     }
