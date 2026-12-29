@@ -60,7 +60,7 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
             layer(BudView(home,motion).apply {
                 if(session.playing)display(BudMotion.Mood.MUSIC)
                 if (session.tapToTalkAvailable) {
-                    tap("点芽芽说话") { session.beginChat() }
+                    tap("点芽芽说话") { home.openChat() }
                     foreground = null
                 }
             },side/3,side/3,Gravity.BOTTOM or Gravity.END)

@@ -157,7 +157,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
             pad(dp(if(small)9 else 14),0)
         }
         layer(status,WRAP_CONTENT,pill,Gravity.TOP or Gravity.CENTER_HORIZONTAL,head+available-dp(3))
-        fun speak(){ if(baby)mascot.greet() else session.beginChat() }
+        fun speak(){ if(baby)mascot.greet() else home.openChat() }
         tap(if(baby)"芽芽，长按三秒打开家长中心" else "和芽芽聊聊，长按三秒打开家长中心",::speak)
         foreground=null
         val settings=Runnable{if(isPressed && isAttachedToWindow){isPressed=false;home.parents()}}

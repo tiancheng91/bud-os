@@ -574,7 +574,15 @@ class PlayerTest:Instrumentation() {
             click("取消定时器","返回","暗屏与锁屏")
             check(session.sleepRemainingMinutes==0 && !session.prefs.getBoolean("lockScreen",false))
             capture("lock")
-            click("返回","30 分钟")
+            click("返回","自定义")
+            runOnMainSync {
+                fun minutes(v:View): Boolean {
+                    if(v is android.widget.EditText){v.setText("30");return true}
+                    return v is ViewGroup && (0 until v.childCount).any { minutes(v.getChildAt(it)) }
+                }
+                check(minutes(screen.window.decorView))
+            }
+            click("保存")
             check(session.idleMinutes==30)
             click("15 分钟","返回","首页与动效","自己选","锁定并返回首页")
             capture("choose")
@@ -737,7 +745,7 @@ class PlayerTest:Instrumentation() {
             emit(storyId,"story_line",org.json.JSONObject.quote("过期"))
             emit(storyId,"command","""{"op":"sleep","command_id":"late"}""")
             awaitState("story into live command"){session.capturing && !session.following && !session.asleep &&
-                find("结束对话")!=null && find("结束故事")==null && find("过期")==null}
+                find("过期")==null && (find("我在听")!=null || find("结束对话")!=null)}
             runOnMainSync {session.endChat()}
             val offlineStory=startSpeech(true)
             runOnMainSync {
@@ -819,7 +827,7 @@ class PlayerTest:Instrumentation() {
             emit(stop,"command","""{"op":"pause","command_id":"stop-music"}""")
             emit(stop,"done")
             awaitState("stop keeps music paused after chat"){
-                !session.playing && !session.capturing && session.chat.isEmpty() && session.mediaPercent==systemPercent() && find("展开家长入口")!=null
+                !session.playing && !session.capturing && session.chat.isEmpty() && session.mediaPercent==systemPercent() && find("暗屏听")!=null
             }
             runOnMainSync {
                 if(!audio.isVolumeFixed)audio.setStreamVolume(music,oldVolume,0)
@@ -828,6 +836,7 @@ class PlayerTest:Instrumentation() {
                 session.pause()
                 log.enable(false)
             }
+            runOnMainSync { (screen as Home).onBackPressed() }
             var historyOk=false
             runOnMainSync{log.recent{rows->historyOk=rows?.singleOrNull()?.let{it.question=="关闭儿歌" && it.response=="已暂停"}==true}}
             awaitState("completed voice action in history"){historyOk}

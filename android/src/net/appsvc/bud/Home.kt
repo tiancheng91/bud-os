@@ -312,7 +312,7 @@ class Home : Activity(), ServiceConnection {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val s=service
         if(s?.interruptedContent==true && inlineVoice && panel==null && revealed) {
-            if(event.actionMasked==MotionEvent.ACTION_UP) { inlineVoice=false; draw() }
+            if(event.actionMasked==MotionEvent.ACTION_UP) openChat()
             return true
         }
         if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
@@ -446,6 +446,14 @@ class Home : Activity(), ServiceConnection {
         fromQueue=false
         open(Page.PLAYER)
     }
+    internal fun openChat(){
+        val s=service ?: return
+        if(!visible || panel!=null || s.restricted || s.asleep)return
+        cancelInput()
+        val alreadyListening=inlineVoice && (s.capturing || s.handingOff)
+        inlineVoice=false
+        if(alreadyListening) draw() else s.beginChat()
+    }
     internal fun back()=onBackPressed()
     override fun onBackPressed(){
         val s=service
@@ -474,11 +482,7 @@ class Home : Activity(), ServiceConnection {
             if(e.repeatCount!=0)return true
             when (Screens.talk(s.asleep, revealed && !dimmed, s.prefs.getBoolean("quietScreen",true))) {
                 Talk.HOME -> returnToDesktop()
-                Talk.CHAT -> {
-                    cancelInput()
-                    inlineVoice=false
-                    s.beginChat()
-                }
+                Talk.CHAT -> openChat()
                 Talk.QUIET -> if(input.press(k,e.eventTime)) revealDesktop() else {
                     h.removeCallbacks(singleTalk)
                     clearDim()

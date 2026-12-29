@@ -833,6 +833,7 @@ class Session: Service() {
         callback.wake(id)
     }
     private fun finishOutput(id:Long, wake:Boolean){
+        if(cloudStory) storyFinishing=true
         val drain=runCatching{if(cloudStory)narrationOutput.finish(storyTurn) else voiceOutput.finish(id)}.getOrDefault(0L)
         // Keep reading and discarding the loudspeaker tail before arming VAD.
         val delay = if (wake && drain > 0) drain + 120L else drain
@@ -891,6 +892,7 @@ class Session: Service() {
 
     private var pausedLesson:LearningRun?=null
     private var pausedStory:String?=null
+    private var storyFinishing=false
     private var pendingStoryEvent:Pair<String,JSONObject>?=null
     @Volatile private var storyTurn=-1L
     internal val interruptedContent get()=pausedLesson!=null || pausedStory!=null
@@ -954,6 +956,7 @@ class Session: Service() {
     }
     private fun stopNarration() {
         storyTurn=-1L
+        storyFinishing=false
         pendingStoryEvent=null
         pausedStory=null
         narrationOutput.stop()
@@ -977,7 +980,8 @@ class Session: Service() {
         conversations.cancel()
         voiceOutput.stop()
         callback.cancel(previous)
-        if (cloudStory) {
+        if (cloudStory && (storyFinishing || storyTurn<0L)) stopNarration()
+        else if (cloudStory) {
             pausedStory=chat
             cloudStory=false
             narrationOutput.pauseStream()
@@ -1253,7 +1257,7 @@ class Session: Service() {
         releaseIntro(previous)
         followWhenReady=null
         if(requestedPlayback && chat.isNotEmpty() && !asleep){
-            openPlayer=(playing || autoPlay) && !snapshot.pending(version)
+            openPlayer=playing || autoPlay || snapshot.pending(version)
         }
         voiceOutput.stop()
         if (cloudStory) stopNarration()

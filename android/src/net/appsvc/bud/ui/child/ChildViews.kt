@@ -136,7 +136,7 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
             gravity=Gravity.CENTER
             put(label(title,if(small)14 else 16,fg))
             put(subtitle,MATCH_PARENT,dp(if(small)18 else 22))
-            if (session.tapToTalkAvailable) tap("点这里说话") { session.beginChat() }
+            if (session.tapToTalkAvailable) tap("点这里说话") { home.openChat() }
         })
         put(extra?:Space(home),touch,touch)
     }
