@@ -162,3 +162,28 @@ jobs:
             sleep 20
           done
           exit 1
+
+  verify-legacy-d10:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/v1.x'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 3
+    steps:
+      - name: Verify legacy D10 migration links
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, time, urllib.request
+          base = 'https://cdn.appsvc.net/apk/'
+          digest = 'faf64559e69048d7a2b1d5517a28735e30c28ed977c5043651cd370cca49f36c'
+          for channel, apk in [('release','r.apk'), ('test','d.apk')]:
+              for query in ('', '?t='+str(time.time_ns()//1000000)):
+                  with urllib.request.urlopen(base+channel+'.json'+query, timeout=20) as response:
+                      m=json.load(response)
+                  assert m['available'] and m['changelog']
+                  assert (m['device'],m['package'],m['channel'],m['versionName'],m['versionCode']) == ('d10','net.appsvc.bud',channel,'1.1.12',54)
+                  assert m['sha256']==digest and m['size']==8394947 and m['commitId']=='f3e3724227cd3e6a9fdd22e77cf86564dc95b753'
+                  with urllib.request.urlopen(base+apk+('?v='+digest if query else ''), timeout=30) as response:
+                      data=response.read(8394948)
+                  assert len(data)==m['size'] and hashlib.sha256(data).hexdigest()==digest
+                  print(channel,apk,'client query' if query else 'plain URL',len(data),digest)
+          PY
