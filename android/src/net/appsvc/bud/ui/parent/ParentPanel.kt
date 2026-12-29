@@ -454,8 +454,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private val sleepSummary get() = when {
         s.sleepRemainingMinutes > 0 -> "定时剩余 ${s.sleepRemainingMinutes} 分钟"
-        flag("stayCharging") -> "电池供电时空闲 ${s.idleMinutes} 分钟"
-        else -> "空闲 ${s.idleMinutes} 分钟"
+        flag("stayCharging") -> "电池供电 · ${s.sleepLabel}"
+        else -> s.sleepLabel
     }
 
     fun microphoneSwitch(body: LinearLayout) = with(body) {

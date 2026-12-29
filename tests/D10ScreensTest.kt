@@ -1,4 +1,5 @@
-import net.appsvc.bud.D10Screens
+import net.appsvc.bud.Talk
+import net.appsvc.bud.Screens
 import net.appsvc.bud.sleepMinutes
 import net.appsvc.bud.playback.Clock
 
@@ -41,6 +42,17 @@ fun main() {
     clock.configure(500_000L, sleepMinutes(null,true), false)
     check(clock.deadline == 2_215_000L)
     println("PASS D10 automatic sleep and timer priority")
+    for (page in listOf("HOME","PLAYER","LIBRARY","LEARNING","lesson","story","narration")) {
+        check(Screens.inline(true,false,page))
+        check(!Screens.inline(false,false,page) && !Screens.inline(true,true,page))
+    }
+    for (page in listOf("quiet","dark","rest","parents","sleep","chat"))
+        check(!Screens.inline(true,false,page))
+    for (enabled in listOf(false,true)) {
+        check(Screens.talk(false,true,enabled)==Talk.CHAT)
+        check(Screens.talk(true,true,enabled)==Talk.HOME)
+        check(Screens.talk(false,false,enabled)==if(enabled) Talk.QUIET else Talk.HOME)
+    }
     val timer = net.appsvc.bud.QuietTimer()
     check(timer.screen("quiet", false, 0L) == "quiet")
     check(timer.deadline == 10_000L)
@@ -65,7 +77,7 @@ fun main() {
     for (page in listOf("HOME", "PLAYER", "LIBRARY", "LEARNING")) {
         for (mask in 0 until 512) {
             fun on(bit: Int) = (mask and (1 shl bit)) != 0
-            val result = D10Screens.resolve(page, on(0), on(1), on(2), on(3), on(4), on(5), on(6), on(7), on(8))
+            val result = Screens.resolve(page, on(0), on(1), on(2), on(3), on(4), on(5), on(6), on(7), on(8))
             check((result == "quiet") == (!on(0) && !on(1) && on(2) && on(3)))
             check((result == "dark") == (!on(0) && !on(1) && on(2) && !on(3)))
             if (on(0)) check(result == "rest")
@@ -76,11 +88,11 @@ fun main() {
                     on(5) -> check(result == "lesson")
                     on(6) -> check(result == "narration")
                     !on(7) -> check(result == page)
-                    on(8) && page in listOf("HOME", "PLAYER") -> check(result == page)
+                    on(8) -> check(result == page)
                     else -> check(result == "chat")
                 }
             }
         }
     }
-    println("PASS D10 screen priority: 2048 combinations")
+    println("PASS shared screen priority: 2048 combinations")
 }

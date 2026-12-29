@@ -216,7 +216,7 @@ class PlayerTest:Instrumentation() {
             }
             verify()
             report.putString("pss_kib",memory.toString())
-            report.putString("result","PASS learning, growth, offline cards, local nursery, birthday, skills, reminder set/list/cancel/delivery, stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause to home, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
+            report.putString("result","PASS learning, growth, offline cards, local nursery, birthday, skills, reminder set/list/cancel/delivery, stage selection, cloud story opt-in and offline cancellation, single system volume, recommendation preview, encrypted history, voice pause preserves page, presets, timer, volume, voice follow-up, stale callbacks, interrupt, mascot detach, parent idle timer, offline MediaPlayer, pause, SQLite, resume, sleep, metadata, favorite, recommendation, skip, story default-off/timeout/response/last-stop/cancel")
             finish(Activity.RESULT_OK,report)
         } catch (e:Throwable) {
             report.putString("result","FAIL "+android.util.Log.getStackTraceString(e))
@@ -311,14 +311,16 @@ class PlayerTest:Instrumentation() {
             waitForIdleSync()
             awaitState("catalog"){session.songs.any{it.uri==uri}}
             runOnMainSync{
-                check(session.idleMinutes==15)
+                check(session.idleMinutes==5)
                 session.setIdleMinutes(30)
                 check(session.idleMinutes==30&&session.prefs.getInt("idleMinutes",0)==30)
                 session.setIdleMinutes(15)
                 check(runCatching{session.setIdleMinutes(0)}.isFailure)
             }
             session.prefs.edit().putBoolean("reduceMotion",true).apply()
-            awaitState("quiet by default"){find("黑屏听音，麦克风已关闭，双击打开桌面")!=null}
+            awaitState("content by default"){find("展开家长入口")!=null}
+            runOnMainSync { (screen as Home).dim() }
+            awaitState("quiet after idle"){find("黑屏听音，麦克风已关闭，双击打开桌面")!=null}
             capture("quiet")
             click("黑屏听音，麦克风已关闭，双击打开桌面")
             awaitState("desktop revealed"){find("展开家长入口")!=null}

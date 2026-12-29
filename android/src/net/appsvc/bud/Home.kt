@@ -52,6 +52,7 @@ class Home : Activity(), ServiceConnection {
     private var dimmed=false
     private lateinit var surface: FrameLayout
     private var revealed=true
+    private var inlineVoice=false
     private var blackBars=true
     private val input by lazy {
         val config=ViewConfiguration.get(this)
@@ -76,6 +77,7 @@ class Home : Activity(), ServiceConnection {
         val s=service ?: return
         if(!visible || panel!=null || s.restricted || s.asleep)return
         cancelInput()
+        inlineVoice=s.chat.isNotEmpty() && s.learning==null && !s.cloudStory && !s.interruptedContent
         revealed=true
         clearDim()
         s.touch()
@@ -93,8 +95,37 @@ class Home : Activity(), ServiceConnection {
     private var lastScreen=""
     private val mascot get()=root.findViewWithTag<BudView>(BudView.TAG)
     private val doze=Runnable {
-        if(visible && !dimmed && panel==null && !root.keepScreenOn)mascot?.doze(true)
+        if(visible && revealed && !dimmed && panel==null && !root.keepScreenOn)mascot?.doze(true)
     }
+    private val quietTimer = QuietTimer()
+    private val finishQuiet = Runnable { draw() }
+
+    private fun brightness(value: Float) {
+        val attrs = window.attributes
+        if (attrs.screenBrightness == value) return
+        attrs.screenBrightness = value
+        window.attributes = attrs
+    }
+
+    private fun timedScreen(requested: String, voice: Boolean): String {
+        val now = SystemClock.uptimeMillis()
+        val previous = quietTimer.deadline
+        val mode = quietTimer.screen(requested, voice, now)
+        val deadline = quietTimer.deadline
+        if (previous != deadline) {
+            h.removeCallbacks(finishQuiet)
+            if (deadline > now) h.postAtTime(finishQuiet, deadline)
+        }
+        when {
+            mode == "dark" && requested == "quiet" -> brightness(0f)
+            mode == "dark" -> brightness(.06f)
+            mode == "quiet" && (!dimmed || !voice || service?.prefs?.getBoolean("wakeLights",true)==true) -> brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+            mode == "quiet" -> brightness(.06f)
+            lastScreen == "quiet" || lastScreen == "dark" -> brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
+        return mode
+    }
+
     private val darken=Runnable { if(visible && panel==null)dim() }
 
     override fun onCreate(state:Bundle?){
@@ -169,10 +200,13 @@ class Home : Activity(), ServiceConnection {
     override fun onServiceConnected(n:ComponentName,b:IBinder){
         service=(b as Session.Local).session
         service?.onVolume=::refreshVolume
+        service?.onHomeRequest=::returnToDesktop
         service?.onVoiceWake={
             if(visible && panel==null) {
-                hideDesktop()
-                if(dimmed && service?.prefs?.getBoolean("wakeLights",true)==true) {
+                cancelInput()
+                inlineVoice = Screens.inline(revealed, dimmed, lastScreen)
+                if (inlineVoice) scheduleDim()
+                if((dimmed || lastScreen=="dark") && service?.prefs?.getBoolean("wakeLights",true)==true) {
                     clearDim()
                     scheduleDim()
                 }
@@ -181,9 +215,13 @@ class Home : Activity(), ServiceConnection {
         service?.refresh={
             if(visible){
                 if(service?.restricted==true) panel?.onRestricted()
-                if(service?.asleep==true || service?.restricted==true) { cancelInput(); revealed=true }
-                if(service?.asleep==true && service?.restricted!=true) {
-                    lock()
+                if(service?.asleep==true || service?.restricted==true) {
+                    cancelInput()
+                    inlineVoice=false
+                    revealed=true
+                    if (lastScreen != "rest" || service?.restricted != true) clearDim()
+                }
+                if(service?.asleep==true && service?.restricted!=true && panel==null) {
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
                 }
                 if(dimmed && service?.prefs?.getBoolean("quietScreen",true)==false && service?.learning==null && service?.cloudStory!=true && service?.chat?.isNotEmpty()==true && service?.prefs?.getBoolean("wakeLights",true)==true){clearDim();scheduleDim()}
@@ -222,12 +260,14 @@ class Home : Activity(), ServiceConnection {
         clearDim()
         h.removeCallbacks(darken)
         playback?.stop()
+        hideVoiceHint()
         super.onPause()
     }
     override fun onDestroy(){
         lock()
         service?.refresh=null
         service?.onVolume=null
+        service?.onHomeRequest=null
         service?.onVoiceWake=null
         catalog?.close()
         h.removeCallbacksAndMessages(null)
@@ -236,11 +276,21 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onNewIntent(i:Intent){
         super.onNewIntent(i)
+        returnToDesktop()
+    }
+    private fun returnToDesktop() {
         cancelInput()
-        revealed=true
         lock()
         clearDim()
-        activate()
+        val s=service
+        if(s!=null && !s.restricted) {
+            s.discardInterrupted()
+            if(s.asleep) s.touch()
+            if(s.chat.isNotEmpty() || s.learning!=null || s.cloudStory) s.endChat()
+            if(s.story!=null) s.pause()
+            s.takePlayerRequest()
+        }
+        revealed=true
         goHome()
     }
     private fun activate(fromInput:Boolean=false){
@@ -261,12 +311,16 @@ class Home : Activity(), ServiceConnection {
     // Consume the first tap so it cannot also start a track or enter settings.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val s=service
+        if(s?.interruptedContent==true && inlineVoice && panel==null && revealed) {
+            if(event.actionMasked==MotionEvent.ACTION_UP) { inlineVoice=false; draw() }
+            return true
+        }
         if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
             // Consume both taps completely. The second UP never reaches a desktop button.
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     h.removeCallbacks(singleTalk)
-                    if(dimmed || s.asleep) {
+                    if(dimmed || s.asleep || lastScreen=="dark" || lastScreen=="quiet") {
                         clearDim()
                         activate(true)
                     } else onUserInteraction()
@@ -289,39 +343,43 @@ class Home : Activity(), ServiceConnection {
         super.onUserInteraction()
         panel?.touch()
         if (panel == null) service?.childInput()
-        if(service?.restricted!=true) { if(service?.asleep==true)activate(true) else service?.touch() }
+        if(service?.restricted!=true && service?.asleep!=true) service?.touch()
         scheduleDim()
     }
     private fun scheduleDim(){
         h.removeCallbacks(darken)
         h.removeCallbacks(doze)
-        if(visible && !dimmed && panel==null && !root.keepScreenOn){
-            val ms=(service?.prefs?.getInt("dimSeconds",30) ?: 30).coerceIn(10,300)*1000L
+        if(visible && revealed && !dimmed && panel==null && !root.keepScreenOn && service?.asleep!=true && service?.restricted!=true){
+            val limit = 300
+            val ms=(service?.prefs?.getInt("dimSeconds",60) ?: 60).coerceIn(10,limit)*1000L
             mascot?.doze(false)
-            h.postDelayed(doze,ms-2000)
+            h.postDelayed(doze,ms-4000)
             h.postDelayed(darken,ms)
         }
     }
     // Window-only fallback. A device-wide lock requires a separate, explicit grant.
     internal fun dim(){
-        if(!visible || dimmed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
+        if(!visible || dimmed || !revealed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
+        if (service?.restricted==true || service?.asleep==true) return
         h.removeCallbacks(doze)
         h.removeCallbacks(darken)
         hideDesktop()
         dimmed=true
         service?.visibility(true,true)
-        window.attributes=window.attributes.apply{screenBrightness=.01f}
         draw()
         if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
             BudAdmin.requestLock(this)
     }
     private fun clearDim(){
+        h.removeCallbacks(finishQuiet)
+        quietTimer.reset()
+        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
         if(!dimmed)return
         dimmed=false
         if(visible)service?.visibility(true,false)
-        window.attributes=window.attributes.apply{screenBrightness=WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE}
     }
     private fun light(){
+        if(service?.prefs?.getBoolean("quietScreen", true)==false) revealed=true
         clearDim()
         scheduleDim()
         draw()
@@ -337,14 +395,15 @@ class Home : Activity(), ServiceConnection {
     }
     internal fun parents(){
         val s=service ?: return
-        if(!visible || panel!=null || dimmed)return
+        if(!visible || panel!=null || dimmed || !revealed)return
         h.removeCallbacks(darken)
         h.removeCallbacks(doze)
+        hideVoiceHint()
         stopPage()
         page=Page.HOME
         cancelInput()
         barsOnBlack(false)
-        val gate=ParentPanel(this,s){panel=null;goHome()}
+        val gate=ParentPanel(this,s){panel=null;cancelInput();revealed=true;s.takePlayerRequest();clearDim();goHome()}
         panel=gate
         root.removeAllViews()
         root.addView(gate.open())
@@ -356,6 +415,7 @@ class Home : Activity(), ServiceConnection {
         dialogPage=null
     }
     private fun open(dest:Page){
+        cancelInput()
         stopPage()
         page=dest
         scheduleDim()
@@ -391,10 +451,11 @@ class Home : Activity(), ServiceConnection {
         val s=service
         when {
             panel!=null -> panel?.back()
-            dimmed -> light()
+            s?.restricted==true -> Unit
+            s?.asleep==true -> returnToDesktop()
+            !revealed || dimmed -> revealDesktop()
             s?.story!=null -> s.pause()
             !s?.chat.isNullOrEmpty() -> s?.endChat()
-            lastScreen=="quiet" -> Unit
             page==Page.LEARNING && s?.firstShelf==null -> goHome()
             page==Page.LEARNING -> library(category)
             page==Page.LIBRARY -> catalog?.navigateBack() ?: goHome()
@@ -409,29 +470,22 @@ class Home : Activity(), ServiceConnection {
         val action=s.device.key(k)
         if(action.isEmpty())return super.onKeyDown(k,e)
         if(panel!=null && action!="louder" && action!="quieter")return true
-        if(action=="talk" && s.prefs.getBoolean("quietScreen",true)) {
+        if(action=="talk") {
             if(e.repeatCount!=0)return true
-            if(input.press(k,e.eventTime)) {
-                revealDesktop()
-            } else {
-                h.removeCallbacks(singleTalk)
-                revealed=false
-                clearDim()
-                if(s.asleep)activate(true) else draw()
-                h.postDelayed(singleTalk,QuietInput.WINDOW)
+            when (Screens.talk(s.asleep, revealed && !dimmed, s.prefs.getBoolean("quietScreen",true))) {
+                Talk.HOME -> returnToDesktop()
+                Talk.CHAT -> {
+                    cancelInput()
+                    inlineVoice=false
+                    s.beginChat()
+                }
+                Talk.QUIET -> if(input.press(k,e.eventTime)) revealDesktop() else {
+                    h.removeCallbacks(singleTalk)
+                    clearDim()
+                    draw()
+                    h.postDelayed(singleTalk,QuietInput.WINDOW)
+                }
             }
-            return true
-        }
-        if (action=="talk") {
-            if (e.repeatCount != 0) return true
-            // With the overlay disabled one press navigates, never starts capture.
-            cancelInput()
-            clearDim()
-            if (s.asleep) activate(true)
-            if (s.chat.isNotEmpty() || s.learning != null || s.cloudStory) s.endChat()
-            if (s.story != null) s.pause()
-            s.takePlayerRequest()
-            goHome()
             return true
         }
         when(action){
@@ -452,14 +506,22 @@ class Home : Activity(), ServiceConnection {
     }
     internal fun toast(msg:String)=Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
 
+    private var floatingHint:TextView?=null
+    private fun voiceHint():TextView = floatingHint ?: TextView(this).also {
+        it.setTextColor(Color.WHITE)
+        it.setBackgroundColor(0xDA16384B.toInt())
+        it.setPadding(24,12,24,12)
+        surface.addView(it,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        floatingHint=it
+    }
+    private fun hideVoiceHint(){
+        floatingHint?.let { surface.removeView(it) }
+        floatingHint=null
+    }
     private fun draw(){
         val s=service ?: return
         if(!visible || root.width<1 || root.height<1 || panel!=null)return
-        if(s.chat.isEmpty() && s.takeHomeRequest()){
-            previousList=null
-            fromQueue=false
-            page=Page.HOME
-        }else if(s.chat.isEmpty() && s.takePlayerRequest()){
+        if(s.chat.isEmpty() && s.takePlayerRequest()){
             previousList=null
             fromQueue=false
             page=Page.PLAYER
@@ -469,24 +531,42 @@ class Home : Activity(), ServiceConnection {
         if (page==Page.PLAYER && s.selected==null) page=Page.HOME
         if (page==Page.LIBRARY && (s.firstShelf==null || !s.access.local && category !in 0..2 ||
                 category==LibraryPage.RECOMMENDED && !s.access.kids)) page=Page.HOME
-        val mode=when{
-            dimmed->"dark"
-            s.restricted->"rest"
-            s.asleep->"sleep"
-            !revealed && s.prefs.getBoolean("quietScreen",true)->"quiet"
-            s.story!=null->"story"
-            s.learning!=null->"lesson"
-            s.cloudStory->"narration"
-            s.chat.isNotEmpty()->"chat"
-            else->page.name
-        }
+        if (s.chat.isEmpty() || s.learning!=null || s.cloudStory) inlineVoice=false
+        if(s.interruptedContent && !Screens.supportsVoice(lastScreen)) inlineVoice=false
+        if (lastScreen=="rest" || lastScreen=="sleep") scheduleDim()
+        val requested=Screens.resolve(page.name, s.restricted, s.asleep, dimmed || !revealed,
+            s.prefs.getBoolean("quietScreen",true), s.story!=null, s.learning!=null, s.cloudStory,
+            s.chat.isNotEmpty(), inlineVoice)
+        val voice = s.handingOff || s.capturing ||
+            (s.learning == null && !s.cloudStory && (s.chat.isNotEmpty() || s.thinking || s.speaking))
+        val mode = if(inlineVoice && s.interruptedContent && revealed && !dimmed && !s.restricted && !s.asleep)
+            lastScreen else timedScreen(requested, voice)
         barsOnBlack(mode=="quiet" || mode=="dark")
-        val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
-        if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
-            (root.getChildAt(0) as QuietOrb).update()
+        val inPlace=inlineVoice && s.chat.isNotEmpty() && Screens.supportsVoice(mode)
+        val keep=inPlace || mode=="chat" || mode=="story" || (mode=="quiet" && (voice || quietTimer.deadline>SystemClock.uptimeMillis()))
+        if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
+        if (!inPlace) hideVoiceHint()
+        if(mode=="quiet" && lastScreen==mode && root.getChildAt(root.childCount-1) is QuietOrb) {
+            (root.getChildAt(root.childCount-1) as QuietOrb).update()
             return
         }
-        if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
+        if (inPlace && mode==lastScreen && root.childCount>0) {
+            val current=root.getChildAt(root.childCount-1)
+            val badge=current.findViewWithTag<TextView>("voice-status") ?: voiceHint()
+            badge.text=when {
+                s.speaking -> "芽芽在说话"
+                s.thinking -> "想一想…"
+                s.capturing && s.following -> "可以接着说"
+                s.capturing || s.handingOff -> "我在听"
+                else -> s.chat.take(14)
+            }
+            current.findViewWithTag<BudView>(BudView.TAG)?.display(when {
+                s.speaking -> net.appsvc.bud.ui.child.BudMotion.Mood.TALK
+                s.thinking -> net.appsvc.bud.ui.child.BudMotion.Mood.THINK
+                else -> net.appsvc.bud.ui.child.BudMotion.Mood.LISTEN
+            })
+            return
+        }
         if ((mode=="sleep" || mode=="rest") && lastScreen==mode && root.childCount>0 &&
             root.getChildAt(0).measuredWidth==root.width && root.getChildAt(0).measuredHeight==root.height) return
         if(mode=="dark" && lastScreen==mode)return

@@ -26,7 +26,7 @@ if [[ "$device" == d10 ]]; then
     git apply --directory=out/apk devices/d10-update/navigation.patch
     git apply --directory=out/apk devices/d10-update/power.patch
     cp devices/d10-update/D10Screens.kt "$o/android/src/net/appsvc/bud/"
-    kotlinc devices/d10-update/D10Screens.kt android/src/net/appsvc/bud/playback/Clock.kt tests/D10ScreensTest.kt -include-runtime -d "$o/test-screens.jar"
+    kotlinc devices/d10-update/D10Screens.kt android/src/net/appsvc/bud/Screens.kt android/src/net/appsvc/bud/playback/Clock.kt tests/D10ScreensTest.kt -include-runtime -d "$o/test-screens.jar"
     java -jar "$o/test-screens.jar"
     src="$o/android/src"
     python3 devices/d10-update/manifest.py "$o"

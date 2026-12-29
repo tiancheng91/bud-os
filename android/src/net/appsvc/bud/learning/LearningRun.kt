@@ -484,6 +484,19 @@ internal class LearningRun(
         output.stop()
         if (id >= 0) voice.cancel(id)
     }
+    fun pauseStep():Boolean {
+        if(closed || planning || (familyCard==null && lesson==null))return false
+        main.removeCallbacksAndMessages(null)
+        clearStep()
+        return true
+    }
+    fun resumeStep(){
+        main.postDelayed(end,(deadline-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        if(familyCard!=null){
+            id=begin()
+            showPrompt()
+        } else advance(replay=true)
+    }
     fun close() {
         if (closed) return
         closed = true

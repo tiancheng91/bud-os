@@ -20,11 +20,13 @@ internal fun Context.allowsMotion() =
 internal class BudView(
     context: Context,
     private val motion: Boolean,
+    private val low: Boolean = false,
+    livelyHome: Boolean = false,
     private val voice: () -> Float = { 0f }
 ) : View(context), Runnable {
     companion object { const val TAG = "bud-mascot" }
 
-    private val pose = BudMotion()
+    private val pose = BudMotion(livelyHome = livelyHome && motion && !low)
     private var night: NightScene? = null
     private var enteredSleep = false
     private var active = false
@@ -145,14 +147,15 @@ internal class BudView(
         c.rotate(pose.tilt,130f,150f)
         head.draw(c)
         c.save()
-        c.rotate(pose.leaf,128f,51f)
+        if (low) c.scale(1f,.76f,128f,51f)
+        c.rotate(if (low) 28f else pose.leaf,128f,51f)
         leaves.draw(c)
         c.restore()
         paint.color = 0xffff8960.toInt()
         c.drawOval(70f,143f,96f,159f,paint)
         c.drawOval(165f,143f,191f,159f,paint)
-        eye(c,98f)
-        eye(c,163f)
+        eye(c,98f + pose.glance, -pose.wink)
+        eye(c,163f + pose.glance, pose.wink)
         paint.color = 0xff282e32.toInt()
         if (sleeping && pose.yawn > .12f) {
             val h = 3f + 8f * pose.yawn
@@ -169,12 +172,30 @@ internal class BudView(
         }
         c.restore()
         if (sleeping) night?.blanket(c, pose.tuck, pose.breath)
+        if (low) {
+            // A tilted battery sticker above the left ear. No animation clock.
+            c.save()
+            c.rotate(-14f,43f,35f)
+            paint.style = Paint.Style.FILL
+            paint.color = 0xfffff6dc.toInt()
+            c.drawRoundRect(9f,13f,79f,56f,12f,12f,paint)
+            paint.color = 0xff653c39.toInt()
+            c.drawRoundRect(14f,18f,66f,51f,8f,8f,paint)
+            c.drawRoundRect(63f,27f,74f,42f,4f,4f,paint)
+            paint.color = 0xfffff6dc.toInt()
+            c.drawRoundRect(18f,22f,62f,47f,5f,5f,paint)
+            paint.color = 0xffef623c.toInt()
+            c.drawRoundRect(21f,25f,31f,44f,3f,3f,paint)
+            c.drawLine(44f,28f,44f,35f,paint.apply { strokeWidth = 4f })
+            c.drawCircle(44f,41f,2.2f,paint)
+            c.restore()
+        }
         c.restore()
     }
 
-    private fun eye(c: Canvas, x: Float) {
+    private fun eye(c: Canvas, x: Float, wink: Float) {
         paint.color = 0xff282e32.toInt()
-        val open = 1f - pose.closed
+        val open = 1f - maxOf(pose.closed, wink)
         if (open < .23f) {
             arc(c,x,133f,9f,if (pose.mood == Mood.DROWSY || pose.mood == Mood.SLEEP) 9f else -10f,4f)
         } else {

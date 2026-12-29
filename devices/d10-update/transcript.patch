@@ -106,14 +106,15 @@ index 19d18f6..2886914 100644
 +                store.writableDatabase.delete("turns", null, null)
                  failed = false
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
-index 436f000..2b3bdef 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
-@@ -67,3 +67,3 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
+@@ -66,5 +66,5 @@
+             "它们共用系统媒体音量。在「播放音量」调一次就好。系统静音时，儿歌、故事和芽芽都听不到。接上蓝牙音箱后，音量以当前设备显示为准。")
          question("需要密钥吗？会保存录音吗？",
 -            "只听本地音频无需密钥。在线对话只需一把 DeepSeek 密钥。开启后，有效语音会交给 DeepSeek 识别、回答和朗读，可能收费。\n\n「AI 语音与对话」里的「对话记录」默认关闭。开启后本机加密保存近 30 天问答文字，不保存提示词和录音。关闭后不再新增，旧记录仍会到期，可手动清空。用量按日永久汇总。")
 +            "只听本地音频无需密钥。在线对话只需一把 DeepSeek 密钥。开启后，有效语音会交给 DeepSeek 识别、回答和朗读，可能收费。\n\n「AI 语音与对话」里的「对话记录」默认关闭。开启后本机明文保存近 30 天问答文字，不保存提示词和录音。关闭后不再新增，旧记录仍会到期，可手动清空。用量按日永久汇总。")
          question("怎么设置宝宝生日和技能？",
+             "打开「陪伴与技能」。生日选填，只在本机计算年龄。想让芽芽解释原因、示范说话或教一个英文词，可以分别开启。芽芽讲故事可能占用较多 AI 语音生成额度。可在家长中心的「AI 用量与费用」按日查看。")
 diff --git a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt b/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
 index 8252a78..094ebd9 100644
 --- a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt

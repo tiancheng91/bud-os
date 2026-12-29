@@ -85,14 +85,16 @@ index 04f8da0..38ef389 100644
 +                    set(LearningPrefs.VOICE, !flag(LearningPrefs.VOICE))
                  }
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-index ace71ad..64f11d3 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-@@ -171,2 +171,3 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+@@ -174,4 +174,5 @@
+     fun show(dest: Page) {
          if (!authorized || closed) return
 +        val refreshing = dest == page && scroll != null
          if (dest == Page.HISTORY && page != Page.HISTORY) historyOrigin = page
-@@ -248,4 +249,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+         if (dest == Page.USAGE && page != Page.HISTORY) usageDate = null
+@@ -253,6 +254,12 @@
+             MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
          val y = positions[dest] ?: 0
 -        if (y > 0) scroller.post { scroller.scrollTo(0, y) }
 -        if (!reducedMotion) {
@@ -105,16 +107,21 @@ index ace71ad..64f11d3 100644
 +        })
 +        if (!refreshing && !reducedMotion) {
              panel.alpha = .7f
-@@ -277,3 +284,3 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             panel.animate().alpha(1f).setDuration(125).start()
+@@ -283,10 +290,9 @@
+             item(R.drawable.u_moon, "唤醒与休眠", sleepSummary) { show(Page.POWER) }
              item(R.drawable.u_headphones, "播放音量", "系统媒体") { show(Page.VOLUME) }
 -            item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction")) {
 +            item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction"), readBack = { flag("storyInteraction") }) {
                  val on = !flag("storyInteraction")
-@@ -282,3 +289,2 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+                 set("storyInteraction", on)
+                 if (!on) s.continueStory()
                  else toast("故事结束后等待 10 秒，无回应自动跳过")
 -                show(page)
              }
-@@ -409,5 +415,4 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             item(R.drawable.u_sparkles, "启蒙与成长", "陪我学、成长记录") { show(Page.LEARNING) }
+@@ -400,7 +406,6 @@
+     fun LinearLayout.animationSwitch() {
          val enabled = prefs.getBoolean("quietScreen", true)
 -        item(R.drawable.u_moon, "息屏动画", checked = enabled) {
 -            set("quietScreen", !enabled)
@@ -122,7 +129,9 @@ index ace71ad..64f11d3 100644
 +        item(R.drawable.u_moon, "息屏动画", checked = enabled, readBack = { prefs.getBoolean("quietScreen", true) }) {
 +            set("quietScreen", !prefs.getBoolean("quietScreen", true))
          }
-@@ -434,5 +439,4 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+     }
+@@ -413,7 +418,6 @@
+         val enabled = flag(KwsTrial.KEY)
          card {
 -            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled) {
 -                set(KwsTrial.KEY, !enabled)
@@ -130,13 +139,16 @@ index ace71ad..64f11d3 100644
 +            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled, readBack = { flag(KwsTrial.KEY) }) {
 +                set(KwsTrial.KEY, !flag(KwsTrial.KEY))
              }
-@@ -498,5 +502,4 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
+             note("仅在待机时生效。安静 1.5 秒后暂停唤醒词推理，听到声音时补入最多 0.6 秒音频。麦克风仍开着，轻声或远处呼唤可能漏听。")
+@@ -492,7 +496,6 @@
+             val eco = prefs.getString("powerMode", "normal") == "eco"
              item(R.drawable.u_sun, "减少动效", if (eco) "节能模式" else "",
 -                checked = eco || flag("reduceMotion"), enabled = !eco) {
 +                checked = eco || flag("reduceMotion"), enabled = !eco, readBack = { flag("reduceMotion") }) {
                  set("reduceMotion", !flag("reduceMotion"))
 -                show(page)
              }
+         }
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
 index feaa919..e344c8c 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
@@ -185,18 +197,6 @@ index c66c8c0..5a4ae48 100644
 +                    return@apply
 +                }
              } else {
-diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-index fe5cf77..89ed796 100644
---- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-+++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-@@ -78,4 +78,5 @@ internal class PowerSettings(
-             item(R.drawable.u_sun, "暗屏与锁屏", "${dim} 秒") { panel.show(Page.SCREEN) }
--            item(R.drawable.u_home, "充电时保持待机", checked = flag("stayCharging")) {
--                togglePolicy("stayCharging")
-+            item(R.drawable.u_home, "充电时保持待机", checked = flag("stayCharging"), readBack = { flag("stayCharging") }) {
-+                set("stayCharging", !flag("stayCharging"))
-+                s.applyPowerPolicy()
-             }
 diff --git a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt b/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
 index 8252a78..9b61cea 100644
 --- a/android/src/net/appsvc/bud/ui/parent/VoiceSettings.kt
@@ -222,11 +222,12 @@ index 8252a78..9b61cea 100644
 -                    panel.refreshSettings()
                  }
 diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
-index 4eb440e..260d1be 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
-@@ -345,2 +347,8 @@ class Home : Activity(), ServiceConnection {
--        val gate=ParentPanel(this,s){panel=null;goHome()}
+@@ -556,5 +556,11 @@
+         touchSpot?.visibility = View.INVISIBLE
+         renderTrace()
+-        val gate=ParentPanel(this,s){panel=null;cancelInput();revealed=true;s.takePlayerRequest();clearDim();goHome()}
 +        val gate=ParentPanel(this,s){
 +            panel=null
 +            cancelInput()
@@ -235,3 +236,4 @@ index 4eb440e..260d1be 100644
 +            goHome()
 +        }
          panel=gate
+         root.removeAllViews()

@@ -171,21 +171,17 @@ index 0000000..81ba0ec
 +    override fun onPause(){h.removeCallbacks(refresh);super.onPause()}
 +}
 diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
-index 4eb440e..3b5d618 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
-@@ -76,6 +76,7 @@ class Home : Activity(), ServiceConnection {
-         val s=service ?: return
-         if(!visible || panel!=null || s.restricted || s.asleep)return
+@@ -79,4 +79,5 @@
          cancelInput()
+         inlineVoice=s.chat.isNotEmpty() && s.learning==null && !s.cloudStory && !s.interruptedContent
 +        BootTrace.mark("双击进入主页")
          revealed=true
          clearDim()
-         s.touch()
-@@ -97,9 +98,83 @@ class Home : Activity(), ServiceConnection {
-     }
+@@ -129,7 +130,81 @@
      private val darken=Runnable { if(visible && panel==null)dim() }
- 
+
 +    private var bindAttempt=false
 +    private val opened=SystemClock.uptimeMillis()
 +    private var keyNumber=0
@@ -266,9 +262,7 @@ index 4eb440e..3b5d618 100644
 +        BootTrace.mark(if(intent.hasCategory(Intent.CATEGORY_HOME)) "系统桌面请求 · HOME 冷启动" else "D10 直接进主页")
          category=state?.getInt("category")?:0
          fromQueue=category==5
-         root=FrameLayout(this).apply{setBackgroundColor(Color.BLACK)}
-@@ -108,6 +183,13 @@ class Home : Activity(), ServiceConnection {
-             addView(root, FrameLayout.LayoutParams(-1,-1))
+@@ -140,4 +215,11 @@
          }
          surface=frame
 +        val labelSize=minOf(12f*resources.displayMetrics.density,resources.displayMetrics.widthPixels/24f)
@@ -280,9 +274,7 @@ index 4eb440e..3b5d618 100644
 +        if (diagnostics) (root.layoutParams as FrameLayout.LayoutParams).topMargin=barHeight
          // Measure every child, including the PIN keypad, in the safe rectangle.
          // Older Android versions already inset a non-fullscreen decor.
-         if (Build.VERSION.SDK_INT >= 30) {
-@@ -124,13 +206,48 @@ class Home : Activity(), ServiceConnection {
-                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+@@ -156,11 +238,46 @@
              }
          }
 +        if (diagnostics) {
@@ -330,37 +322,30 @@ index 4eb440e..3b5d618 100644
 +        h.postDelayed({ if(service==null)BootTrace.mark("!! 5 秒未收到服务回调") },5000)
      }
      private fun systemBars(){
-         if (Build.VERSION.SDK_INT >= 30) {
-@@ -157,6 +274,7 @@ class Home : Activity(), ServiceConnection {
-     }
+@@ -189,4 +306,5 @@
      override fun onWindowFocusChanged(focused:Boolean){
          super.onWindowFocusChanged(focused)
 +        BootTrace.mark("窗口焦点="+focused)
          if(focused)refreshVolume()
          if(focused)systemBars() else cancelInput()
-         if(focused && visible && !dimmed && panel==null)scheduleDim()
-@@ -167,6 +285,7 @@ class Home : Activity(), ServiceConnection {
-         out.putInt("category",category)
+@@ -199,4 +317,5 @@
      }
      override fun onServiceConnected(n:ComponentName,b:IBinder){
 +        BootTrace.mark("30  服务已连接")
          service=(b as Session.Local).session
          service?.onVolume=::refreshVolume
-         service?.onVoiceWake={
-@@ -190,9 +309,9 @@ class Home : Activity(), ServiceConnection {
-                 draw()
+@@ -229,7 +348,7 @@
              }
          }
 -        if(visible)activate()
-+        if(visible) { activate(); requestInitialMic() }
-     }
+-    }
 -    override fun onServiceDisconnected(n:ComponentName){ lock();service=null }
++        if(visible) { activate(); requestInitialMic() }
++    }
 +    override fun onServiceDisconnected(n:ComponentName){ lock();service=null;BootTrace.mark("!! 服务断开") }
      private fun refreshVolume() {
          playback?.volumeChanged()
-         panel?.refreshVolume()
-@@ -202,11 +321,17 @@ class Home : Activity(), ServiceConnection {
-     }
+@@ -241,9 +360,15 @@
      override fun onResume(){
          super.onResume()
 +        BootTrace.mark("04  onResume")
@@ -376,18 +361,14 @@ index 4eb440e..3b5d618 100644
 +        requestInitialMic()
          refreshVolume()
      }
-     override fun onPause(){
-@@ -221,6 +346,8 @@ class Home : Activity(), ServiceConnection {
-         clearDim()
+@@ -261,4 +386,6 @@
          h.removeCallbacks(darken)
          playback?.stop()
 +        h.removeCallbacks(updateReport)
 +        touchSpot?.visibility = View.INVISIBLE
+         hideVoiceHint()
          super.onPause()
-     }
-     override fun onDestroy(){
-@@ -230,10 +357,14 @@ class Home : Activity(), ServiceConnection {
-         service?.onVoiceWake=null
+@@ -272,8 +399,12 @@
          catalog?.close()
          h.removeCallbacksAndMessages(null)
 -        unbindService(this)
@@ -400,18 +381,14 @@ index 4eb440e..3b5d618 100644
 +        BootTrace.mark(keyDetails)
 +        renderTrace()
          super.onNewIntent(i)
-         cancelInput()
-         revealed=true
-@@ -243,6 +374,7 @@ class Home : Activity(), ServiceConnection {
-     }
+         returnToDesktop()
+@@ -296,4 +427,5 @@
      private fun activate(fromInput:Boolean=false){
          val s=service ?: return
 +        BootTrace.mark("31  激活 restricted="+s.restricted+" asleep="+s.asleep)
          if(s.restricted){
              s.visibility(true,dimmed)
-             if(page!=Page.HOME){stopPage();page=Page.HOME}
-@@ -258,6 +390,20 @@ class Home : Activity(), ServiceConnection {
-     }
+@@ -311,4 +443,18 @@
      // Consume the first tap so it cannot also start a track or enter settings.
      override fun dispatchTouchEvent(event: MotionEvent): Boolean {
 +        if(diagnostics && panel==null) {
@@ -429,29 +406,8 @@ index 4eb440e..3b5d618 100644
 +            }
 +        }
          val s=service
-         if(s!=null && panel==null && !s.restricted && !revealed && s.prefs.getBoolean("quietScreen",true)) {
-             // Consume both taps completely. The second UP never reaches a desktop button.
-@@ -296,7 +442,7 @@ class Home : Activity(), ServiceConnection {
-         if(visible && !dimmed && panel==null && !root.keepScreenOn){
-             val ms=(service?.prefs?.getInt("dimSeconds",30) ?: 30).coerceIn(10,300)*1000L
-             mascot?.doze(false)
--            h.postDelayed(doze,ms-2000)
-+            h.postDelayed(doze,ms-4000)
-             h.postDelayed(darken,ms)
-         }
-     }
-@@ -308,7 +454,8 @@ class Home : Activity(), ServiceConnection {
-         hideDesktop()
-         dimmed=true
-         service?.visibility(true,true)
--        window.attributes=window.attributes.apply{screenBrightness=.01f}
-+        if (diagnostics) BootTrace.mark("进入调暗状态，诊断包保留亮度")
-+        else window.attributes=window.attributes.apply { screenBrightness=.06f }
-         draw()
-         if(service?.prefs?.getBoolean("lockScreen",false)==true && hasWindowFocus())
-             BudAdmin.requestLock(this)
-@@ -342,11 +489,18 @@ class Home : Activity(), ServiceConnection {
-         page=Page.HOME
+         if(s?.interruptedContent==true && inlineVoice && panel==null && revealed) {
+@@ -404,4 +550,10 @@
          cancelInput()
          barsOnBlack(false)
 +        compact=true
@@ -460,19 +416,23 @@ index 4eb440e..3b5d618 100644
 +        keyDetails="等待实体键"
 +        touchSpot?.visibility = View.INVISIBLE
 +        renderTrace()
-         val gate=ParentPanel(this,s){panel=null;goHome()}
+         val gate=ParentPanel(this,s){panel=null;cancelInput();revealed=true;s.takePlayerRequest();clearDim();goHome()}
          panel=gate
-         root.removeAllViews()
+@@ -409,4 +561,5 @@
          root.addView(gate.open())
          lastScreen="parents"
 +        renderTrace()
      }
      private fun stopPage(){
-         catalog?.close();catalog=null
-@@ -401,10 +555,47 @@ class Home : Activity(), ServiceConnection {
-             intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
-         }
-     }
+@@ -462,11 +615,48 @@
+             page==Page.PLAYER && previousList!=null -> library(previousList!!)
+             page!=Page.HOME -> goHome()
+-            intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> finish()
+-        }
+-    }
++            else -> Unit
++        }
++    }
 +    // Observe before dispatch so unmapped keys are visible. Preserve normal handling.
 +    private fun talkA(e:KeyEvent) = e.keyCode==KeyEvent.KEYCODE_UNKNOWN && e.scanCode==352
 +    private fun mappedKey(e:KeyEvent) = if(talkA(e)) "talk" else service?.device?.key(e.keyCode).orEmpty()
@@ -517,29 +477,14 @@ index 4eb440e..3b5d618 100644
 +        val action=mappedKey(e)
          if(action.isEmpty())return super.onKeyDown(k,e)
          if(panel!=null && action!="louder" && action!="quieter")return true
-         if(action=="talk" && s.prefs.getBoolean("quietScreen",true)) {
-@@ -442,7 +633,7 @@ class Home : Activity(), ServiceConnection {
-         return true
+@@ -499,5 +689,5 @@
      }
      override fun onKeyUp(k:Int,e:KeyEvent):Boolean {
 -        if(service?.device?.key(k)=="talk" && service?.restricted==false) {
 +        if(mappedKey(e)=="talk" && service?.restricted==false) {
              if(e.isCanceled || service?.prefs?.getBoolean("quietScreen",true)!=true) cancelInput() else input.release(k)
              return true
-         }
-@@ -480,8 +671,8 @@ class Home : Activity(), ServiceConnection {
-         }
-         barsOnBlack(mode=="quiet" || mode=="dark")
-         val keep=(mode=="chat" && !s.cloudStory) || mode=="story"
--        if(mode=="quiet" && lastScreen==mode && root.getChildAt(0) is QuietOrb) {
--            (root.getChildAt(0) as QuietOrb).update()
-+        if(mode=="quiet" && lastScreen==mode && root.getChildAt(root.childCount-1) is QuietOrb) {
-+            (root.getChildAt(root.childCount-1) as QuietOrb).update()
-             return
-         }
-         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
-@@ -512,7 +703,8 @@ class Home : Activity(), ServiceConnection {
-         }
+@@ -595,5 +785,6 @@
          lastSong=song
          val oldView=root.getChildAt(root.childCount-1)
 -        val animate=oldView!=null && mode!=lastScreen && mode in listOf("HOME","PLAYER","chat") &&
@@ -547,9 +492,7 @@ index 4eb440e..3b5d618 100644
 +        val animate=oldView!=null && mode!=lastScreen && (fadingToIdle || mode in listOf("HOME","PLAYER","chat")) &&
              lastScreen in listOf("HOME","PLAYER","chat") && !s.prefs.getBoolean("reduceMotion",false) &&
              s.prefs.getString("powerMode","normal")!="eco" && !getSystemService(PowerManager::class.java).isPowerSaveMode
-         for(i in root.childCount-1 downTo 0){
-@@ -522,12 +714,21 @@ class Home : Activity(), ServiceConnection {
-             if(!animate || child!==oldView)root.removeView(child)
+@@ -605,10 +796,19 @@
          }
          root.addView(view,FrameLayout.LayoutParams(-1,-1))
 +        BootTrace.mark("41  页面已挂载 "+mode)
@@ -572,9 +515,7 @@ index 4eb440e..3b5d618 100644
 +            view.animate().alpha(1f).setDuration(if (fadingToIdle) 480L else 200L).start()
          }
          // Fire once after preparation. A progress, volume or favorite redraw is not a new song.
-         val now=SystemClock.uptimeMillis()
-@@ -548,7 +749,22 @@ class Home : Activity(), ServiceConnection {
-         }
+@@ -631,5 +831,20 @@
          lastScreen=mode
      }
 +    private fun requestInitialMic() {
@@ -595,21 +536,16 @@ index 4eb440e..3b5d618 100644
 +        }
          if(code!=42)return
          val s=service ?: return
-         if (panel?.systemReturned(code) != true) return
 diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
-index 4c7b930..fbada98 100644
 --- a/android/src/net/appsvc/bud/Session.kt
 +++ b/android/src/net/appsvc/bud/Session.kt
-@@ -45,6 +45,7 @@ import org.json.JSONObject
- 
+@@ -45,4 +45,5 @@
  /** Main looper serializes playback, timers and command receipts. Bindings only expose local UI state. */
  class Session: Service() {
 +    init { BootTrace.mark("10  Session 构造开始") }
      inner class Local: Binder() { val session get() = this@Session }
      private val h=Handler(Looper.getMainLooper())
-     private val io=Executors.newSingleThreadExecutor()
-@@ -257,15 +258,25 @@ class Session: Service() {
-         val saved=bookmark
+@@ -271,12 +272,22 @@
          io.execute { runCatching { db.save(item,saved) } }
      }
 -    override fun onBind(intent:Intent)=Local()
@@ -628,15 +564,12 @@ index 4c7b930..fbada98 100644
 +        }.apply()
 +        BootTrace.mark("13  设备配置")
          if (device.id == "d10") {
-             if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
              clearKwsTrials()
          }
 +        BootTrace.mark("14  历史清理")
          conversations.startCleanup()
          Reminders.listener = { active ->
-             if (active && (capturing || learning!=null)) endChat()
-@@ -273,8 +284,11 @@ class Session: Service() {
-             volume()
+@@ -286,6 +297,9 @@
              refresh?.invoke()
          }
 +        BootTrace.mark("15  恢复提醒")
@@ -646,9 +579,7 @@ index 4c7b930..fbada98 100644
 +        BootTrace.mark("17  媒体会话")
          media.setCallback(object:MediaSession.Callback(){
              override fun onPlay(){if(!asleep){touch();resume()}}
-             override fun onPause(){touch();pause()}
-@@ -282,17 +296,25 @@ class Session: Service() {
-             override fun onSkipToPrevious(){touch();skip(-1)}
+@@ -295,15 +309,23 @@
              override fun onStop(){sleep()}
          },h)
 +        BootTrace.mark("18  供电状态")
@@ -672,17 +603,13 @@ index 4c7b930..fbada98 100644
 +        BootTrace.mark("25  Session 初始化完成")
      }
      private val tick=object:Runnable {
-         override fun run(){
-@@ -335,6 +357,7 @@ class Session: Service() {
-             h.post {
+@@ -356,4 +378,5 @@
                  if(disposed)return@post
                  if(!current())return@post
 +                BootTrace.mark("曲库读取成功="+list.isSuccess)
                  if(list.isSuccess){
                      val (items,stats,initial)=list.getOrThrow()
-                     filterLibrary(items)
-@@ -765,7 +788,8 @@ class Session: Service() {
-             ear=null;status="无法启动麦克风";promote()
+@@ -779,5 +802,6 @@
          }
      }
 -    private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false)
@@ -690,7 +617,6 @@ index 4c7b930..fbada98 100644
 +    private val online get()=prefs.getBoolean(VoiceProfile.ONLINE,false) && credentials.fingerprint != null
      private var phase=Phase.STANDBY
      private var mediaVersion = -1L
-     private var openPlayer=false
 diff --git a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt b/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
 index 698aad9..991f2c3 100644
 --- a/android/src/net/appsvc/bud/ui/child/QuietOrb.kt
@@ -718,36 +644,28 @@ index 698aad9..991f2c3 100644
      }
  }
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-index a61f20b..68e9022 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-@@ -33,7 +33,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-         LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
+@@ -34,5 +34,5 @@
          GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
          USAGE("AI 用量与费用"), MAIN("家长中心"), HELP("使用帮助"), POWER("唤醒与休眠"), VOLUME("播放音量"), VOICE("AI 语音与对话"), LIBRARY("曲库管理"),
 -        D10_APPS("应用列表"), ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
 +        D10_TOOLS("系统设置"), D10_APPS("应用列表"), ACTIVITY("使用时长"), DEVELOPER("开发者选项"), SCREEN("暗屏与锁屏"), TIMER("睡眠定时器"),
          THEME("首页与动效"), SYSTEM("安全与系统"), MINUTES("自定义休眠"),
          TAGS("修正曲目标签"), TRANSFER("Wi-Fi 传歌"), KEY("DeepSeek 密钥"), HISTORY("对话记录")
-     }
-@@ -147,6 +147,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-             Page.BIRTHDAY -> show(birthdayOrigin)
+@@ -150,4 +150,5 @@
              Page.LESSONS, Page.TOPICS, Page.GROWTH, Page.LESSON_CACHE -> show(Page.LEARNING)
              Page.REMINDERS -> show(Page.SKILLS)
 +            Page.D10_APPS -> show(Page.D10_TOOLS)
              Page.MAIN -> leave()
              Page.POWER -> show(powerOrigin)
-             Page.MINUTES, Page.SCREEN, Page.TIMER -> show(Page.POWER)
-@@ -201,6 +202,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-             pad(margin, 2)
+@@ -204,4 +205,5 @@
              when (page) {
                  Page.MAIN -> overview()
 +                Page.D10_TOOLS -> d10Tools()
                  Page.D10_APPS -> if (s.device.id=="d10") d10Apps()
                  Page.DEVELOPER -> developer()
-                 Page.ACCESS -> access.render(this)
-@@ -289,14 +291,13 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-             item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
+@@ -294,12 +296,11 @@
              item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
          }
 -        if (s.device.id=="d10") d10Tools()
@@ -764,11 +682,9 @@ index a61f20b..68e9022 100644
 +            item(R.drawable.u_wifi, "Wi-Fi 设置", "系统网络") {
                  external(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
              }
-             item(R.drawable.u_palette, "首页与动效", mode) { show(Page.THEME) }
-@@ -324,20 +325,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-         } else toast("请在存储页面点「文件」")
+@@ -329,18 +330,6 @@
      }
- 
+
 -    private fun files(folder:String="") {
 -        val uri=Uri.Builder().scheme("content").authority("com.android.externalstorage.documents")
 -            .appendPath("document").appendPath("primary:"+folder).build()
@@ -786,9 +702,7 @@ index a61f20b..68e9022 100644
 +        note("系统设置")
          card {
              item(R.drawable.u_settings,"系统设置","原生设置") {
-                 if (!openD10(Intent(Settings.ACTION_SETTINGS),systemPage("Settings"))) toast("系统设置不可用")
-@@ -352,9 +341,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-                 }
+@@ -357,7 +346,5 @@
              }
              item(R.drawable.u_home,"应用列表","打开其他应用") { show(Page.D10_APPS) }
 -            item(R.drawable.u_folder,"文件管理器","内部存储") { files() }
@@ -797,7 +711,6 @@ index a61f20b..68e9022 100644
 +            item(R.drawable.u_folder,"存储 → 文件","打开后点文件，蓝牙文件在 bluetooth") { openStorage() }
          }
      }
- 
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
 index feaa919..d444d72 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt

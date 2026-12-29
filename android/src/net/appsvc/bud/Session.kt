@@ -120,7 +120,16 @@ class Session: Service() {
     private var clock=Clock(now())
     internal val device by lazy { DeviceProfile(assets) }
     val screenMicOnly get()=prefs.getBoolean("screenMicOnly",device.screenMicOnly)
-    val idleMinutes get()=prefs.getInt("idleMinutes",device.idleMinutes).coerceIn(1,120)
+    val autoSleep get() = !prefs.contains("idleMinutes")
+    val idleMinutes get() = sleepMinutes(
+        if (autoSleep) null else prefs.getInt("idleMinutes", 15),
+        playing || autoPlay || story != null || cloudStory || learning != null || snapshot.pending(version)
+    )
+    val sleepLabel get() = if (autoSleep) "待机 5 分钟 · 播放 15 分钟" else "空闲 $idleMinutes 分钟"
+    fun restoreAutoSleep() {
+        prefs.edit().remove("idleMinutes").apply()
+        applyPowerPolicy()
+    }
     fun setIdleMinutes(value:Int){
         require(value in 1..120)
         prefs.edit().putInt("idleMinutes",value).apply()
@@ -173,9 +182,13 @@ class Session: Service() {
         if(!allowed && ear!=null)microphone(false)
         else if(allowed && visible && !asleep && ear==null)microphone(true)
     }
+    private var configuredMinutes = 0
+    private var chargingStandby = false
     private fun updateCharging(){
         val plugged=prefs.getBoolean("stayCharging",false) && getSystemService(BatteryManager::class.java).isCharging
-        clock.configure(now(),idleMinutes,plugged)
+        chargingStandby = plugged
+        configuredMinutes = idleMinutes
+        clock.configure(now(), configuredMinutes, plugged)
     }
     fun applyPowerPolicy(){
         updateCharging()
@@ -227,6 +240,7 @@ class Session: Service() {
     private var recommending=false
     private val focus=AudioManager.OnAudioFocusChangeListener { if(it<0) h.post { if(!disposed) pause() } }
     var refresh:(()->Unit)?=null
+    internal var onHomeRequest:(()->Unit)?=null
     internal var onVoiceWake:(()->Unit)?=null
     @Volatile var songs=listOf<Song>();private set
     var selected:Song?=null;private set
@@ -262,7 +276,6 @@ class Session: Service() {
         super.onCreate()
         VoiceProfile.migrate(prefs)
         if (device.id == "d10") {
-            if (!prefs.contains("quietScreen")) prefs.edit().putBoolean("quietScreen",false).apply()
             clearKwsTrials()
         }
         conversations.startCleanup()
@@ -308,6 +321,14 @@ class Session: Service() {
     private fun schedule(){
         h.removeCallbacks(tick)
         if(asleep || disposed)return
+        // Reconfigure only on an actual change of duration. Track progression
+        // and auto-advance must not extend the playback deadline.
+        val minutes = idleMinutes
+        if (minutes != configuredMinutes) {
+            configuredMinutes = minutes
+            clock.configure(now(), minutes, chargingStandby)
+            if (foreground) hold()
+        }
         val write=if(playing)lastSave+saveInterval() else null
         val n=now()
         val wait=clock.nextDelay(n,playing||story!=null||cloudStory||learning!=null,write)
@@ -543,6 +564,7 @@ class Session: Service() {
     fun play(item:Song,remaining:Int=songs.count{it.category==item.category},restore:Boolean=item.category==2,subset:List<Song>?=null,radio:Boolean=false){
         if(asleep || restricted || !access.allows(item.category) || clock.expired(now()))return
         if(cloudStory || learning!=null)endChat()
+        discardInterrupted()
         cancelStory()
         version++;snapshot.discard()
         save();releasePlayer()
@@ -613,7 +635,6 @@ class Session: Service() {
             return
         }
         autoPlay=true
-        pausedByVoice=false
         if(!ready)return
         if(am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="暂时不能播放";releasePlayer();promote();sync();return}
         volume()
@@ -628,7 +649,7 @@ class Session: Service() {
         if(cloudStory || learning!=null){endChat();return}
         clearIntro()
         if(story!=null){cancelStory();releasePlayer();promote()}
-        if(!forVoice){snapshot.discard();version++}
+        if(!forVoice){discardInterrupted();snapshot.discard();version++}
         autoPlay=false
         h.removeCallbacks(restoreVolume)
         musicScale=1f
@@ -680,6 +701,7 @@ class Session: Service() {
         val gain=voiceGain()*(if(chat.isNotEmpty()).2f else musicScale)
         if(ready)player?.setVolume(gain,gain)
         voiceOutput.gain(voiceGain())
+        if(cloudStory)narrationOutput.gain(voiceGain())
         story?.volume()
         learning?.volume()
     }
@@ -760,10 +782,7 @@ class Session: Service() {
     private var phase=Phase.STANDBY
     private var mediaVersion = -1L
     private var openPlayer=false
-    private var openHome=false
-    internal fun takeHomeRequest():Boolean=openHome.also{openHome=false}
-    private var acceptedInstruction=false
-    private var pausedByVoice=false
+    private var requestedPlayback=false
     private var followWhenReady:Long?=null
     private var wakeInputId = -1L
     internal fun takePlayerRequest():Boolean=openPlayer.also{openPlayer=false}
@@ -783,7 +802,7 @@ class Session: Service() {
             }
         }
     }
-    val speechLevel get()=if(speaking)voiceOutput.level() else 0f
+    val speechLevel get()=if(!speaking)0f else if(cloudStory)narrationOutput.level() else voiceOutput.level()
     val micLevel get()=if(capturing)ear?.level ?: 0f else 0f
 
     internal fun isCurrentTurn(id: Long) = !disposed && turn == id
@@ -814,7 +833,7 @@ class Session: Service() {
         callback.wake(id)
     }
     private fun finishOutput(id:Long, wake:Boolean){
-        val drain=runCatching{voiceOutput.finish(id)}.getOrDefault(0L)
+        val drain=runCatching{if(cloudStory)narrationOutput.finish(storyTurn) else voiceOutput.finish(id)}.getOrDefault(0L)
         // Keep reading and discarding the loudspeaker tail before arming VAD.
         val delay = if (wake && drain > 0) drain + 120L else drain
         h.postDelayed({
@@ -870,10 +889,77 @@ class Session: Service() {
         else if (thinking || speaking || phase==Phase.NOTICE) ear?.interruptible(id)
     }
 
+    private var pausedLesson:LearningRun?=null
+    private var pausedStory:String?=null
+    private var pendingStoryEvent:Pair<String,JSONObject>?=null
+    @Volatile private var storyTurn=-1L
+    internal val interruptedContent get()=pausedLesson!=null || pausedStory!=null
+    // A story may be waiting for its next audio segment while chat owns the mic.
+    // Keep its output and callback identity independent from command turn IDs.
+    private val narrationOutput=VoiceOutput { id ->
+        h.post {
+            if(id==storyTurn && cloudStory && !disposed && !asleep){
+                phase=Phase.TALK
+                updateWakePolicy()
+                refresh?.invoke()
+            }
+        }
+    }
+    private val narration:VoiceAgent=VoiceAgent(this,narrationOutput,
+        { id -> id==storyTurn && id>=0 && !disposed },
+        { _,type,event ->
+            if(cloudStory) onVoiceEvent(turn,type,event)
+            else if(pausedStory!=null && type=="story_line") pausedStory=event.optString("payload")
+            else if(pausedStory!=null && (type=="done" || type=="error")) pendingStoryEvent=type to event
+        },{ if(cloudStory) notice(it) else discardInterrupted() })
+
+    internal fun discardInterrupted() {
+        pausedLesson?.let {
+            pausedLesson=null
+            it.close()
+            am.abandonAudioFocus(focus)
+        }
+        if(pausedStory!=null) stopNarration()
+    }
+    private fun resumeInterrupted():Boolean {
+        if(!interruptedContent) return false
+        if(!visible || asleep || disposed || restricted || inParentPanel || clock.expired(now()) ||
+            playing || autoPlay || Reminders.signaling) {
+            discardInterrupted()
+            return false
+        }
+        val run=pausedLesson
+        if(run!=null){
+            if(!canLearn || run.remaining<=0){ discardInterrupted();return false }
+            pausedLesson=null
+            learning=run
+            chat="陪我学"
+            run.resumeStep()
+        } else {
+            if(!access.cloud){ discardInterrupted();return false }
+            chat=pausedStory ?: return false
+            pausedStory=null
+            cloudStory=true
+            phase=Phase.TALK
+            ear?.interruptible(turn)
+            narrationOutput.resumeStream()
+            val pending=pendingStoryEvent
+            pendingStoryEvent=null
+            if(pending!=null) onVoiceEvent(turn,pending.first,pending.second)
+        }
+        updateWakePolicy()
+        schedule()
+        refresh?.invoke()
+        return true
+    }
     private fun stopNarration() {
+        storyTurn=-1L
+        pendingStoryEvent=null
+        pausedStory=null
+        narrationOutput.stop()
         cloudStory=false
         am.abandonAudioFocus(focus)
-        callback.closeStory()
+        narration.closeStory()
         promote()
     }
 
@@ -891,8 +977,17 @@ class Session: Service() {
         conversations.cancel()
         voiceOutput.stop()
         callback.cancel(previous)
-        if (cloudStory) stopNarration()
-        stopLearning()
+        if (cloudStory) {
+            pausedStory=chat
+            cloudStory=false
+            narrationOutput.pauseStream()
+        }
+        learning?.let {
+            if(it.pauseStep()){
+                pausedLesson=it
+                learning=null
+            } else stopLearning()
+        }
         if (intro!=null || playing || autoPlay) {
             snapshot.remember(version,playing || autoPlay)
             pause(true)
@@ -918,6 +1013,7 @@ class Session: Service() {
         val allowed = childSkills
         if (allowed.isEmpty() || skill.isNotEmpty() && skill !in allowed) return false
         snapshot.discard()
+        discardInterrupted()
         if (chat.isNotEmpty()) endChat()
         pause()
         releasePlayer()
@@ -928,8 +1024,7 @@ class Session: Service() {
             status="正在使用其他音频，稍后再试"
             return false
         }
-        acceptedInstruction=false
-        openHome=false
+        requestedPlayback=false
         openPlayer=false
         chat="陪我学"
         val run=LearningRun(this,callback,voiceOutput,::learningStep,::voiceGain)
@@ -979,25 +1074,25 @@ class Session: Service() {
             return
         }
         val id=++turn
-        acceptedInstruction=false
+        requestedPlayback=false
         openPlayer=false
-        openHome=false
         cloudStory=true
         phase=Phase.PROCESSING
         chat="芽芽正在编故事…"
         updateWakePolicy()
         ear?.interruptible(id)
-        voiceOutput.start(id,voiceGain())
+        storyTurn=id
+        narrationOutput.start(id,voiceGain())
         if (runCatching { promote() }.isFailure) {
             endChat()
             return
         }
         refresh?.invoke()
-        callback.story(id, topic)
+        narration.story(id, topic)
     }
     fun beginChat(manual:Boolean=true){
         if (Reminders.signaling) return
-        if(asleep || inParentPanel)return
+        if(asleep || inParentPanel || restricted)return
         if(cloudStory || learning!=null){if(canInterrupt)interruptChat() else endChat();return}
         if(chat.isNotEmpty()){
             if(thinking || speaking)interruptChat() else endChat()
@@ -1014,10 +1109,8 @@ class Session: Service() {
         }
         ++turn
         commands.begin()
-        openHome=false
         openPlayer=false
-        acceptedInstruction=false
-        pausedByVoice=false
+        requestedPlayback=false
         chat="我在听，你想听什么？"
         snapshot.remember(version,playing || autoPlay)
         pause(true)
@@ -1072,6 +1165,7 @@ class Session: Service() {
         val lastOp = commands.lastOp
         if(lastOp=="play_category" || lastOp=="play_match" || lastOp=="recommend"){
             val state=if(result.startsWith("{"))JSONObject(result).optString("status") else result
+            requestedPlayback = state=="playing" || state=="pending" && autoPlay
             if(state=="pending" && autoPlay){
                 val pending=Intro(id,key)
                 intro=pending
@@ -1098,7 +1192,6 @@ class Session: Service() {
 
     internal fun pauseByVoice() {
         pause()
-        pausedByVoice = true
     }
 
     internal fun repeatCurrent() {
@@ -1108,6 +1201,7 @@ class Session: Service() {
     internal fun startRequestedStory(topic: String): Boolean {
         if (!visible || inParentPanel || !access.cloud ||
             !mobile.Mobile.validStoryTopic(topic)) return false
+        discardInterrupted()
         endChat()
         tellStory(topic)
         return true
@@ -1118,10 +1212,13 @@ class Session: Service() {
         learning?.let { it.event(type,event.optString("payload")); return }
         if (cloudStory && type != "story_line" && type != "done" && type != "error") return
         when (type) {
+            "home" -> {
+                if(visible && !restricted && !inParentPanel) onHomeRequest?.invoke() else endChat()
+                return
+            }
             "story_line" -> if (cloudStory) chat = event.optString("payload")
             "final" -> {
                 conversations.begin(id,event.optString("payload"))
-                acceptedInstruction = true
                 clock.validSpeech(now())
                 schedule()
                 if (foreground) hold()
@@ -1155,9 +1252,8 @@ class Session: Service() {
         val previous=turn++
         releaseIntro(previous)
         followWhenReady=null
-        if(acceptedInstruction && chat.isNotEmpty() && !asleep){
-            openHome=pausedByVoice && !playing && !autoPlay
-            openPlayer=playing || autoPlay
+        if(requestedPlayback && chat.isNotEmpty() && !asleep){
+            openPlayer=(playing || autoPlay) && !snapshot.pending(version)
         }
         voiceOutput.stop()
         if (cloudStory) stopNarration()
@@ -1174,15 +1270,16 @@ class Session: Service() {
         }
         schedule()
         callback.cancel(previous)
+        if(resumeInterrupted())return
         if(snapshot.restore(version) && !asleep){
-            if(wasChat && acceptedInstruction)openPlayer=true
             resume()
         }
         refresh?.invoke()
     }
     fun sleep(){
         if(asleep)return
-        asleep=true;playStart=PlayStart();openPlayer=false;openHome=false
+        discardInterrupted()
+        asleep=true;playStart=PlayStart();openPlayer=false
         updateTime(true)
         clock.timer(now(),0)
         scanEpoch++
@@ -1205,7 +1302,7 @@ class Session: Service() {
         disposed=true;refresh=null
         sleep();media.release()
         h.removeCallbacksAndMessages(null)
-        io.execute{conversations.close();db.close()};io.shutdown();recorder.shutdown();callback.close()
+        io.execute{conversations.close();db.close()};io.shutdown();recorder.shutdown();narration.close();callback.close()
         super.onDestroy()
     }
 }

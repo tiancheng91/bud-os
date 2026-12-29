@@ -57,11 +57,24 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
         return t
     }
 
+    @Volatile private var gate:java.util.concurrent.CountDownLatch?=null
+    @Synchronized fun pauseStream(){
+        if(gate!=null)return
+        gate=java.util.concurrent.CountDownLatch(1)
+        runCatching { track?.pause() }
+    }
+    @Synchronized fun resumeStream(){
+        runCatching { track?.play() }
+        gate?.countDown()
+        gate=null
+    }
     fun write(id: Long, bytes: ByteArray) {
         var offset = 0
         var deadline = SystemClock.elapsedRealtime() + 3000
         while (offset < bytes.size) {
+            gate?.let { it.await();deadline=SystemClock.elapsedRealtime()+3000 }
             val n = synchronized(this) {
+                if(gate!=null)return@synchronized 0
                 if (turn != id) return
                 val t = track ?: open()
                 t.write(bytes, offset, bytes.size-offset, AudioTrack.WRITE_NON_BLOCKING)
@@ -81,8 +94,9 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
     // Called synchronously by Go before it requests another TTS segment.
     // Allow one output period for devices whose playback head advances in bursts.
     fun awaitPlayback(id: Long): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + 3000
+        var deadline = SystemClock.elapsedRealtime() + 3000
         while (true) {
+            gate?.let { it.await(); deadline=SystemClock.elapsedRealtime()+3000 }
             val left = synchronized(this) {
                 if (id != turn) return false
                 val audio = track ?: return false
@@ -108,6 +122,8 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
 
     @Synchronized fun stop() {
         turn = -1
+        gate?.countDown()
+        gate=null
         drainStart=0L
         envelope.clear()
         track?.let {

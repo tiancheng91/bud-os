@@ -3,6 +3,23 @@ import net.appsvc.bud.ui.child.BudMotion.Mood
 import kotlin.random.Random
 
 fun main() {
+    val rests = mutableSetOf<Int>()
+    repeat(100) { seed ->
+        val home = BudMotion(Random(seed), livelyHome=true)
+        home.enter(Mood.IDLE,0,false)
+        var now=0L
+        var frames=0
+        while(now<60_000L){
+            val delay=home.step(now)
+            check(delay>0 && ++frames<500)
+            if(now==0L) check(delay in 2800L..4300L)
+            if(delay>40) rests.add(home.tilt.toInt())
+            now+=delay
+        }
+        home.enter(Mood.IDLE,now,false)
+        check(home.step(now,animate=false)==-1L)
+    }
+    check(rests.containsAll(listOf(-6,0,5)))
     var maxFrames = 0
     for (mood in listOf(Mood.IDLE, Mood.MUSIC)) {
         repeat(100) { seed ->

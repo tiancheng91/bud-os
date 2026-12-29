@@ -135,7 +135,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         val head=viewport.header
         val pill=dp(if(small)29 else 40)
         val available=(heroHeight-head-pill).coerceAtLeast(1)
-        val mascot=BudView(home,motion).apply {
+        val mascot=BudView(home,motion,livelyHome = true).apply {
             display(when {
                 session.asleep -> BudMotion.Mood.DROWSY
                 session.playing -> BudMotion.Mood.MUSIC

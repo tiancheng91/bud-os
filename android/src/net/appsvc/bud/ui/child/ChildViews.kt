@@ -126,7 +126,7 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
             if (ready) contentDescription="等待唤醒词"
         },side,side)
         space(dp(4))
-        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark),WRAP_CONTENT,MATCH_PARENT)
+        put(label(hint,if(dark)12 else if(small)12 else 15,tint,!dark).apply { tag="voice-status" },WRAP_CONTENT,MATCH_PARENT)
     }
     fun header(title:String,back:()->Unit,extra:View?=null,fg:String=ink,subtitle:View?=null) = line(true).apply {
         pad(gap/2,0)

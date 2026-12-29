@@ -336,6 +336,11 @@ func (t *turn) answer(text string) error {
 		t.emit("empty", nil)
 		return nil
 	}
+	switch strings.TrimRight(text, "。！! ") {
+	case "回首页", "回到首页", "返回首页", "回主页", "回到主页", "返回主页":
+		t.emit("home", nil)
+		return nil
+	}
 	t.emit("final", text)
 	t.meter.Count("turn", 1)
 	// Only one physical action per turn, even if the model changes call IDs.

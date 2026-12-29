@@ -21,8 +21,8 @@ internal class PowerSettings(
 
     private enum class Preset(val key: String, val title: String, val dim: Int, val follow: Int, val idle: Int) {
         ECO("eco", "节能", 15, 5, 10),
-        NORMAL("normal", "日常陪伴", 30, 8, 15),
-        ALWAYS("always", "常驻陪伴", 30, 10, 15)
+        NORMAL("normal", "日常陪伴", 60, 8, 15),
+        ALWAYS("always", "常驻陪伴", 60, 10, 15)
     }
 
     private fun usePreset(preset: Preset) {
@@ -34,7 +34,7 @@ internal class PowerSettings(
             .putBoolean("buttonDuringPlayback", preset == Preset.ECO)
             .putBoolean("stayCharging", preset == Preset.ALWAYS)
             .apply()
-        s.setIdleMinutes(preset.idle)
+        if (preset == Preset.ECO) s.setIdleMinutes(preset.idle) else s.restoreAutoSleep()
         policyChanged()
     }
 
@@ -52,7 +52,7 @@ internal class PowerSettings(
         val preset = Preset.entries.firstOrNull { it.key == prefs.getString("powerMode", "normal") }
             ?: Preset.NORMAL
         val follow = prefs.getInt("followSeconds", 8)
-        val dim = prefs.getInt("dimSeconds", 30)
+        val dim = prefs.getInt("dimSeconds", 60)
         val mic = flag("mic")
         note("先选模式，再微调。切换模式会重设下方的唤醒和时间选项。")
         card {
@@ -60,14 +60,14 @@ internal class PowerSettings(
             choices(Preset.entries.map { it.title }, preset.ordinal) { usePreset(Preset.entries[it]) }
             note(when (preset) {
                 Preset.ECO -> "默认减少动效，暗屏关麦，播放时用按键说话。"
-                Preset.NORMAL -> "默认 30 秒暗屏，15 分钟无有效交互后休眠。"
+                Preset.NORMAL -> "默认 60 秒暗屏，待机 5 分钟、播放 15 分钟无操作后休眠。"
                 Preset.ALWAYS -> "默认充电时保持待机，拔电后恢复空闲休眠。"
             })
         }
         card {
             with(panel) { this@card.animationSwitch() }
-            note("开启时显示黑屏听音微光，双击屏幕或连按两次对话键进入桌面。关闭后单按对话键直接回首页，不启动对话。")
-            note("不会自动开麦或延长亮屏时间。系统锁屏时请先解锁。")
+            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。亮屏时单按对话键进入聊天页。")
+            note("暗屏后仍可唤醒时，聆听和回答会显示动画。系统熄屏后能否亮屏取决于设备。")
         }
         note("播放与休眠")
         card {
@@ -81,16 +81,16 @@ internal class PowerSettings(
             }
         }
         card {
-            put(label("空闲休眠　${s.idleMinutes} 分钟", bold = true).apply { pad(4, 12) })
-            val minutes = listOf(5, 15, 30, 0)
-            choices(listOf("5 分钟", "15 分钟", "30 分钟", "自定义"),
-                minutes.indexOf(s.idleMinutes).let { if (it < 0) 3 else it }) { i ->
+            put(label(s.sleepLabel, bold = true).apply { pad(4, 12) })
+            val minutes = listOf(-1, 5, 15, 0)
+            choices(listOf("自动", "5 分钟", "15 分钟", "自定义"),
+                if (s.autoSleep) 0 else minutes.indexOf(s.idleMinutes).let { if (it < 0) 3 else it }) { i ->
                 if (minutes[i] == 0) panel.show(Page.MINUTES) else {
-                    s.setIdleMinutes(minutes[i])
+                    if (minutes[i] == -1) s.restoreAutoSleep() else s.setIdleMinutes(minutes[i])
                     panel.refreshSettings()
                 }
             }
-            note("有人操作会重新计时，自动换歌不会。到时停播并关麦，需按键或亮屏点按唤醒。")
+            note("自动模式下，待机 5 分钟，放歌、讲故事或上课 15 分钟。固定时长适用于全部场景。自动换歌不续时，到时停播并关麦。")
         }
         note("唤醒与对话")
         card {
@@ -163,11 +163,11 @@ internal class PowerSettings(
         card {
             val seconds = listOf(15, 30, 60, 120)
             gap(8)
-            choices(seconds.map { "$it 秒" }, seconds.indexOf(prefs.getInt("dimSeconds", 30))) {
+            choices(seconds.map { "$it 秒" }, seconds.indexOf(prefs.getInt("dimSeconds", 60))) {
                 prefs.edit().putInt("dimSeconds", seconds[it]).apply()
                 policyChanged()
             }
-            note("默认只调暗芽芽窗口，屏幕仍会耗电。建议同时把系统熄屏时间设为相同或更短。")
+            note("听音动画空闲 10 秒后全黑并降至最低亮度。语音交互结束后重新计时。实际熄屏按系统设置，可能更早。")
             item(R.drawable.u_sun, "系统熄屏时间", if (timeout > 0) "$timeout 秒" else "去设置") {
                 panel.external(Settings.ACTION_DISPLAY_SETTINGS)
             }
@@ -196,7 +196,7 @@ internal class PowerSettings(
             if (minutes == null || minutes !in 1..120) toast("请输入 1 至 120 分钟")
             else { s.setIdleMinutes(minutes); panel.back() }
         }
-        action("恢复默认 ${s.device.idleMinutes} 分钟") { s.setIdleMinutes(s.device.idleMinutes); panel.back() }
+        action("恢复自动休眠") { s.restoreAutoSleep(); panel.back() }
     }
 
     fun lockRequestReturned() {

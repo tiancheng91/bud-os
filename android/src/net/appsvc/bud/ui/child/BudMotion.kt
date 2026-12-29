@@ -3,10 +3,10 @@ package net.appsvc.bud.ui.child
 import kotlin.random.Random
 
 /** Time-based motion. A still pose has no frame clock. All times are uptime in ms. */
-internal class BudMotion(private val random: Random = Random.Default) {
+internal class BudMotion(private val random: Random = Random.Default, private val livelyHome: Boolean = false) {
     enum class Mood { IDLE, MUSIC, LISTEN, THINK, TALK, DROWSY, SLEEP }
     private enum class Action(val duration: Int) {
-        BLINK(210), TILT(1560), LEAF(960), SWAY(1840), TAP(520)
+        BLINK(210), TILT(1560), LEAF(960), SWAY(1840), TAP(520), NOD(1120), WINK(880), LOOK(1320)
     }
 
     var mood = Mood.IDLE
@@ -31,6 +31,26 @@ internal class BudMotion(private val random: Random = Random.Default) {
     var yawn = 0f
         private set
 
+    // Home-only expressions. No callbacks are scheduled for a held pose.
+    var glance = 0f
+        private set
+    var wink = 0f
+        private set
+    private var rest = 0
+    private var previousRest = 0
+    private var lastGesture = -1
+    private val gestures = arrayOf(Action.TILT, Action.LEAF, Action.NOD, Action.WINK, Action.LOOK)
+    private fun homeGesture(): Action {
+        val pick = random.nextInt(if (lastGesture < 0) gestures.size else gestures.size - 1)
+        lastGesture = if (lastGesture >= 0 && pick >= lastGesture) pick + 1 else pick
+        previousRest = rest
+        rest = (rest + random.nextInt(1, 3)) % 3
+        return gestures[lastGesture]
+    }
+    private fun angle(face: Int) = when (face) { 1 -> -6f; 2 -> 5f; else -> 0f }
+    private fun smileSize(face: Int) = when (face) { 1 -> .20f; 2 -> .62f; else -> 1f }
+    private fun eyeSize(face: Int) = when (face) { 1 -> .84f; 2 -> 1.14f; else -> 1f }
+
     private var action: Action? = null
     private var started = 0L
     private var fromTilt = 0f
@@ -44,7 +64,7 @@ internal class BudMotion(private val random: Random = Random.Default) {
     private var moveAt = 0L
     private var direction = 1f
 
-    private fun nextBlink(now: Long) = now + random.nextLong(6500, 12001)
+    private fun nextBlink(now: Long) = now + if (livelyHome) random.nextLong(3400, 5801) else random.nextLong(6500, 12001)
 
     fun enter(next: Mood, now: Long, animate: Boolean) {
         fromTilt = tilt
@@ -54,6 +74,9 @@ internal class BudMotion(private val random: Random = Random.Default) {
         fromLeaf = leaf
         fromEyes = eyes
         mood = next
+        glance = 0f
+        wink = 0f
+        previousRest = rest
         tuck = 0f
         breath = 0f
         yawn = 0f
@@ -68,7 +91,7 @@ internal class BudMotion(private val random: Random = Random.Default) {
             else -> 280
         }
         blinkAt = nextBlink(now)
-        moveAt = now + random.nextLong(16500, 27001)
+        moveAt = now + if (livelyHome) random.nextLong(2800, 4301) else random.nextLong(16500, 27001)
     }
 
     fun songChanged(now: Long) {
@@ -101,6 +124,7 @@ internal class BudMotion(private val random: Random = Random.Default) {
             action = when {
                 now < moveAt -> Action.BLINK
                 mood == Mood.MUSIC -> Action.SWAY
+                livelyHome -> homeGesture()
                 random.nextBoolean() -> Action.TILT
                 else -> Action.LEAF
             }
@@ -146,6 +170,14 @@ internal class BudMotion(private val random: Random = Random.Default) {
             mouth = if (animate) mix(oldMouth, .11f + .89f * level.coerceIn(0f, 1f), .60f) else .64f
         }
         val current = action
+        if (casual && livelyHome && mood == Mood.IDLE && !moving) {
+            val blend = if (current == null) 1f else ease(elapsed.toFloat() / current.duration)
+            if (blend == 1f) previousRest = rest
+            eyes = mix(eyeSize(previousRest), eyeSize(rest), blend)
+            mouth = mix(smileSize(previousRest), smileSize(rest), blend)
+        }
+        val restingTilt = if (casual && livelyHome && mood == Mood.IDLE && !moving)
+            mix(angle(previousRest), angle(rest), if (current == null) 1f else ease(elapsed.toFloat() / current.duration)) else 0f
         if (casual && current != null) {
             val p = (elapsed.toFloat() / current.duration).coerceAtMost(1f)
             when (current) {
@@ -160,6 +192,25 @@ internal class BudMotion(private val random: Random = Random.Default) {
                     leaf = -direction * 4f * pulse(p - .06f, .35f, .48f)
                 }
                 Action.LEAF -> leaf = direction * flutter(p)
+                Action.NOD -> {
+                    val nod = pulse(p, .34f, .57f)
+                    lift = 7f * nod
+                    closed = pulse(p, .28f, .48f)
+                    leaf = -7f * nod
+                }
+                Action.WINK -> {
+                    val grin = pulse(p, .30f, .50f)
+                    wink = direction * grin
+                    tilt = direction * 5f * grin
+                    mouth = mix(mouth, 1f, grin)
+                }
+                Action.LOOK -> {
+                    val curiosity = pulse(p, .27f, .35f)
+                    glance = direction * 5f * curiosity
+                    tilt = -direction * 3.5f * curiosity
+                    lift = -3f * curiosity
+                    leaf = direction * 6f * curiosity
+                }
                 Action.SWAY -> {
                     closed = pulse(p, .16f, .21f)
                     tilt = direction * 5f * (pulse(2*p, .5f, .5f) - pulse(2*p-1, .5f, .5f))
@@ -169,11 +220,16 @@ internal class BudMotion(private val random: Random = Random.Default) {
             }
             if (p >= 1f) {
                 action = null
+                previousRest = rest
+                wink = 0f
+                glance = 0f
                 blinkAt = nextBlink(now)
-                if (current != Action.BLINK) moveAt = now + random.nextLong(20000, 37001)
-                else moveAt = maxOf(moveAt, now + 3200)
+                if (current != Action.BLINK) moveAt = now + (if (livelyHome) random.nextLong(5800, 8801) else random.nextLong(20000, 37001))
+                else moveAt = maxOf(moveAt, now + if (livelyHome) 750 else 3200)
             }
         }
+        tilt += restingTilt
+        leaf -= restingTilt * 1.6f
         if (!moving) transition = 0
         return when {
             !animate -> -1L
