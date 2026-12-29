@@ -2,16 +2,9 @@ diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
 index b32c6bd..d77a927 100644
 --- a/android/AndroidManifest.xml
 +++ b/android/AndroidManifest.xml
-@@ -1,5 +1,5 @@
- <manifest xmlns:android="http://schemas.android.com/apk/res/android"
--    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5">
-+    package="net.appsvc.bud" android:versionCode="34" android:versionName="1.1.5-kwsdiag">
-     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
-     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 @@ -16,7 +16,7 @@
-     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-     <application android:allowBackup="false" android:debuggable="true" android:usesCleartextTraffic="false"
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+     <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
          android:label="芽芽" android:icon="@mipmap/bud" android:theme="@style/BudHome">
 -        <activity android:name=".Home" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified">
 +        <activity android:name=".Home" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait">

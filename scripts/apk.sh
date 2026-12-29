@@ -22,7 +22,6 @@ if [[ "$device" == d10 ]]; then
     git apply --directory=out/apk devices/d10-touch.patch
     mkdir -p "$o/lib/armeabi-v7a"
     bash devices/d10-kws/build.sh "$o/lib/armeabi-v7a/libbudwake.so"
-    git apply --directory=out/apk devices/d10-update/entry.patch
     git apply --directory=out/apk devices/d10-update/parent.patch
     git apply --directory=out/apk devices/d10-update/transcript.patch
     git apply --directory=out/apk devices/d10-update/unlock.patch
@@ -31,7 +30,6 @@ if [[ "$device" == d10 ]]; then
     kotlinc devices/d10-update/D10Screens.kt android/src/net/appsvc/bud/playback/Clock.kt tests/D10ScreensTest.kt -include-runtime -d "$o/test-screens.jar"
     java -jar "$o/test-screens.jar"
     src="$o/android/src"
-    cp devices/d10-update/D10Update.kt "$src/net/appsvc/bud/ui/parent/"
     python3 devices/d10-update/manifest.py "$o"
 fi
 mkdir -p "$o/assets/courses"

@@ -122,5 +122,11 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert ("本地故事".encode() not in dex and "D10 系统工具".encode() not in dex)
         assert (b".BootReport" in axml or ".BootReport".encode("utf-16le") in axml) == test
     else:
-        assert b"cdn.appsvc.net/apk/" not in apk.read("classes.dex")
+        info = json.loads(Path("devices/d10-update/release.json").read_text())
+        axml = apk.read("AndroidManifest.xml")
+        for token in (info["versionName"], "android.permission.REQUEST_INSTALL_PACKAGES", "net.appsvc.bud.updates"):
+            assert token.encode("utf-16le") in axml or token.encode() in axml
+    dex = apk.read("classes.dex")
+    for token in ("cdn.appsvc.net/apk/generic/", "版本更新", "安装包不适用于当前设备", "检查更新"):
+        assert token.encode() in dex, token
 print("PASS APK", device["id"], device["abis"], "single DeepSeek profile")

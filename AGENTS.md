@@ -29,9 +29,9 @@
 
 **应用内手动检查、更新说明、APK 下载及升级继续走 CDN。** GitHub Releases 提供正式版本归档和手动下载。保留现有课程语音等素材的 CDN 路径。
 
-手机通用版也采用 CDN 手动更新，使用独立于 D10 的清单和包，按机型校验。手机更新上线前先实现并验证独立路径。禁止使用 GitHub Releases API 检查更新或让手机复用 D10 的清单。仓库根目录的 `install.sh` 专用于 D10。
+手机通用版也采用 CDN 手动更新，使用独立于 D10 的清单和包，按机型校验。正式版清单为 `apk/generic/release.json`，APK 为 `apk/generic/r.apk`，device 为 `generic`。每次同步上传与 GitHub 相同的通用 APK 和对应清单，验证两端一致。禁止使用 GitHub Releases API 检查更新或让手机复用 D10 的清单。仓库根目录的 `install.sh` 专用于 D10。
 
-当前 D10 路径如下。
+D10 路径如下。
 
 | 渠道 | 更新清单 | APK |
 | --- | --- | --- |

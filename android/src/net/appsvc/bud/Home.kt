@@ -560,6 +560,7 @@ class Home : Activity(), ServiceConnection {
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
         if (panel?.systemReturned(code) != true) return
+        if(code==74 || code==75)return
         panel?.refreshSettings()
         val uri=data?.data ?: return
         if(result!=RESULT_OK||(code !in 10..12&&code!=19))return

@@ -28,7 +28,7 @@ private fun folder(ctx:Context)=File(ctx.cacheDir,"d10-updates")
 // A single read-only, explicitly granted URI. Never resolve arbitrary document paths.
 class UpdateProvider:ContentProvider() {
     override fun onCreate():Boolean {
-        context?.let { D10Update.cleanCache(it.applicationContext) }
+        context?.let { AppUpdate.cleanCache(it.applicationContext) }
         return true
     }
     private fun file(uri:Uri):File {
@@ -54,14 +54,21 @@ class UpdateProvider:ContentProvider() {
     override fun update(uri:Uri,values:ContentValues?,selection:String?,args:Array<out String>?)=0
 }
 
-internal class D10Update(home:Home,private val panel:ParentPanel):ParentViews(home) {
+internal class AppUpdate(home:Home,private val panel:ParentPanel,private val deviceId:String):ParentViews(home) {
     private data class BuildInfo(val name:String,val code:Int,val size:Long,val hash:String,val log:String)
     private class Problem(val why:String):IOException()
     private val pm=home.packageManager
     private val local=pm.getPackageInfo(home.packageName,PackageManager.GET_SIGNATURES)
     private val prefs=home.getSharedPreferences("bud",0)
+    private val phone=deviceId=="generic"
+    private val deviceLabel=if(phone)"手机通用版" else "D10"
+    private val base=when(deviceId){
+        "generic" -> CDN+"generic/"
+        "d10" -> CDN
+        else -> error("不支持的设备")
+    }
     private val titles=listOf("正式版","测试版")
-    private var channel=prefs.getInt("update.channel",if(local.versionName.orEmpty().contains("-test"))1 else 0).coerceIn(0,1)
+    private var channel=if(phone) 0 else prefs.getInt("update.channel",if(local.versionName.orEmpty().contains("-test"))1 else 0).coerceIn(0,1)
     private val key get()=if(channel==1)"test" else "release"
     private val apk get()=if(channel==1)"d.apk" else "r.apk"
     private var offer:BuildInfo?=null
@@ -100,9 +107,9 @@ internal class D10Update(home:Home,private val panel:ParentPanel):ParentViews(ho
     fun render(v:LinearLayout){body=v;draw()}
     private fun draw():Unit=with(body){
         removeAllViews()
-        note("当前版本  ${local.versionName}  ·  D10")
+        note("当前版本  ${local.versionName}  ·  $deviceLabel")
         card {
-            if(!busy) choices(titles,channel) { i ->
+            if(!phone && !busy) choices(titles,channel) { i ->
                 if(i!=channel)select(i)
             } else note(titles[channel])
             note(status)
@@ -153,7 +160,7 @@ internal class D10Update(home:Home,private val panel:ParentPanel):ParentViews(ho
         }
     }
     private fun get(id:Int,path:String,limit:Long,write:(ByteArray,Int,Long)->Unit){
-        val conn=URL(CDN+path).openConnection() as HttpsURLConnection
+        val conn=URL(base+path).openConnection() as HttpsURLConnection
         try{
             conn.connectTimeout=10000;conn.readTimeout=20000
             conn.instanceFollowRedirects=false;conn.useCaches=false
@@ -181,7 +188,7 @@ internal class D10Update(home:Home,private val panel:ParentPanel):ParentViews(ho
             val buf=ByteArrayOutputStream()
             get(id,"$tag.json?t=${System.currentTimeMillis()}",65536){bytes,n,_->buf.write(bytes,0,n)}
             val j=JSONObject(buf.toString("UTF-8"))
-            if(j.getString("channel")!=tag||j.getString("device")!="d10"||j.getString("package")!=home.packageName)
+            if(j.getString("channel")!=tag||j.getString("device")!=deviceId||j.getString("package")!=home.packageName)
                 throw Problem("更新渠道或机型不匹配。")
             val info=if(j.getBoolean("available")) BuildInfo(j.getString("versionName"),j.getInt("versionCode"),
                 j.getLong("size"),j.getString("sha256"),j.getString("changelog")) else null
@@ -233,7 +240,7 @@ internal class D10Update(home:Home,private val panel:ParentPanel):ParentViews(ho
                         throw Problem("安装包版本或签名不匹配，已停止。")
                     ZipFile(file).use { zip ->
                         val profile=zip.getInputStream(zip.getEntry("assets/device.json")).bufferedReader().use { it.readText() }
-                        if(JSONObject(profile).getString("id")!="d10")throw Problem("安装包不适用于 D10。")
+                        if(JSONObject(profile).getString("id")!=deviceId)throw Problem("安装包不适用于当前设备。")
                     }
                     if(id!=generation)throw InterruptedIOException()
                     post(id){ready=file;busy=false;status="校验通过，请点击安装。";draw()}

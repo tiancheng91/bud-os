@@ -2,11 +2,15 @@
 
 把 D10 变成孩子的音乐播放器、故事机和语音伙伴。装好就能当普通应用用，也可设为默认桌面。无需刷机或 Root，播放本地音频无需 AI 密钥。
 
+**[下载手机通用版](https://cdn.appsvc.net/apk/generic/r.apk)** · [GitHub 正式版本](https://github.com/tiancheng91/bud-os/releases/latest)
+
+手机通用版支持 ARMv7 和 ARM64。1.1.7 之前的手机用户请先手动安装一次通用版，此后可在「家长中心 → 版本更新」检查正式版。D10 请使用下方专用包。两者共用包名，手动安装前请核对机型。
+
 ## 安装到 D10
 
 **[下载正式版 r.apk](https://cdn.appsvc.net/apk/r.apk)** · [查看界面](#界面预览) · [首次使用](#首次使用) · [常见问题](#常见问题)
 
-本指南按 D10 1.1.6 编写。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装推荐在电脑上一键安装**，脚本会下载正式版。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
+本指南按 D10 1.1.7 编写。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装推荐在电脑上一键安装**，脚本会下载正式版。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
 
 ### 1. 打开原生设置，启用 USB 调试
 
@@ -122,7 +126,7 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 ### 手动更新
 
-进入「家长中心 → 版本更新」，选渠道、检查更新、查看更新说明，再确认下载安装。只在手动检查时获取更新。
+进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/generic/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
 
 两个渠道共用包名和签名，能否覆盖安装取决于内部版本号 `versionCode`。例如正式版 1.1.6 为 44，测试版 1.1.6-test.41 为 43，已装正式版要等测试版超过 44 才能通过更新切过去。可查看[正式版清单](https://cdn.appsvc.net/apk/release.json)和[测试版清单](https://cdn.appsvc.net/apk/test.json)中的版本、更新说明及 SHA-256。
 
@@ -141,7 +145,7 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 ## 设计与开发
 
-本页介绍 D10 1.1.6。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
+本页介绍芽芽 1.1.7。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
 
 - [版本记录](https://github.com/tiancheng91/bud-os/blob/v1.x/CHANGELOG.md) · [设备实测与排障](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/d10-setup.md) · [Android ADB 使用说明](https://developer.android.com/tools/adb)
 - [设计文档与界面原型](https://github.com/tiancheng91/bud-os/tree/v1.x/docs/design) · [分龄亲子活动](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/family-play.md) · [学习设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/learning.md)

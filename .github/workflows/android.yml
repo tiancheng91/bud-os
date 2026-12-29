@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {device: generic, channel: debug, diag: '0'}
+          - {device: generic, channel: release, diag: '0'}
           - {device: d10, channel: test, diag: '1'}
           - {device: d10, channel: release, diag: '0'}
     env:
@@ -83,3 +83,45 @@ jobs:
             android/libs/agent.aar
             out/SHA256SUMS
             out/voice/*.pack
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 为正式版本建立标签并发布双机型 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest=devices/d10-update/release.json
+          version=$(jq -er .versionName "$manifest")
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){2,3}$ ]]
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Already published $tag"
+            exit 0
+          fi
+          mkdir dist
+          for device in d10 generic; do
+            gh run download "$GITHUB_RUN_ID" -n "BudOS-$device-release" -D "$device"
+            (cd "$device" && sha256sum -c out/SHA256SUMS)
+            cp "$device"/out/BudOS-*.apk "dist/BudOS-$version-$device.apk"
+          done
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+          jq -r .changelog "$manifest" > notes.md
+          printf '\n- D10 请选择 d10.apk，手机请选择 generic.apk。旧手机通用版首次升级请手动安装。\n- 已完成 CI 构建、签名和安装包校验。应用内更新继续走 CDN。\n' >> notes.md
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            git fetch origin "refs/tags/$tag:refs/tags/$tag"
+            test "$(git rev-list -n1 "$tag")" = "$GITHUB_SHA"
+          else
+            obj=$(gh api -X POST "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$tag" -f message="BudOS $tag" -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$obj"
+          fi
+          gh release create "$tag" --verify-tag --latest -t "BudOS $tag" -F notes.md dist/*.apk dist/SHA256SUMS

@@ -29,6 +29,7 @@ import android.widget.*
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     enum class Page(val title: String) {
+        UPDATE("版本更新"),
         ACCESS("可用时间与内容"), REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
         LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
         GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
@@ -44,6 +45,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private var page = Page.MAIN
     private var birthdayOrigin = Page.SKILLS
     private var powerOrigin = Page.MAIN
+    private var updates:AppUpdate?=null
     private var pin: ParentPin? = null
     private var authorized = false
     private var closed = false
@@ -90,7 +92,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     fun touch() {
         if (closed) return
         handler.removeCallbacks(timeout)
-        handler.postDelayed(timeout, if (page == Page.TRANSFER || voice.configuring) 300_000 else 60_000)
+        handler.postDelayed(timeout, if (page == Page.TRANSFER || voice.configuring || page == Page.UPDATE) 300_000 else 60_000)
     }
 
     private fun leave() {
@@ -122,6 +124,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     }
 
     private fun reset() {
+        updates?.close();updates=null
         usage.close()
         activityPage.close()
         access.close()
@@ -221,6 +224,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.LESSON_CACHE -> learning.cache(this)
                 Page.USAGE -> usage.render(this)
                 Page.ACTIVITY -> activityPage.render(this)
+                Page.UPDATE -> AppUpdate(home,this@ParentPanel,s.device.id).also { updates=it }.render(this)
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power.render(this)
                 Page.SCREEN -> power.display(this)
@@ -270,6 +274,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             click { show(Page.THEME) }
         })
         card { item(R.drawable.u_book, "使用帮助", "看懂当前设置") { show(Page.HELP) } }
+        card { item(R.drawable.u_settings, "版本更新", if(s.device.id=="d10") "正式版 / 测试版" else "正式版") { show(Page.UPDATE) } }
         note("日常使用")
         card {
             item(R.drawable.u_sun, "可用时间与内容", prefs.window().label) { show(Page.ACCESS) }
