@@ -145,3 +145,20 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$obj"
           fi
           gh release create "$tag" --verify-tag --latest -t "BudOS $tag" -F notes.md dist/*.apk dist/SHA256SUMS
+      - name: 核对 CDN 双机型正式包与 GitHub Release
+        timeout-minutes: 16
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$(jq -er .versionName devices/d10-update/release.json)"
+          if [[ ! -f dist/SHA256SUMS ]]; then
+            gh release download "$tag" --dir dist
+            (cd dist && sha256sum -c SHA256SUMS)
+          fi
+          # Cloudflare uploads run outside Actions. No storage credentials are needed here.
+          for attempt in {1..45}; do
+            if python3 scripts/verify_cdn.py "$GITHUB_SHA"; then exit 0; fi
+            sleep 20
+          done
+          exit 1
