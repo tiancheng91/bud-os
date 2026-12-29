@@ -243,21 +243,51 @@ index d7803b5..b78a463 100644
 +            return
 +        }
          if(cloudStory || learning!=null){if(canInterrupt)interruptChat() else endChat();return}
+diff --git a/android/src/net/appsvc/bud/ui/child/BudMotion.kt b/android/src/net/appsvc/bud/ui/child/BudMotion.kt
+index d283ad8..4d307e9 100644
+--- a/android/src/net/appsvc/bud/ui/child/BudMotion.kt
++++ b/android/src/net/appsvc/bud/ui/child/BudMotion.kt
+@@ -5,3 +5,3 @@ import kotlin.random.Random
+ /** Time-based motion. A still pose has no frame clock. All times are uptime in ms. */
+-internal class BudMotion(private val random: Random = Random.Default) {
++internal class BudMotion(private val random: Random = Random.Default, private val livelyHome: Boolean = false) {
+     enum class Mood { IDLE, MUSIC, LISTEN, THINK, TALK, DROWSY, SLEEP }
+@@ -46,3 +46,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+
+-    private fun nextBlink(now: Long) = now + random.nextLong(6500, 12001)
++    private fun nextBlink(now: Long) = now + if (livelyHome) random.nextLong(4500, 8001) else random.nextLong(6500, 12001)
+
+@@ -70,3 +70,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+         blinkAt = nextBlink(now)
+-        moveAt = now + random.nextLong(16500, 27001)
++        moveAt = now + if (livelyHome) random.nextLong(10000, 15001) else random.nextLong(16500, 27001)
+     }
+@@ -172,3 +172,3 @@ internal class BudMotion(private val random: Random = Random.Default) {
+                 blinkAt = nextBlink(now)
+-                if (current != Action.BLINK) moveAt = now + random.nextLong(20000, 37001)
++                if (current != Action.BLINK) moveAt = now + (if (livelyHome) random.nextLong(14000, 22001) else random.nextLong(20000, 37001))
+                 else moveAt = maxOf(moveAt, now + 3200)
 diff --git a/android/src/net/appsvc/bud/ui/child/BudView.kt b/android/src/net/appsvc/bud/ui/child/BudView.kt
-index 805e7b7..530491c 100644
+index 805e7b7..c80b5b3 100644
 --- a/android/src/net/appsvc/bud/ui/child/BudView.kt
 +++ b/android/src/net/appsvc/bud/ui/child/BudView.kt
-@@ -22,2 +22,3 @@ internal class BudView(
+@@ -22,2 +22,4 @@ internal class BudView(
      private val motion: Boolean,
 +    private val low: Boolean = false,
++    livelyHome: Boolean = false,
      private val voice: () -> Float = { 0f }
-@@ -147,3 +148,4 @@ internal class BudView(
+@@ -26,3 +28,3 @@ internal class BudView(
+
+-    private val pose = BudMotion()
++    private val pose = BudMotion(livelyHome = livelyHome && motion && !low)
+     private var night: NightScene? = null
+@@ -147,3 +149,4 @@ internal class BudView(
          c.save()
 -        c.rotate(pose.leaf,128f,51f)
 +        if (low) c.scale(1f,.76f,128f,51f)
 +        c.rotate(if (low) 28f else pose.leaf,128f,51f)
          leaves.draw(c)
-@@ -171,2 +173,20 @@ internal class BudView(
+@@ -171,2 +174,20 @@ internal class BudView(
          if (sleeping) night?.blanket(c, pose.tuck, pose.breath)
 +        if (low) {
 +            // A tilted battery sticker above the left ear. No animation clock.
@@ -296,7 +326,7 @@ index bcd4cd9..31a8cb4 100644
 +            session.buttonPlayback && session.prefs.getBoolean("mic",false) -> "播放中 · 按 A 键说话"
              !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
 diff --git a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
-index f9ba408..f4ccc19 100644
+index f9ba408..2779e76 100644
 --- a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
 +++ b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
 @@ -96,3 +96,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
@@ -311,7 +341,7 @@ index f9ba408..f4ccc19 100644
 @@ -137,3 +141,3 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
          val available=(heroHeight-head-pill).coerceAtLeast(1)
 -        val mascot=BudView(home,motion).apply {
-+        val mascot=BudView(home,motion,session.warningPercent != null).apply {
++        val mascot=BudView(home,motion,session.warningPercent != null, livelyHome = true).apply {
              display(when {
 diff --git a/android/src/net/appsvc/bud/ui/child/PlayerPage.kt b/android/src/net/appsvc/bud/ui/child/PlayerPage.kt
 index f85e503..61d539a 100644
