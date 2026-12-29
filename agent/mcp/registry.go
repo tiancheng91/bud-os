@@ -52,7 +52,7 @@ func ForTurn(exec bridge.Execute, prompt string, diagnostic, canPause bool) []fa
 // Utilities runs before media selection. Order matters: a reminder can mention
 // a story or a calculation without authorizing that second action.
 func Utilities(ctx context.Context, p skills.Profile, q string, decide choose, exec bridge.Execute) (string, bool, error) {
-	const off = "这项功能还没开，可以请家长在陪伴与技能里打开。"
+	const off = "这项功能还没开哦。"
 	run := func(name string, a tools.Action) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
 			return "", true, err
@@ -101,7 +101,7 @@ func Utilities(ctx context.Context, p skills.Profile, q string, decide choose, e
 		return answer, true, err
 	}
 	if !action.Valid() {
-		return "这次没有执行，我们可以问问身边的大人。", true, nil
+		return "这次没有执行哦。", true, nil
 	}
 	return run(tool.Info().Name, action)
 }

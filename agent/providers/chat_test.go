@@ -144,7 +144,7 @@ func TestCompanionConstraints(t *testing.T) {
 	if len([]rune(budPrompt)) > 300 || deviceHelp("月亮是什么颜色") != "" {
 		t.Fatal("unrelated device help in ordinary conversation")
 	}
-	for _, phrase := range []string{"五岁以下", "先安慰", "首句切题", "不主动出题", "不编造共同经历", "查询不点播", "不代改家长设置", "不能代替看护"} {
+	for _, phrase := range []string{"五岁以下", "先安慰", "首句切题", "不主动出题", "不编造共同经历", "查询不点播", "等回执", "设备已答不重复", "不猜原因，不加建议", "不代改家长设置", "不能代替看护"} {
 		if !strings.Contains(budPrompt, phrase) {
 			t.Error(phrase)
 		}
@@ -175,5 +175,21 @@ func TestSafetyAndDecisionCoverage(t *testing.T) {
 		if !strings.Contains(decision, rule) {
 			t.Error("missing decision rule", rule)
 		}
+	}
+}
+
+func TestEmptyLibraryBrief(t *testing.T) {
+	f := Flash{Target: config.Target{Service: config.Service{Provider: "mock", Model: "deepseek-flash"}}}
+	var answer string
+	calls := 0
+	err := f.Stream(context.Background(), nil, "有哪些儿歌", func(s string) error { answer += s; return nil }, func(id string, a tools.Action) (string, error) {
+		calls++
+		if a.Op != "search_library" {
+			t.Fatal(a.Op)
+		}
+		return `{"count":0,"status":"empty","items":[]}`, nil
+	})
+	if err != nil || calls != 1 || answer != "曲库里还没找到呢。" {
+		t.Fatal(err, calls, answer)
 	}
 }

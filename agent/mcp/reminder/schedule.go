@@ -50,7 +50,7 @@ func Decide(a tools.Action, items []Task, now time.Time) Plan {
 	switch a.Op {
 	case "reminder_list":
 		if len(items) == 0 {
-			return Plan{Reply: "还没有提醒。"}
+			return Plan{Reply: "现在还没有提醒哦。"}
 		}
 		next := items[0]
 		for _, item := range items[1:] {
@@ -83,7 +83,7 @@ func Decide(a tools.Action, items []Task, now time.Time) Plan {
 			id = item.ID
 		}
 		if id == "" {
-			return Plan{Reply: "没有找到这个提醒。"}
+			return Plan{Reply: "这个提醒我还没找到呢。"}
 		}
 		return Plan{Cancel: id, Reply: "取消啦。"}
 	case "reminder_set":

@@ -392,7 +392,7 @@ func (t *turn) answer(text string) error {
 			return err
 		}
 		if !selected.Valid() {
-			t.utilityReply("没有播放，请再说一次。")
+			t.utilityReply("这次没能播放呢。")
 			return nil
 		}
 		action = selected

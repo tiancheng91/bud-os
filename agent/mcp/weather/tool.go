@@ -11,4 +11,4 @@ func Match(q string) bool {
 	return strings.Contains(q, "天气") && !strings.Contains(q, "为什么") && !tools.PlaybackRequest(q)
 }
 
-const Unavailable = "暂时查不到天气。"
+const Unavailable = "我暂时查不到天气呢。"

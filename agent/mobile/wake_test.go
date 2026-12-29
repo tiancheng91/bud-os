@@ -166,7 +166,7 @@ func TestReplyBank(t *testing.T) {
 			t.Fatal("unexpected requests", calls.Load())
 		}
 	}
-	if ReplyText(0, true) != "在呀！" || ReplyText(playIndex, true) != "好呀！" {
+	if ReplyText(0, true) != "在呀！" || ReplyText(playIndex, true) != "好的！" {
 		t.Fatal("tone")
 	}
 	bank.cheerful = false
@@ -185,7 +185,7 @@ func TestRotatingReplies(t *testing.T) {
 	var prevWake, prevPlay string
 	for i := 0; i < 100; i++ {
 		w, p := e.nextReply(true), e.nextReply(false)
-		if w == prevWake || p == prevPlay || w != "在呀！" && w != "我在！" && w != "来了！" || p != "好呀！" && p != "好嘞！" {
+		if w == prevWake || p == prevPlay || w != "在呀！" && w != "我在！" && w != "来了！" || p != "好的！" && p != "好嘞！" {
 			t.Fatal(w, p)
 		}
 		prevWake, prevPlay = w, p

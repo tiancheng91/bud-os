@@ -22,11 +22,11 @@ func TestBriefPlayback(t *testing.T) {
 		}
 		calls.Add(1)
 		switch body.Text {
-		case "已调到百分之30。", "好呀。", "没找到。", "有几首重名。":
+		case "已调到百分之30。", "好的。", "曲库里还没找到呢。", "有几首重名。":
 			w.Write([]byte{2, 0})
-		case "这首放不了。":
+		case "这首暂时放不了哦。":
 			http.Error(w, "", 503)
-		case "调不了。":
+		case "现在还调不了呢。":
 			time.Sleep(1350 * time.Millisecond)
 			w.Write([]byte{3, 0})
 		default:
@@ -41,17 +41,17 @@ func TestBriefPlayback(t *testing.T) {
 		count                     int32
 		audio                     int
 	}{
-		{"你好芽芽，放儿歌。", "play_category", "ready", "好呀。", 1, 1},
+		{"你好芽芽，放儿歌。", "play_category", "ready", "好的。", 1, 1},
 		{"换一首。", "next", "pending", "", 1, 0},
 		{"声音小一点。", "quieter", "volume:0", "已调到 0%。", 1, 0},
-		{"播放我的收藏", "play_match", "ready", "好呀。", 1, 1},
+		{"播放我的收藏", "play_match", "ready", "好的。", 1, 1},
 		{"播放音乐", "play_category", "pending", "", 1, 0},
-		{"播放儿歌", "play_category", "empty", "没找到。", 2, 1},
+		{"播放儿歌", "play_category", "empty", "曲库里还没找到呢。", 2, 1},
 		{"放小星星", "play_match", `{"status":"ambiguous"}`, "有几首重名。", 3, 1},
-		{"放小星星", "play_match", "failed", "这首放不了。", 4, 0},
+		{"放小星星", "play_match", "failed", "这首暂时放不了哦。", 4, 0},
 		{"继续", "resume", "playing", "", 4, 0},
-		{"声音小一点", "quieter", "denied", "调不了。", 5, 0},
-		{"放儿歌", "play_category", "ready", "好呀。", 5, 1},
+		{"声音小一点", "quieter", "denied", "现在还调不了呢。", 5, 0},
+		{"放儿歌", "play_category", "ready", "好的。", 5, 1},
 		{"音量调到百分之三十三", "volume", "volume:30", "已调到 30%。", 6, 1},
 		{"声音大一点", "louder", "volume:30", "已调到 30%。", 7, 1},
 		{"声音小一点", "quieter", "volume:101", "", 7, 0},

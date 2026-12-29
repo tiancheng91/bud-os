@@ -25,7 +25,7 @@ const (
 	cancelledIndex
 )
 
-var phrases = [...]string{"在呀", "我在", "来了", "好呀", "好嘞", "没找到", "有几首重名", "这首放不了", "调不了", "记好啦", "取消啦"}
+var phrases = [...]string{"在呀", "我在", "来了", "好的", "好嘞", "曲库里还没找到呢", "有几首重名", "这首暂时放不了哦", "现在还调不了呢", "记好啦", "取消啦"}
 
 func ReplyCount() int32 { return int32(len(phrases)) }
 func ReplyText(index int32, cheerful bool) string {

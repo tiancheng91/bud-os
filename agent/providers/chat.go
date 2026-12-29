@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"charm.land/fantasy"
@@ -34,7 +35,7 @@ func deviceHelp(q string) string {
 	}
 	for _, key := range []string{"听", "歌", "音乐", "故事", "播", "放", "音量", "大声", "小声", "静音", "关掉", "退出", "停", "继续", "换", "下一首", "上一首"} {
 		if strings.Contains(q, key) {
-			help += "音乐、儿歌、播放故事各找对应本地分类。播放中“关掉儿歌”“退出播放”暂停并保留进度。“不要停”不暂停。点播就绪才简短确认。切歌、暂停、继续成功时安静。音量只报实际百分比。失败简述原因。"
+			help += "音乐、儿歌、播放故事各找对应本地分类。播放中“关掉儿歌”“退出播放”暂停并保留进度。“不要停”不暂停。只在点播就绪后说“好的”。切歌、暂停、继续成功时安静。音量只报实际百分比。无匹配只说“曲库里还没找到呢”。失败不加建议。"
 			break
 		}
 	}
@@ -74,10 +75,27 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	// recognized only by test configurations and in-memory mock providers.
 	diagnostic := (f.Provider == "mock" || f.Provider == "") && (prompt == "测试切歌" || prompt == "测试曲库查询")
 
-	registered := mcp.ForTurn(execute, prompt, diagnostic, f.CanPause)
+	// An explicit empty catalog receipt needs no second model request.
+	var empty atomic.Bool
+	run := execute
+	if execute != nil {
+		run = func(id string, action tools.Action) (string, error) {
+			receipt, err := execute(id, action)
+			if err == nil && action.Op == "search_library" {
+				var result struct {
+					Status string `json:"status"`
+				}
+				if json.Unmarshal([]byte(receipt), &result) == nil && result.Status == "empty" {
+					empty.Store(true)
+				}
+			}
+			return receipt, err
+		}
+	}
+	registered := mcp.ForTurn(run, prompt, diagnostic, f.CanPause)
 	a := fantasy.NewAgent(model,
 		fantasy.WithTools(registered...),
-		fantasy.WithStopConditions(fantasy.StepCountIs(3), fantasy.HasToolCall(pause_media.Name)),
+		fantasy.WithStopConditions(fantasy.StepCountIs(3), fantasy.HasToolCall(pause_media.Name), func([]fantasy.StepResult) bool { return empty.Load() }),
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(320),
 
@@ -92,6 +110,12 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	}
 	prompt = f.UserMessage(prompt)
 	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: prompt, Messages: msgs, OnTextDelta: func(_, s string) error { return delta(s) }})
+	if err == nil && empty.Load() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return delta("曲库里还没找到呢。")
+	}
 	return err
 }
 
