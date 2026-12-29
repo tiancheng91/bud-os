@@ -707,7 +707,7 @@ class Session: Service() {
         }
         if(ear!=null||asleep||timerMuted||dark && screenMicOnly)return
         val tag=++generation
-        val source=Ear(assets,device){name,data,captureId->postMic(name){
+        val source=Ear(device){name,data,captureId->postMic(name){
             if(tag!=generation || disposed || asleep || clock.expired(now()) ||
                 (captureId!=null && (captureId!=turn || (!capturing && name!="interrupt")))){
                 data?.fill(0)

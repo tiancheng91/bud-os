@@ -10,8 +10,9 @@ python3 tests/course_tts_test.py
 kotlinc android/src/net/appsvc/bud/learning/{FamilyPlay,CoursePack}.kt tests/FamilyPlayTest.kt -include-runtime -d out/family.jar
 java -jar out/family.jar
 (cd agent && go mod verify && go vet -tags=sqlite_omit_load_extension ./... && go test -tags=sqlite_omit_load_extension -count=1 -race -timeout 60s -v ./...)
-kotlinc android/src/net/appsvc/bud/{voice/ChildAge,voice/Usage,playback/Clock,playback/Snapshot,catalog/Song,ui/Viewport}.kt tests/ClockTest.kt -include-runtime -d out/clock.jar
-java -jar out/clock.jar
+kotlinc android/src/net/appsvc/bud/{voice/VadSegment,voice/ChildAge,voice/Usage,playback/Clock,playback/Snapshot,catalog/Song,ui/Viewport}.kt tests/{Clock,VadSegment}Test.kt -include-runtime -d out/clock.jar
+java -cp out/clock.jar ClockTestKt
+java -cp out/clock.jar VadSegmentTestKt
 src=android/src/net/appsvc/bud
 kotlinc "$src"/catalog/{Song,Catalog,LibraryMatch,Recommendations}.kt tests/{Catalog,Match,Recommendations}Test.kt -include-runtime -d out/catalog.jar
 java -cp out/catalog.jar CatalogTestKt

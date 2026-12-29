@@ -62,7 +62,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
                          ("drawable-nodpi", "bud_face.png")):
         assert any(path.startswith(f"res/{folder}/") or path.startswith(f"res/{folder}-v")
                    for path in files if path.endswith(f"/{name}")), name
-    libs = {"libgojni.so", "libonnxruntime.so", "libsherpa-onnx-jni.so"}
+    libs = {"libgojni.so", "libten_vad.so"}
     libs.add("libbudwake.so")
     assert {f for f in files if f.endswith(".so")} == {
         f"lib/{abi}/{lib}" for abi in device["abis"] for lib in libs}
@@ -93,8 +93,11 @@ with ZipFile(Path('out') / filename(device)) as apk:
     for abi in device["abis"]:
         native = apk.read(f"lib/{abi}/libbudwake.so")
         assert native.count(weights) == 1
+        assert b"libten_vad.so" in native
+        assert b"charmbracelet/openai-go" not in apk.read(f"lib/{abi}/libgojni.so")
         for method in ("create", "score", "release"):
             assert ("Java_net_appsvc_bud_voice_NativeWake_" + method).encode() in native
+            assert ("Java_net_appsvc_bud_voice_NativeVad_" + method).encode() in native
     assert "芽芽 119".encode() in apk.read("classes.dex")
     orb = apk.read("assets/orb.png")
     assert orb == Path("android/assets/orb.png").read_bytes()
@@ -103,7 +106,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert text.encode() in apk.read("classes.dex")
     assert {f for f in files if f.startswith("assets/")} == {
         *courses, *voice, "assets/orb.png",
-        "assets/device.json", "assets/deepseek.yaml", "assets/kws/ten-vad.onnx",
+        "assets/device.json", "assets/deepseek.yaml", "assets/LICENSE-TEN",
         "assets/LICENSE-FunASR", "assets/LICENSE-Model"}
     assert not any(f.endswith((".jks", ".keystore", ".pem", ".key")) for f in files)
     if device["id"]=="d10":

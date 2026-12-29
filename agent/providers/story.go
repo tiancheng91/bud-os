@@ -13,7 +13,7 @@ func (f Flash) StreamStory(ctx context.Context, topic string, delta func(string)
 		return err
 	}
 	a := fantasy.NewAgent(model,
-		fantasy.WithMaxRetries(0), fantasy.WithProviderOptions(quickReply()),
+		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(480), fantasy.WithStopConditions(fantasy.StepCountIs(1)),
 		fantasy.WithSystemPrompt(safety+stageHint(f.Stage)+"\n"+f.Profile.Story(f.Stage)),
 	)

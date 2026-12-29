@@ -2,6 +2,7 @@ package tagging
 
 import (
 	"bud/config"
+	"bud/internal/chatwire"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -10,8 +11,6 @@ import (
 	"time"
 
 	"charm.land/fantasy"
-	compat "charm.land/fantasy/providers/openaicompat"
-	"github.com/charmbracelet/openai-go/option"
 )
 
 //go:embed prompt.txt
@@ -40,14 +39,7 @@ func suggest(ctx context.Context, target config.Target, consent bool, rows []Met
 		return nil, err
 	}
 	client := &http.Client{Transport: transport, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return ErrUnavailable }}
-	p, err := compat.New(compat.WithBaseURL(target.URL), compat.WithAPIKey(target.Token), compat.WithHTTPClient(client), compat.WithSDKOptions(option.WithMaxRetries(0)))
-	if err != nil {
-		return nil, ErrUnavailable
-	}
-	model, err := p.LanguageModel(ctx, target.Model)
-	if err != nil {
-		return nil, ErrUnavailable
-	}
+	model := chatwire.Model{BaseURL: target.URL, Token: target.Token, ID: target.Model, Client: client}
 	body, err := json.Marshal(rows)
 	if err != nil {
 		return nil, ErrInput
@@ -57,7 +49,6 @@ func suggest(ctx context.Context, target config.Target, consent bool, rows []Met
 	response, err := model.Generate(ctx, fantasy.Call{
 		Prompt:          fantasy.Prompt{fantasy.NewSystemMessage(instruction), fantasy.NewUserMessage(string(body))},
 		MaxOutputTokens: &limit,
-		ProviderOptions: compat.NewProviderOptions(&compat.ProviderOptions{ExtraBody: map[string]any{"thinking": map[string]string{"type": "disabled"}}}),
 	})
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

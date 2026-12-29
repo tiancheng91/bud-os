@@ -1,5 +1,5 @@
 {
-  "versionCode": 47,
-  "versionName": "1.1.8",
-  "changelog": "本地唤醒统一使用芽芽 119，移除旧模型和切换菜单。唤醒词仍为「你好芽芽」。"
+  "versionCode": 49,
+  "versionName": "1.1.9",
+  "changelog": "改用原生 TEN-VAD，精简在线对话依赖，保留芽芽 119 唤醒。"
 }

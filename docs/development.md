@@ -36,7 +36,6 @@ export ANDROID_SERIAL=emulator-5560
 scripts/load-test.sh
 scripts/art.sh
 scripts/kws-test.sh
-scripts/vad-compare.sh
 scripts/player-test.sh
 ```
 

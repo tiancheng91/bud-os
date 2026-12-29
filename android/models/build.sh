@@ -12,4 +12,4 @@ case "$2" in
 esac
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/$target-clang++" \
     -std=c++17 -O3 -ffp-contract=off -fvisibility=hidden -fPIC -shared -static-libstdc++ \
-    "${opts[@]}" -Wl,-z,max-page-size=16384 -Wl,--no-undefined wake.cpp w.S -o "$dest"
+    "${opts[@]}" -Wl,-z,max-page-size=16384 -Wl,--no-undefined wake.cpp w.S vad.cpp "../libs/$2/libten_vad.so" -o "$dest"

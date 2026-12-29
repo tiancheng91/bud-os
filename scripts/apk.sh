@@ -34,19 +34,15 @@ mkdir -p "$o/assets/courses"
 cp courses/starter/*.tsv "$o/assets/courses/"
 python3 scripts/bundle_voice.py "$root/out/voice" "$o/assets/voice.idx"
 cp android/assets/orb.png "$o/assets/"
-mkdir -p "$o/assets/kws"
-cp android/assets/kws/ten-vad.onnx "$o/assets/kws/"
 cp android/models/LICENSE-* "$o/assets/"
 cp config/deepseek.yaml "$o/assets/"
-for name in agent sherpa; do
-    unzip -p android/libs/$name.aar classes.jar > "$o/$name.jar"
-done
+unzip -p android/libs/agent.aar classes.jar > "$o/agent.jar"
 for arch in $abis; do
     abi=jni/$arch
     bash android/models/build.sh "$o/lib/$arch/libbudwake.so" "$arch"
     mkdir -p "$o/lib/$arch"
     unzip -jq android/libs/agent.aar "$abi/libgojni.so" -d "$o/lib/$arch"
-    unzip -jq android/libs/sherpa.aar "$abi/libonnxruntime.so" "$abi/libsherpa-onnx-jni.so" -d "$o/lib/$arch"
+    cp "android/libs/$arch/libten_vad.so" "$o/lib/$arch/"
 done
 "$b/aapt2" compile --dir android/res -o "$o/res.zip"
 "$b/aapt2" link -0 opus --manifest "$o/AndroidManifest.xml" -I "$platform" -A "$o/assets" --java "$o/gen" -o "$o/raw.apk" "$o/res.zip"
@@ -65,9 +61,9 @@ with open(sys.argv[1],'w') as f:
         print(json.dumps(q['text'],ensure_ascii=False)+" to R.raw.story_"+clip+",",file=f)
     print(")",file=f)
 PYGEN
-kotlinc "$src" "$o/StoryClips.kt" -jvm-target 1.8 -cp "$platform:$o/r.jar:$o/agent.jar:$o/sherpa.jar" -d "$o/bud.jar"
+kotlinc "$src" "$o/StoryClips.kt" -jvm-target 1.8 -cp "$platform:$o/r.jar:$o/agent.jar" -d "$o/bud.jar"
 cd "$o"
-"$b/d8" --min-api 23 --lib "$platform" --output . bud.jar r.jar agent.jar sherpa.jar "$stdlib"
+"$b/d8" --min-api 23 --lib "$platform" --output . bud.jar r.jar agent.jar "$stdlib"
 zip -q -r raw.apk classes*.dex lib
 "$b/zipalign" -f 4 raw.apk aligned.apk
 key=$root/out/debug.jks

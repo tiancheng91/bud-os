@@ -1,12 +1,9 @@
 package providers
 
 import (
-	"encoding/json"
 	"unicode"
 
 	"charm.land/fantasy"
-	"charm.land/fantasy/providers/openai"
-	sdk "github.com/charmbracelet/openai-go"
 )
 
 // Meter receives numbers only. Input tokens exclude cache hits.
@@ -27,21 +24,6 @@ func speechUnits(s string) int64 {
 		}
 	}
 	return n
-}
-
-// DeepSeek can also report cache hits outside prompt_tokens_details.
-func streamUsage(c sdk.ChatCompletionChunk, extra map[string]any, md fantasy.ProviderMetadata) (fantasy.Usage, fantasy.ProviderMetadata) {
-	u, meta := openai.DefaultStreamUsageFunc(c, extra, md)
-	if u.TotalTokens > 0 && u.CacheReadTokens == 0 {
-		var fields struct {
-			Hit int64 `json:"prompt_cache_hit_tokens"`
-		}
-		if json.Unmarshal([]byte(c.Usage.RawJSON()), &fields) == nil && fields.Hit > 0 && fields.Hit <= u.InputTokens {
-			u.InputTokens -= fields.Hit
-			u.CacheReadTokens = fields.Hit
-		}
-	}
-	return u, meta
 }
 
 // Each model step has its own usage, including tool selection and summaries.

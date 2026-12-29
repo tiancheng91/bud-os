@@ -23,7 +23,7 @@ func (f Flash) Arrange(ctx context.Context, menu string) (string, error) {
 		return "", err
 	}
 	agent := fantasy.NewAgent(model, fantasy.WithSystemPrompt(safety+curriculum),
-		fantasy.WithMaxRetries(0), fantasy.WithProviderOptions(quickReply()), fantasy.WithMaxOutputTokens(256),
+		fantasy.WithMaxRetries(0), fantasy.WithMaxOutputTokens(256),
 		fantasy.WithStopConditions(fantasy.StepCountIs(1)))
 	var b strings.Builder
 	_, err = agent.Stream(ctx, fantasy.AgentStreamCall{Prompt: menu, OnStepFinish: f.recordStep,

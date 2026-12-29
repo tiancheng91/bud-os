@@ -1,25 +1,11 @@
 package net.appsvc.bud.voice
 
-import android.content.res.AssetManager
-import com.k2fsa.sherpa.onnx.Vad
-import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Only used during an explicitly opened question or follow-up window. */
-internal class SpeechGate(assets:AssetManager, threshold:Float) {
-    private val detector=Vad(assets,VadModelConfig().apply {
-        numThreads=1
-        sampleRate=16000
-        tenVadModelConfig.apply {
-            model="kws/ten-vad.onnx"
-            windowSize=256
-            this.threshold=threshold
-            minSpeechDuration=.16f
-            minSilenceDuration=.64f
-            maxSpeechDuration=16f
-        }
-    })
+internal class SpeechGate(threshold:Float) {
+    private val detector=NativeVad(threshold)
     private var frames=0
     private var waitFrames=0
     private var minMs=160
@@ -36,6 +22,7 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
         private set
     fun start(follow:Boolean, afterWake:Boolean=false, seconds:Int=8, tail:ShortArray=ShortArray(0), followDeadline:Long=Long.MAX_VALUE, afterReply:Boolean=false) {
         reset()
+        detector.start()
         frames=0
         minMs=ConversationPolicy.minSpeechMs(follow,afterWake,afterReply)
         deadline=followDeadline
@@ -50,12 +37,11 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
         prefix.fill(0);prefix=ShortArray(0)
         needsReply=false
         awaitingCommand=false
-        detector.clear()
         detector.reset()
         finished=true
     }
 
-    fun accept(frame:FloatArray):ByteArray? {
+    fun accept(frame:ShortArray):ByteArray? {
         if(finished)return null
         require(frame.size==320)
         // Frame counting alone extends the window on devices that process audio slowly.
@@ -64,21 +50,20 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
             return null
         }
         frames++
-        detector.acceptWaveform(frame)
-        if(!detector.empty()){
-            val chunk=detector.front()
-            val lead=if(chunk.start<3200)prefix else ShortArray(0)
-            val result=if(chunk.samples.size in 2560..240000 && chunk.samples.size+lead.size<=240000 &&
-                ConversationPolicy.hasSpeechBody(chunk.samples,minMs))
-                wav(chunk.samples,lead) else null
+        val chunk=detector.accept(frame)
+        if(chunk!=null){
+            val lead=if(detector.startSample<3200)prefix else ShortArray(0)
+            val result=if(chunk.size in 2560..240000 && chunk.size+lead.size<=240000 &&
+                ConversationPolicy.hasSpeechBody(chunk,minMs))
+                wav(chunk,lead) else null
             reset()
             return result
         }
         // Only a fresh keyword can trigger the local acknowledgement. Once VAD
         // hears speech, never interrupt it, even during a pause before finalization.
-        if(!heard && detector.isSpeechDetected()){heard=true;firstSpeech=frames}
+        if(!heard && detector.detected){heard=true;firstSpeech=frames}
         if(awaitingCommand){
-            if(detector.isSpeechDetected()) awaitingCommand=false
+            if(detector.detected) awaitingCommand=false
             else if(frames>=45){ // 900 ms
                 reset()
                 needsReply=true
@@ -90,7 +75,7 @@ internal class SpeechGate(assets:AssetManager, threshold:Float) {
         return null
     }
 
-    fun release()=detector.release()
+    fun release()=reset()
 
     private fun wav(samples:FloatArray,lead:ShortArray):ByteArray {
         val size=2*(samples.size+lead.size)

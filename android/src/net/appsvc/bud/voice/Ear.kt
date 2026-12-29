@@ -2,7 +2,6 @@ package net.appsvc.bud.voice
 
 import net.appsvc.bud.device.DeviceProfile
 
-import android.content.res.AssetManager
 import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
@@ -11,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /** One recorder. No standby samples cross the JNI agent boundary or reach disk. */
-internal class Ear(private val assets: AssetManager, private val device: DeviceProfile, private val signal: (String, ByteArray?, Long?) -> Unit) {
+internal class Ear(private val device: DeviceProfile, private val signal: (String, ByteArray?, Long?) -> Unit) {
     private val alive = AtomicBoolean(true)
     @Volatile private var mode = "wake"
     @Volatile private var record: AudioRecord? = null
@@ -72,7 +71,7 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             val engine = NativeWake()
             active = engine
             val preRollFrame = ShortArray(320)
-            gate=SpeechGate(assets,device.vadThreshold)
+            gate=SpeechGate(device.vadThreshold)
             val min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
             check(min>0)
             val r=AudioRecord(device.source,16000,
@@ -86,7 +85,6 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
             check(r.recordingState==AudioRecord.RECORDSTATE_RECORDING)
             signal("ready",null,null)
             val frame=ShortArray(320)
-            val samples=FloatArray(320)
             var muted=false
             var activeId=0L
             var responseFrames=0
@@ -177,13 +175,12 @@ internal class Ear(private val assets: AssetManager, private val device: DeviceP
                         }
                         var energy = 0
                         for (i in frame.indices) {
-                            samples[i] = frame[i]/32768f
                             energy += abs(frame[i].toInt())
                         }
                         val loudness = (energy / (320f * 2400f)).coerceAtMost(1f)
                         level = maxOf(loudness, level * .84f)
                         val heard=gate.heard
-                        val speech=gate.accept(samples)
+                        val speech=gate.accept(frame)
                         if(!heard && gate.heard)signal("speech",null,activeId)
                         if(gate.finished && advance("capture",activeId,"busy")){
                             engine.reset()

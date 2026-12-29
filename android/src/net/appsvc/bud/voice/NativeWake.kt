@@ -7,6 +7,7 @@ internal class NativeWake {
     private external fun score(handle: Long, pcm: ShortArray): Float
     private var handle = 0L
     init {
+        System.loadLibrary("ten_vad")
         System.loadLibrary("budwake")
         reset()
     }
