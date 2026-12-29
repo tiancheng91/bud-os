@@ -225,12 +225,6 @@ diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Hom
 index 4eb440e..260d1be 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
-@@ -237,3 +237,5 @@ class Home : Activity(), ServiceConnection {
-         super.onNewIntent(i)
-+        val leavingParent = panel != null
-         hideDesktop()
-+        if (leavingParent && service?.restricted == false && service?.asleep == false) revealed=true
-         lock()
 @@ -345,2 +347,8 @@ class Home : Activity(), ServiceConnection {
 -        val gate=ParentPanel(this,s){panel=null;goHome()}
 +        val gate=ParentPanel(this,s){

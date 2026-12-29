@@ -16,8 +16,7 @@ index fa5fe7d..3c87b5c 100644
 @@ -52,5 +52,6 @@ class Home : Activity(), ServiceConnection {
      private var dimmed=false
      private lateinit var surface: FrameLayout
--    private var revealed=false
-+    private var revealed=true
+     private var revealed=true
 +    private var inlineVoice=false
      private var blackBars=true
      private val input by lazy {
@@ -82,7 +81,7 @@ index fa5fe7d..3c87b5c 100644
 @@ -301,5 +332,10 @@ class Home : Activity(), ServiceConnection {
              if(visible){
                  if(service?.restricted==true) panel?.onRestricted()
--                if(service?.asleep==true || service?.restricted==true) hideDesktop()
+-                if(service?.asleep==true || service?.restricted==true) { cancelInput(); revealed=true }
 +                if(service?.asleep==true || service?.restricted==true) {
 +                    cancelInput()
 +                    inlineVoice=false
@@ -91,19 +90,11 @@ index fa5fe7d..3c87b5c 100644
 +                }
                  if(service?.asleep==true && service?.restricted!=true) {
                      lock()
-@@ -337,5 +373,5 @@ class Home : Activity(), ServiceConnection {
-         contentResolver.unregisterContentObserver(volumeObserver)
-         visible=false
--        hideDesktop()
-+        cancelInput()
-         mascot?.pauseMotion()
-         service?.visibility(false,dimmed || !getSystemService(PowerManager::class.java).isInteractive)
-@@ -367,10 +403,18 @@ class Home : Activity(), ServiceConnection {
+@@ -367,9 +403,18 @@ class Home : Activity(), ServiceConnection {
          renderTrace()
          super.onNewIntent(i)
--        val leavingParent = panel != null
--        hideDesktop()
--        if (leavingParent && service?.restricted == false && service?.asleep == false) revealed=true
+-        cancelInput()
+-        revealed=true
 +        returnToDesktop()
 +    }
 +    private fun returnToDesktop() {

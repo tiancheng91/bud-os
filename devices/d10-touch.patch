@@ -359,13 +359,14 @@ index 4eb440e..3b5d618 100644
      private fun refreshVolume() {
          playback?.volumeChanged()
          panel?.refreshVolume()
-@@ -202,10 +321,16 @@ class Home : Activity(), ServiceConnection {
+@@ -202,11 +321,17 @@ class Home : Activity(), ServiceConnection {
      }
      override fun onResume(){
          super.onResume()
 +        BootTrace.mark("04  onResume")
 +        h.removeCallbacks(updateReport)
 +        if (diagnostics) h.post(updateReport)
+         revealed=true
          visible=true
 +        BootTrace.mark("05  检查可用时段")
          AccessSchedule.reconcile(this)
@@ -399,8 +400,8 @@ index 4eb440e..3b5d618 100644
 +        BootTrace.mark(keyDetails)
 +        renderTrace()
          super.onNewIntent(i)
-         hideDesktop()
-         lock()
+         cancelInput()
+         revealed=true
 @@ -243,6 +374,7 @@ class Home : Activity(), ServiceConnection {
      }
      private fun activate(fromInput:Boolean=false){

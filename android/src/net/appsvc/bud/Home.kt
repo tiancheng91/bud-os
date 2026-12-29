@@ -51,7 +51,7 @@ class Home : Activity(), ServiceConnection {
     private var nextGreeting=0L
     private var dimmed=false
     private lateinit var surface: FrameLayout
-    private var revealed=false
+    private var revealed=true
     private var blackBars=true
     private val input by lazy {
         val config=ViewConfiguration.get(this)
@@ -181,7 +181,7 @@ class Home : Activity(), ServiceConnection {
         service?.refresh={
             if(visible){
                 if(service?.restricted==true) panel?.onRestricted()
-                if(service?.asleep==true || service?.restricted==true) hideDesktop()
+                if(service?.asleep==true || service?.restricted==true) { cancelInput(); revealed=true }
                 if(service?.asleep==true && service?.restricted!=true) {
                     lock()
                     if(page!=Page.HOME){stopPage();page=Page.HOME}
@@ -202,6 +202,7 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onResume(){
         super.onResume()
+        revealed=true
         visible=true
         AccessSchedule.reconcile(this)
         contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver)
@@ -211,7 +212,7 @@ class Home : Activity(), ServiceConnection {
     override fun onPause(){
         contentResolver.unregisterContentObserver(volumeObserver)
         visible=false
-        hideDesktop()
+        cancelInput()
         mascot?.pauseMotion()
         service?.visibility(false,dimmed || !getSystemService(PowerManager::class.java).isInteractive)
         root.keepScreenOn=false
@@ -235,7 +236,8 @@ class Home : Activity(), ServiceConnection {
     }
     override fun onNewIntent(i:Intent){
         super.onNewIntent(i)
-        hideDesktop()
+        cancelInput()
+        revealed=true
         lock()
         clearDim()
         activate()
