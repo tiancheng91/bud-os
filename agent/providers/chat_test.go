@@ -144,7 +144,7 @@ func TestCompanionConstraints(t *testing.T) {
 	if len([]rune(budPrompt)) > 300 || deviceHelp("月亮是什么颜色") != "" {
 		t.Fatal("unrelated device help in ordinary conversation")
 	}
-	for _, phrase := range []string{"五岁以下", "先安慰", "首句切题", "不主动出题", "不编造共同经历", "查询不点播", "等回执", "设备已答不重复", "不猜原因，不加建议", "不代改家长设置", "不能代替看护"} {
+	for _, phrase := range []string{"五岁以下", "先安慰", "首句切题", "不主动出题", "不编造共同经历", "查询不点播", "等回执", "设备已答不重复", "不猜原因，不加建议", "只仿长度", "命令成功“好的。”", "无结果“这首歌还没找到呢。”", "先答再举例，两三句", "不代改家长设置", "不能代替看护"} {
 		if !strings.Contains(budPrompt, phrase) {
 			t.Error(phrase)
 		}
