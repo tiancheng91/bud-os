@@ -77,3 +77,9 @@ APK 仅内置不含密钥的 deepseek.yaml。不要把 secrets.yaml、密钥、�
 | `device` | 读取构建期合并的设备配置。机型参数维护在仓库根目录的 `devices/` |
 
 新增搜索与推荐规则时，优先放进 `catalog` 下的纯 Kotlin 文件，避免依赖 Activity 或播放器。运行 `make test` 可独立验证曲库、计时和布局规则。涉及系统权限、Keystore、播放器或页面跳转的改动还需跑模拟器测试。
+
+### Android 精简构建
+
+修改配置时仍编辑 `config/deepseek.yaml`。构建脚本在主机调用原有严格解析器，生成仅用于应用内部的 `out/deepseek.json`。Android 的语音和试听入口都读取这份 JSON。非 Android 的开发工具、远程配置测试和 JVM 示例继续使用 YAML。Android 端直接调用配置接口时使用生成的 JSON。
+
+`scripts/compact.sh` 在临时模块中给 jsonschema v0.9.10 应用补丁，只注册用到的 JSON 媒体类型，避免引入 YAML 和 XML 解析器。升级依赖时先检查上游是否已支持按需注册，再决定删除或更新补丁。不要修改模块缓存。通过 `bash scripts/compact.sh go test -tags=sqlite_omit_load_extension ./...` 验证补丁与 SQLite，使用 `make apk` 构建。C 编译器使用 `-Os`，不裁剪数据库功能。

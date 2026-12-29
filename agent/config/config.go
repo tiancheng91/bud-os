@@ -2,7 +2,6 @@
 package config
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -11,8 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 const Limit = 65536
@@ -21,17 +18,17 @@ var invalid = errors.New("configuration rejected")
 
 type Service struct {
 	Provider, Protocol, Model, Fallback, Mode string
-	Endpoint                                  string `yaml:"endpoint_ref"`
-	Voice                                     string `yaml:"voice_id"`
-	Chunk                                     []int  `yaml:"chunk_size"`
+	Endpoint                                  string `yaml:"endpoint_ref" json:"endpoint_ref"`
+	Voice                                     string `yaml:"voice_id" json:"voice_id"`
+	Chunk                                     []int  `yaml:"chunk_size" json:"chunk_size"`
 	Thinking                                  bool
 }
 type Config struct {
 	Schema, Revision  int
-	BackgroundSummary bool `yaml:"background_summary"`
+	BackgroundSummary bool `yaml:"background_summary" json:"background_summary"`
 	Locale            string
 	DeepSeek          struct {
-		Key string `yaml:"key_ref"`
+		Key string `yaml:"key_ref" json:"key_ref"`
 	}
 	Chat, ASR, TTS Service
 	Wake           struct {
@@ -39,14 +36,14 @@ type Config struct {
 		Enabled        bool
 	}
 	Timers struct {
-		Screen int `yaml:"screen_s"`
-		Idle   int `yaml:"idle_s"`
-		Follow int `yaml:"followup_s"`
+		Screen int `yaml:"screen_s" json:"screen_s"`
+		Idle   int `yaml:"idle_s" json:"idle_s"`
+		Follow int `yaml:"followup_s" json:"followup_s"`
 	}
 }
 type Binding struct {
 	URL   string
-	Token string `yaml:"token_ref"`
+	Token string `yaml:"token_ref" json:"token_ref"`
 }
 type Policy struct {
 	Bindings             map[string]Binding
@@ -63,17 +60,6 @@ type Plan struct {
 	Revision          int
 }
 
-func decode(raw []byte, dst any) error {
-	if len(raw) > Limit {
-		return invalid
-	}
-	d := yaml.NewDecoder(bytes.NewReader(raw))
-	d.KnownFields(true)
-	if d.Decode(dst) != nil || d.Decode(new(any)) != io.EOF {
-		return invalid
-	}
-	return nil
-}
 func Bindings(raw []byte) (map[string]Binding, error) {
 	var b map[string]Binding
 	err := decode(raw, &b)

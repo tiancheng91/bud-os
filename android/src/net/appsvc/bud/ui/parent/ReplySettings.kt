@@ -60,8 +60,8 @@ internal class ReplySettings(home: Home, private val session: Session) : ParentV
         }
         worker.execute {
             val opened = runCatching {
-                val yaml = home.assets.open("deepseek.yaml").bufferedReader().use { it.readText() }
-                key.withKey { Mobile.openReplies(yaml,it,home.cacheDir.absolutePath,cheerful) }
+                val profile = home.assets.open("deepseek.json").bufferedReader().use { it.readText() }
+                key.withKey { Mobile.openReplies(profile,it,home.cacheDir.absolutePath,cheerful) }
             }.getOrNull()
             bank = opened
             if (closed) { opened?.close(); return@execute }

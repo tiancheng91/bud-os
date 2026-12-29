@@ -50,7 +50,7 @@ internal object VoiceProfile {
         val prefs = context.getSharedPreferences("bud", Context.MODE_PRIVATE)
         check(prefs.window().allows(java.util.Calendar.getInstance()))
         check(prefs.getBoolean(grant, false) && !prefs.getBoolean(LEGACY_READER, false))
-        val profile = context.assets.open("deepseek.yaml").bufferedReader().use { it.readText() }
+        val profile = context.assets.open("deepseek.json").bufferedReader().use { it.readText() }
         val stage = Stage.read(prefs)
         val enabled = Skill.entries.filter { it.enabled(prefs) }.map { it.id }.toMutableList()
         if (prefs.getBoolean(CLOUD, false)) enabled.add("storybook")

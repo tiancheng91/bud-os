@@ -1,5 +1,5 @@
 {
-  "versionCode": 48,
-  "versionName": "1.1.9-test.48",
-  "changelog": "改用原生 TEN-VAD，精简在线对话依赖，保留芽芽 119 唤醒。"
+  "versionCode": 50,
+  "versionName": "1.1.10-test.50",
+  "changelog": "精简配置解析和数据库原生库，保留现有对话、媒体和本地数据。"
 }

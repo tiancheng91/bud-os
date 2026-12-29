@@ -35,7 +35,7 @@ cp courses/starter/*.tsv "$o/assets/courses/"
 python3 scripts/bundle_voice.py "$root/out/voice" "$o/assets/voice.idx"
 cp android/assets/orb.png "$o/assets/"
 cp android/models/LICENSE-* "$o/assets/"
-cp config/deepseek.yaml "$o/assets/"
+cp out/deepseek.json "$o/assets/"
 unzip -p android/libs/agent.aar classes.jar > "$o/agent.jar"
 for arch in $abis; do
     abi=jni/$arch

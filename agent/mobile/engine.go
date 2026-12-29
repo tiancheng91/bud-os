@@ -87,7 +87,7 @@ func Init(raw string, cb Callback) (*Engine, error) {
 	return e, nil
 }
 
-// Configure accepts credential references in YAML. Values are transient, supplied
+// Configure accepts credential references in the profile. Values are transient, supplied
 // separately by the local caller. Update becomes visible at the next StartTurn.
 func (e *Engine) Configure(raw, bindings, credentialsJSON string, audio, text, private bool) error {
 	c, err := config.Parse([]byte(raw))

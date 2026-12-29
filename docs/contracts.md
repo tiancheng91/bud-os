@@ -2,7 +2,7 @@
 
 ## 轮次
 
-生命周期为 Mobile.openVoice(profile, deepseekBytes, stage, callback) → Engine.setSkills(band, enabledCSV) → Engine.startSpeechTurn(递增 Long, cacheDir, canPause, fromWake) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开内置的 deepseek.yaml，识别、对话和朗读使用同一份 DeepSeek 凭据。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
+生命周期为 Mobile.openVoice(profile, deepseekBytes, stage, callback) → Engine.setSkills(band, enabledCSV) → Engine.startSpeechTurn(递增 Long, cacheDir, canPause, fromWake) → 输入 → 收到事件 → cancel 或自动结束 → close。配置调用 configure(yaml, bindings, credentialsJSON, audio, text, private)，最后三个布尔值来自本地授权。凭据参数是仅存在于内存的引用和值映射。Android 仅在家长授权后打开由 config/deepseek.yaml 预编译的 deepseek.json，识别、对话和朗读使用同一份 DeepSeek 凭据。Mobile.init 与 config/mock.yaml 供离线测试使用。文字命令接口仅供本地规则测试，对话页没有键盘入口。配置校验失败时保留当前版本，成功只影响后续新轮，切换清空历史。撤销权限应立即 close 并重新初始化本地配置。
 
 | 输入 | 契约 |
 | --- | --- |

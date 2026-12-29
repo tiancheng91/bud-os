@@ -13,5 +13,6 @@ if [[ $target == *android/arm64* ]]; then
 fi
 tags=sqlite_omit_load_extension
 if [[ ${DEVICE:-generic} == d10 ]]; then tags+=,bud_d10; fi
-gomobile bind -tags="$tags" -target="$target" -androidapi 23 -trimpath -ldflags="$flags" -o ../android/libs/agent.aar ./mobile
+root=$(cd .. && pwd)
+bash "$root/scripts/compact.sh" gomobile bind -tags="$tags" -target="$target" -androidapi 23 -trimpath -ldflags="$flags" -o "$root/android/libs/agent.aar" ./mobile
 unzip -l ../android/libs/agent.aar

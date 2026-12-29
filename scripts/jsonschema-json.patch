@@ -1,0 +1,24 @@
+--- a/compiler.go
++++ b/compiler.go
+@@ -7 +6,0 @@
+-	"encoding/xml"
+@@ -17,2 +15,0 @@
+-
+-	"github.com/goccy/go-yaml"
+@@ -296,16 +292,0 @@
+-
+-	c.MediaTypes["application/xml"] = func(data []byte) (any, error) {
+-		var temp any
+-		if err := xml.Unmarshal(data, &temp); err != nil {
+-			return nil, fmt.Errorf("%w: %w", ErrXMLUnmarshal, err)
+-		}
+-		return temp, nil
+-	}
+-
+-	c.MediaTypes["application/yaml"] = func(data []byte) (any, error) {
+-		var temp any
+-		if err := yaml.Unmarshal(data, &temp); err != nil {
+-			return nil, fmt.Errorf("%w: %w", ErrYAMLUnmarshal, err)
+-		}
+-		return temp, nil
+-	}

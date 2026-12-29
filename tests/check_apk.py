@@ -36,15 +36,16 @@ assert entries and entries[0] == "## " + version and len(set(entries)) == len(en
 with ZipFile(Path('out') / filename(device)) as apk:
     assert apk.testzip() is None
     assert json.loads(apk.read("assets/device.json")) == device
-    assert {name for name in apk.namelist() if name.endswith((".yaml", ".yml"))} == {"assets/deepseek.yaml"}
+    assert not any(name.endswith((".yaml", ".yml")) for name in apk.namelist())
     for name in apk.namelist():
         if name.endswith(("libgojni.so","classes.dex")):
             data = apk.read(name)
             for removed in (b"api.minimax.cn", b"minimax-t2a", b"deepseek-minimax.yaml", "MiniMax 朗读".encode(), "MiniMax 密钥".encode()):
                 assert removed not in data, (name, removed)
-    for profile in ("deepseek.yaml",):
-        assert apk.read("assets/" + profile) == (Path("config") / profile).read_bytes()
-        assert b"provider: mock" not in apk.read("assets/" + profile)
+    profile = apk.read("assets/deepseek.json")
+    assert profile == Path("out/deepseek.json").read_bytes()
+    assert all(json.loads(profile)[service]["Provider"] == "deepseek" for service in ("Chat", "ASR", "TTS"))
+    assert b"deepseek.json" in apk.read("classes.dex")
     files = set(apk.namelist())
     courses = {p for p in files if p.startswith("assets/courses/") and not p.endswith("/")}
     assert courses == {"assets/courses/"+p.name for p in Path("courses/starter").glob("*.tsv")}
@@ -94,7 +95,10 @@ with ZipFile(Path('out') / filename(device)) as apk:
         native = apk.read(f"lib/{abi}/libbudwake.so")
         assert native.count(weights) == 1
         assert b"libten_vad.so" in native
-        assert b"charmbracelet/openai-go" not in apk.read(f"lib/{abi}/libgojni.so")
+        go = apk.read(f"lib/{abi}/libgojni.so")
+        for pkg in (b"charmbracelet/openai-go", b"github.com/goccy/go-yaml", b"gopkg.in/yaml", b"encoding/xml.Unmarshal"):
+            assert pkg not in go, (abi, pkg)
+        assert b"sqlite3_open_v2" in go and b"crypto/tls" in go
         for method in ("create", "score", "release"):
             assert ("Java_net_appsvc_bud_voice_NativeWake_" + method).encode() in native
             assert ("Java_net_appsvc_bud_voice_NativeVad_" + method).encode() in native
@@ -106,7 +110,7 @@ with ZipFile(Path('out') / filename(device)) as apk:
         assert text.encode() in apk.read("classes.dex")
     assert {f for f in files if f.startswith("assets/")} == {
         *courses, *voice, "assets/orb.png",
-        "assets/device.json", "assets/deepseek.yaml", "assets/LICENSE-TEN",
+        "assets/device.json", "assets/deepseek.json", "assets/LICENSE-TEN",
         "assets/LICENSE-FunASR", "assets/LICENSE-Model"}
     assert not any(f.endswith((".jks", ".keystore", ".pem", ".key")) for f in files)
     if device["id"]=="d10":
