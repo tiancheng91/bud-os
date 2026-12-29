@@ -143,7 +143,7 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/bud-os/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
 
-旧 D10 正式版用户先升级到 1.1.7，之后自动使用新目录。旧测试版用户可先切到正式渠道完成迁移。
+仍使用旧更新地址的 D10，在原来的正式或测试渠道检查更新，都能直接安装 1.1.12 正式版。安装后再次检查更新就会使用新目录。想继续使用测试版，请确认已选「测试版」，等版本号高于 54 的测试包发布后再更新。
 
 两个渠道共用包名和签名，能否覆盖安装取决于内部版本号 `versionCode`。例如正式版 1.1.6 为 44，测试版 1.1.6-test.41 为 43，已装正式版要等测试版超过 44 才能通过更新切过去。可查看[正式版清单](https://cdn.appsvc.net/apk/bud-os/release_d10.json)和[测试版清单](https://cdn.appsvc.net/apk/bud-os/test_d10.json)中的版本、更新说明及 SHA-256。
 
@@ -162,7 +162,7 @@ curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh 
 
 ## 设计与开发
 
-本页介绍芽芽 1.1.7。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
+本页介绍芽芽 1.1.12。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
 
 - [版本记录](https://github.com/tiancheng91/bud-os/blob/v1.x/CHANGELOG.md) · [设备实测与排障](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/d10-setup.md) · [Android ADB 使用说明](https://developer.android.com/tools/adb)
 - [设计文档与界面原型](https://github.com/tiancheng91/bud-os/tree/v1.x/docs/design) · [分龄亲子活动](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/family-play.md) · [学习设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/learning.md)
