@@ -2,7 +2,15 @@ import net.appsvc.bud.D10Screens
 import net.appsvc.bud.sleepMinutes
 import net.appsvc.bud.playback.Clock
 
+import net.appsvc.bud.lowUnplugged
+
 fun main() {
+    check(lowUnplugged(10,100,0) && lowUnplugged(0,100,0))
+    check(!lowUnplugged(11,100,0) && !lowUnplugged(5,100,1))
+    check(!lowUnplugged(-1,100,0) && !lowUnplugged(0,0,0))
+    check(sleepMinutes(null,false,true) == 2)
+    check(sleepMinutes(null,true,true) == 15)
+    check(sleepMinutes(1,false,true) == 1 && sleepMinutes(30,false,true) == 30)
     check(sleepMinutes(null,false) == 5 && sleepMinutes(null,true) == 15)
     for (minutes in listOf(1,5,10,15,30,120)) {
         for (playing in listOf(false,true)) check(sleepMinutes(minutes,playing) == minutes)

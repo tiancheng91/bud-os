@@ -36,5 +36,12 @@ internal class QuietTimer {
 }
 
 /** An explicit duration always wins. Automatic playback includes gaps between tracks. */
-internal fun sleepMinutes(selected: Int?, playback: Boolean): Int =
-    selected?.coerceIn(1, 120) ?: if (playback) 15 else 5
+internal fun sleepMinutes(selected: Int?, playback: Boolean, lowBattery: Boolean = false): Int =
+    selected?.coerceIn(1, 120) ?: when {
+        playback -> 15
+        lowBattery -> 2
+        else -> 5
+    }
+
+internal fun lowUnplugged(level: Int, scale: Int, plugged: Int): Boolean =
+    plugged == 0 && scale > 0 && level in 0..(scale / 10)

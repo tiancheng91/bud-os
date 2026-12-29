@@ -1,0 +1,89 @@
+diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
+index 3c87b5c..5bed08e 100644
+--- a/android/src/net/appsvc/bud/Home.kt
++++ b/android/src/net/appsvc/bud/Home.kt
+@@ -100,2 +100,12 @@ class Home : Activity(), ServiceConnection {
+     private val quietTimer = QuietTimer()
++    private val restDim = Runnable {
++        if (visible && panel == null && lastScreen == "rest" && service?.restricted == true)
++            brightness(.06f)
++    }
++    private fun restInteraction() {
++        h.removeCallbacks(restDim)
++        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
++        if (service?.prefs?.getBoolean("rest.dim", true) == true)
++            h.postDelayed(restDim, 10_000L)
++    }
+     private val finishQuiet = Runnable { draw() }
+@@ -337,3 +347,3 @@ class Home : Activity(), ServiceConnection {
+                     revealed=true
+-                    clearDim()
++                    if (lastScreen != "rest" || service?.restricted != true) clearDim()
+                 }
+@@ -359,2 +369,3 @@ class Home : Activity(), ServiceConnection {
+         super.onResume()
++        if (panel == null && service?.restricted == true) restInteraction()
+         BootTrace.mark("04  onResume")
+@@ -479,2 +490,3 @@ class Home : Activity(), ServiceConnection {
+         super.onUserInteraction()
++        if (panel == null && service?.restricted == true) restInteraction()
+         panel?.touch()
+@@ -508,2 +520,3 @@ class Home : Activity(), ServiceConnection {
+     private fun clearDim(){
++        h.removeCallbacks(restDim)
+         h.removeCallbacks(finishQuiet)
+@@ -534,2 +547,3 @@ class Home : Activity(), ServiceConnection {
+         h.removeCallbacks(doze)
++        clearDim()
+         stopPage()
+@@ -720,2 +734,7 @@ class Home : Activity(), ServiceConnection {
+         val mode = timedScreen(requested, voice)
++        if (mode == "rest" && lastScreen != "rest") restInteraction()
++        if (mode != "rest" && lastScreen == "rest") {
++            h.removeCallbacks(restDim)
++            if (mode != "quiet" && mode != "dark") brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
++        }
+         barsOnBlack(mode=="quiet" || mode=="dark")
+diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
+index d7803b5..eeb8a90 100644
+--- a/android/src/net/appsvc/bud/Session.kt
++++ b/android/src/net/appsvc/bud/Session.kt
+@@ -124,7 +124,9 @@ class Session: Service() {
+     val autoSleep get() = !prefs.contains("idleMinutes")
++    private var lowBattery = false
+     val idleMinutes get() = sleepMinutes(
+         if (autoSleep) null else prefs.getInt("idleMinutes", 15),
+-        playing || autoPlay || story != null || cloudStory || learning != null || snapshot.pending(version)
++        playing || autoPlay || story != null || cloudStory || learning != null || snapshot.pending(version),
++        lowBattery
+     )
+-    val sleepLabel get() = if (autoSleep) "待机 5 分钟 · 播放 15 分钟" else "空闲 $idleMinutes 分钟"
++    val sleepLabel get() = if (autoSleep && lowBattery) "低电量待机 2 分钟 · 播放 15 分钟" else if (autoSleep) "待机 5 分钟 · 播放 15 分钟" else "空闲 $idleMinutes 分钟"
+     fun restoreAutoSleep() {
+@@ -220,2 +222,9 @@ class Session: Service() {
+         override fun onReceive(context:Context,intent:Intent) {
++            if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
++                val low = lowUnplugged(intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
++                    intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
++                    intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1))
++                if (lowBattery == low) return
++                lowBattery = low
++            }
+             if(intent.action==Intent.ACTION_SCREEN_OFF){
+@@ -314,2 +323,3 @@ class Session: Service() {
+         registerReceiver(screen,IntentFilter(Intent.ACTION_SCREEN_OFF).apply{
++            addAction(Intent.ACTION_BATTERY_CHANGED)
+             addAction(Intent.ACTION_POWER_CONNECTED)
+diff --git a/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt b/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt
+index 3157c36..f46a62b 100644
+--- a/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/AccessSettings.kt
+@@ -56,2 +56,8 @@ internal class AccessSettings(home: Home, private val s: Session, private val pa
+                 note(AccessSchedule.wifiNote(home, prefs))
++                val dim = prefs.getBoolean("rest.dim", true)
++                item(R.drawable.u_moon, "休息时降低亮度", checked = dim) {
++                    set("rest.dim", !dim)
++                    update()
++                }
++                note("休息页无操作 10 秒后调暗，触摸或进入家长中心恢复。只影响芽芽窗口。")
+             }
