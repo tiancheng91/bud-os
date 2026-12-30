@@ -310,8 +310,8 @@ index f85e503..61d539a 100644
 +++ b/android/src/net/appsvc/bud/ui/child/PlayerPage.kt
 @@ -43,3 +43,4 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
          if(animateHeart)heart.pop()
--        val title=if(session.playing)"正在播放" else "已暂停"
-+        val title=(if(session.playing)"正在播放" else "已暂停") +
+-        val title=when { session.loadingTrack -> "正在加载"; session.playing -> "正在播放"; else -> "已暂停" }
++        val title=(when { session.loadingTrack -> "正在加载"; session.playing -> "正在播放"; else -> "已暂停" }) +
 +            (session.warningPercent?.let { " · 低电量 $it%" } ?: "")
          put(header(title,home::back,heart,night,wakeStatus(dark=true)),MATCH_PARENT,viewport.header)
 @@ -59,3 +60,3 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {

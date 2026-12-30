@@ -18,7 +18,7 @@ import android.widget.*
 internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildViews(home,s,viewport) {
     private val baby = s.prefs.getBoolean("baby",true)
     private val song = s.selected
-    private val primary = if(s.playing) R.drawable.u_pause else R.drawable.u_play
+    private val primary = if(s.canPauseTrack) R.drawable.u_pause else R.drawable.u_play
     private val heroHeight = viewport.heroHeight
     private val lowerHeight = if(wide) viewport.height-viewport.header else viewport.height-heroHeight
 
@@ -179,6 +179,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
         session.asleep->"已休眠"
         session.status.isNotBlank()->session.status
         song==null->"请家人先添加本地音频"
+        session.loadingTrack->"正在加载"
         session.playing->"正在播放 · "+song.album.ifBlank{categories[song.category]}
         session.position>0->"上次听到 "+time(session.position)
         else->song.album.ifBlank{categories[song.category]}
@@ -188,7 +189,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
     }
     private fun primaryAction() {
         if(song==null)home.parents() else {
-            val paused = session.playing
+            val paused = session.canPauseTrack
             session.toggle()
             if(!paused && !session.asleep)home.player()
         }
@@ -211,7 +212,7 @@ internal class LauncherPage(home: Home, s: Session, viewport: Viewport):ChildVie
                 if(song==null)home.parents() else home.player()
             }
         },1.25f)
-        val title=when{song==null->"家长添加";session.playing->"暂停";else->"继续听"}
+        val title=when{song==null->"家长添加";session.canPauseTrack->"暂停";else->"继续听"}
         val play=chip(if(song==null)R.drawable.u_lock else primary,title,cream,ink,
             if(small)18 else 21,"#ffdc73",::primaryAction)
         put(play,dp(if(small)174 else 210),minOf(dp(72),maxOf(touch,(lowerHeight*.26f).toInt())))

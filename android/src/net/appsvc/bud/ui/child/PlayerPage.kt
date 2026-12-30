@@ -35,13 +35,13 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
         }
     }
     fun stop() { seek.removeCallbacks(update) }
-    fun build(animateCover:Boolean,animateHeart:Boolean):View = line().apply {
+    fun build(animateHeart:Boolean):View = line().apply {
         background=wash("#353566","#1b1c39")
         val saved=song?.favorite==true
         val heart=circle(if(saved)R.drawable.u_liked else R.drawable.u_heart,
             if(saved)"取消收藏" else "收藏",if(saved)"#ff998b" else night,null,touch){session.toggleFavorite()}
         if(animateHeart)heart.pop()
-        val title=if(session.playing)"正在播放" else "已暂停"
+        val title=when { session.loadingTrack -> "正在加载"; session.playing -> "正在播放"; else -> "已暂停" }
         put(header(title,home::back,heart,night,wakeStatus(dark=true)),MATCH_PARENT,viewport.header)
         val area=viewport.height-viewport.header
         val side=when{
@@ -55,7 +55,6 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
                     override fun getOutline(view:View,outline:Outline) {outline.setOval(0,0,view.width,view.height)}
                 }
                 clipToOutline=true
-                if(animateCover && motion){ alpha=.5f;animate().alpha(1f).setDuration(160).start() }
             },side,side)
             layer(BudView(home,motion).apply {
                 if(session.playing)display(BudMotion.Mood.MUSIC)
@@ -129,8 +128,8 @@ internal class PlayerPage(home:Home,s:Session,v:Viewport):ChildViews(home,s,v) {
             control(if(session.repeatOne)R.drawable.u_one else R.drawable.u_repeat,
                 if(session.repeatOne)"关闭单曲循环" else "单曲循环",if(session.repeatOne)yellow else night){session.toggleRepeat()}
             control(R.drawable.u_prev,"上一首"){session.skip(-1)}
-            put(circle(if(session.playing)R.drawable.u_pause else R.drawable.u_play,
-                if(session.playing)"暂停" else "播放","#242345",yellow,big){session.toggle()},big,big)
+            put(circle(if(session.canPauseTrack)R.drawable.u_pause else R.drawable.u_play,
+                if(session.canPauseTrack)"暂停" else "播放","#242345",yellow,big){session.toggle()},big,big)
             control(R.drawable.u_next,"下一首"){session.skip(1)}
             control(R.drawable.u_list,"播放列表"){home.library(5)}
         },MATCH_PARENT,big+dp(if(tight)6 else 22))

@@ -133,7 +133,7 @@ internal open class ParentViews(protected val home: Home) {
 
     protected fun LinearLayout.item(
         id: Int, title: String, value: String = "", checked: Boolean? = null,
-        enabled: Boolean = true, select: () -> Unit
+        enabled: Boolean = true, readBack: (() -> Boolean)? = null, select: () -> Unit
     ) {
         if (childCount > 0) put(View(home).apply { setBackgroundColor(0xffedf1ed.toInt()) }, h = 1)
         put(line(true).apply {
@@ -173,8 +173,16 @@ internal open class ParentViews(protected val home: Home) {
                     thumbTintList = ColorStateList(states, intArrayOf(green, 0xfffafcfb.toInt()))
                 }
                 put(toggle, WRAP_CONTENT)
-                contentDescription = listOf(title, value, if (checked) "已开启" else "已关闭")
-                    .filter { it.isNotBlank() }.joinToString("，")
+                fun sync(on: Boolean) {
+                    toggle.isChecked = on
+                    contentDescription = listOf(title, value, if (on) "已开启" else "已关闭")
+                        .filter { it.isNotBlank() }.joinToString("，")
+                }
+                sync(checked)
+                if (enabled && readBack != null) {
+                    click { select(); sync(readBack()) }
+                    return@apply
+                }
             } else {
                 if (!stack && value.isNotEmpty()) put(label(value, font - 2, muted), WRAP_CONTENT)
                 put(icon(R.drawable.u_right, 0xff82958d.toInt()), dp(20), dp(20))

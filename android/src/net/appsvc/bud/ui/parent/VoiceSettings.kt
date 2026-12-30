@@ -44,9 +44,8 @@ internal class VoiceSettings(
         home.window.addFlags(FLAG_SECURE)
         val log = s.conversations
         card {
-            item(R.drawable.u_book, "保存对话文字", checked = log.enabled) {
+            item(R.drawable.u_book, "保存对话文字", checked = log.enabled, readBack = { log.enabled }) {
                 log.enable(!log.enabled)
-                panel.refreshSettings()
             }
         }
         note("本机加密保留近 30 天的提问、最终回答或操作结果。无录音、提示词或模型上下文。关闭后停止新增，旧记录仍按期清理。")
@@ -132,12 +131,12 @@ internal class VoiceSettings(
                 panel.show(Page.REPLIES)
             }
             val online = flag(VoiceProfile.ONLINE)
-            item(R.drawable.u_mic, "允许在线对话", checked = online) {
-                if (!online && !saved) toast("请先保存 DeepSeek 密钥")
+            item(R.drawable.u_mic, "允许在线对话", checked = online, readBack = { flag(VoiceProfile.ONLINE) }) {
+                val current = flag(VoiceProfile.ONLINE)
+                if (!current && !saved) toast("请先保存 DeepSeek 密钥")
                 else {
-                    set(VoiceProfile.ONLINE, !online)
+                    set(VoiceProfile.ONLINE, !current)
                     s.resetVoice()
-                    panel.refreshSettings()
                 }
             }
             note("需先保存密钥。开启后，有效语音会发给 DeepSeek 识别、回答和朗读，可能产生费用。")

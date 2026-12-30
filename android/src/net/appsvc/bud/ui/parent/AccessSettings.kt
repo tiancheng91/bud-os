@@ -61,14 +61,14 @@ internal class AccessSettings(home: Home, private val s: Session, private val pa
         card {
             listOf("儿歌", "音乐", "故事", "陪我学", "云故事").forEachIndexed { index, title ->
                 val on = s.access.allows(index)
-                item(if (index < 2) R.drawable.u_music else R.drawable.u_book, title, checked = on) {
-                    if (index == 4 && !on && ParentKey(home).fingerprint == null) {
+                item(if (index < 2) R.drawable.u_music else R.drawable.u_book, title, checked = on, readBack = { s.access.allows(index) }) {
+                    val current = s.access.allows(index)
+                    if (index == 4 && !current && ParentKey(home).fingerprint == null) {
                         toast("请先在 AI 语音与对话中保存 DeepSeek 密钥")
                         return@item
                     }
-                    set("media.$index", !on)
+                    set("media.$index", !current)
                     s.mediaChanged()
-                    panel.refreshSettings()
                 }
             }
             note("关闭后立即停止该类内容，并从曲库、收藏和语音点播中隐藏。文件和收藏记录会保留。")

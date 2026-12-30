@@ -172,6 +172,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun show(dest: Page) {
         if (!authorized || closed) return
+        val refreshing = dest == page && scroll != null
         if (dest == Page.HISTORY && page != Page.HISTORY) historyOrigin = page
         if (dest == Page.USAGE && page != Page.HISTORY) usageDate = null
         if (dest == Page.BIRTHDAY && page != Page.BIRTHDAY) birthdayOrigin = page
@@ -250,8 +251,14 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         root.addView(panel, FrameLayout.LayoutParams(minOf(dp(620), viewport.width),
             MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
         val y = positions[dest] ?: 0
-        if (y > 0) scroller.post { scroller.scrollTo(0, y) }
-        if (!reducedMotion) {
+        if (y > 0) scroller.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int,
+                oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+                v.removeOnLayoutChangeListener(this)
+                scroller.scrollTo(0, y)
+            }
+        })
+        if (!refreshing && !reducedMotion) {
             panel.alpha = .7f
             panel.animate().alpha(1f).setDuration(125).start()
         }
@@ -280,12 +287,11 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             animationSwitch()
             item(R.drawable.u_moon, "唤醒与休眠", sleepSummary) { show(Page.POWER) }
             item(R.drawable.u_headphones, "播放音量", "系统媒体") { show(Page.VOLUME) }
-            item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction")) {
+            item(R.drawable.u_book, "故事后提问", checked = flag("storyInteraction"), readBack = { flag("storyInteraction") }) {
                 val on = !flag("storyInteraction")
                 set("storyInteraction", on)
                 if (!on) s.continueStory()
                 else toast("故事结束后等待 10 秒，无回应自动跳过")
-                show(page)
             }
             item(R.drawable.u_sparkles, "启蒙与成长", "陪我学、成长记录") { show(Page.LEARNING) }
             item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
@@ -412,9 +418,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     fun LinearLayout.animationSwitch() {
         val enabled = prefs.getBoolean("quietScreen", true)
-        item(R.drawable.u_moon, "息屏动画", checked = enabled) {
-            set("quietScreen", !enabled)
-            refreshSettings()
+        item(R.drawable.u_moon, "息屏动画", checked = enabled, readBack = { prefs.getBoolean("quietScreen", true) }) {
+            set("quietScreen", !prefs.getBoolean("quietScreen", true))
         }
     }
 
@@ -425,9 +430,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         if (s.device.id != "d10") return
         val enabled = flag(KwsTrial.KEY)
         card {
-            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled) {
-                set(KwsTrial.KEY, !enabled)
-                refreshSettings()
+            item(R.drawable.u_mic, "KWS 静音门控", checked = enabled, readBack = { flag(KwsTrial.KEY) }) {
+                set(KwsTrial.KEY, !flag(KwsTrial.KEY))
             }
             note("仅在待机时生效。安静 1.5 秒后暂停唤醒词推理，听到声音时补入最多 0.6 秒音频。麦克风仍开着，轻声或远处呼唤可能漏听。")
         }
@@ -504,9 +508,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         card {
             val eco = prefs.getString("powerMode", "normal") == "eco"
             item(R.drawable.u_sun, "减少动效", if (eco) "节能模式" else "",
-                checked = eco || flag("reduceMotion"), enabled = !eco) {
+                checked = eco || flag("reduceMotion"), enabled = !eco, readBack = { flag("reduceMotion") }) {
                 set("reduceMotion", !flag("reduceMotion"))
-                show(page)
             }
         }
     }
@@ -519,10 +522,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         }
         note("使用统计（可选）")
         card {
-            val enabled = s.metrics.enabled
-            item(R.drawable.u_book, "向芽芽分享使用统计", checked = enabled) {
-                s.metrics.consent(!enabled)
-                refreshSettings()
+            item(R.drawable.u_book, "分享基础使用统计，用于产品改进。",
+                checked = s.metrics.enabled, readBack = { s.metrics.enabled }) {
+                s.metrics.consent(!s.metrics.enabled)
             }
         }
         note("开启即同意通过 Cloudflare 向 Google Analytics 发送随机安装标识、机型、系统与应用版本、功能计数、使用分钟数、曲库数量区间、AI 和默认桌面启用状态。网络服务会接收 IP。不会上传录音、问答或歌名。离线最多暂存 72 小时，关闭后清除标识及待报数据，不影响本机统计。")

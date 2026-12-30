@@ -594,7 +594,7 @@ class Home : Activity(), ServiceConnection {
             Page.LIBRARY.name->LibraryPage(this,s,
                 {if(fromQueue)player() else goHome()},::parents,::player).also{catalog=it}.open(category)
             Page.PLAYER.name->PlayerPage(this,s,v).also{playback=it}.build(
-                old?.uri!=song?.uri, old?.uri==song?.uri && old?.favorite!=song?.favorite)
+                old?.uri==song?.uri && old?.favorite!=song?.favorite)
             else->LauncherPage(this,s,v).build()
         }
         lastSong=song
@@ -612,9 +612,9 @@ class Home : Activity(), ServiceConnection {
         if(animate){
             oldView.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             oldView.findViewWithTag<BudView>(BudView.TAG)?.tag=null
-            oldView.animate().alpha(0f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
+            oldView.alpha=1f
             view.alpha=.16f
-            view.animate().alpha(1f).setDuration(200L).start()
+            view.animate().alpha(1f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
         }
         // Fire once after preparation. A progress, volume or favorite redraw is not a new song.
         val now=SystemClock.uptimeMillis()

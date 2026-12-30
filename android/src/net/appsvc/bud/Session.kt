@@ -248,6 +248,8 @@ class Session: Service() {
     internal var onVoiceWake:(()->Unit)?=null
     @Volatile var songs=listOf<Song>();private set
     var selected:Song?=null;private set
+    internal val loadingTrack get() = player != null && autoPlay && !ready
+    internal val canPauseTrack get() = playing || loadingTrack
     var playing=false
         private set(value) {
             if (field != value) { field = value; updateTime() }
@@ -572,6 +574,7 @@ class Session: Service() {
         discardInterrupted()
         cancelStory()
         version++;snapshot.discard()
+        val switching = selected != null
         save();releasePlayer()
         if(remaining<=0){status="没有可播放的文件";promote();sync();return}
         recommending=radio
@@ -626,7 +629,11 @@ class Session: Service() {
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
             p.setDataSource(this,Uri.parse(item.uri));p.prepareAsync()
         }.onFailure{failed()}
-        refresh?.invoke()
+        // Fast track changes render once via sync(). Only show loading for slow storage.
+        if (!switching) refresh?.invoke()
+        else h.postDelayed({
+            if (!disposed && player === p && loadingTrack) refresh?.invoke()
+        }, 150L)
     }
     fun resume(){
         if(restricted || selected?.let { !access.allows(it.category) } == true)return

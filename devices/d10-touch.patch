@@ -507,12 +507,11 @@ diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Hom
          if(animate){
              oldView.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
              oldView.findViewWithTag<BudView>(BudView.TAG)?.tag=null
--            oldView.animate().alpha(0f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
+             oldView.alpha=1f
 -            view.alpha=.16f
--            view.animate().alpha(1f).setDuration(200L).start()
-+            oldView.animate().alpha(0f).setDuration(if (fadingToIdle) 440L else 200L).withEndAction{root.removeView(oldView)}.start()
+-            view.animate().alpha(1f).setDuration(200L).withEndAction{root.removeView(oldView)}.start()
 +            view.alpha=if (fadingToIdle) 0f else .16f
-+            view.animate().alpha(1f).setDuration(if (fadingToIdle) 480L else 200L).start()
++            view.animate().alpha(1f).setDuration(if (fadingToIdle) 480L else 200L).withEndAction{root.removeView(oldView)}.start()
          }
          // Fire once after preparation. A progress, volume or favorite redraw is not a new song.
 @@ -631,5 +831,20 @@

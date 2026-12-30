@@ -48,9 +48,8 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
                 note(stage.weights.entries.joinToString(" · "){ "${FamilyPlay.labels[it.key]} ${it.value*10}%" })
                 if(stage.start>=24) {
                     val key=LearningPrefs.skillKey("english")
-                    item(R.drawable.u_sparkles,"图卡和积木英语",checked=flag(key)) {
+                    item(R.drawable.u_sparkles,"图卡和积木英语",checked=flag(key), readBack = { flag(key) }) {
                         set(key,!flag(key))
-                        panel.refreshSettings()
                     }
                 }
             }
@@ -72,9 +71,8 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
             }
         }
         card {
-            item(R.drawable.u_heart, "记录陪伴内容", checked = flag(LearningPrefs.MEMORY)) {
+            item(R.drawable.u_heart, "记录陪伴内容", checked = flag(LearningPrefs.MEMORY), readBack = { flag(LearningPrefs.MEMORY) }) {
                 set(LearningPrefs.MEMORY, !flag(LearningPrefs.MEMORY))
-                panel.refreshSettings()
             }
             note("仅在本机保留近 30 天播完或共读的内容，帮助安排复习。关闭后停止记录和使用，旧记录可清空。")
             item(R.drawable.u_book, "成长记录", "最近学了什么") { panel.show(Page.GROWTH) }
@@ -83,29 +81,26 @@ internal class LearningSettings(home: Home, private val s: Session, private val 
         card {
             if (!family) {
             val ai = flag(LearningPrefs.AI)
-            item(R.drawable.u_sparkles, "AI 编排陪伴", checked = ai) {
-                if (!ai && ParentKey(home).fingerprint == null)
+            item(R.drawable.u_sparkles, "AI 编排陪伴", checked = ai, readBack = { flag(LearningPrefs.AI) }) {
+                if (!flag(LearningPrefs.AI) && ParentKey(home).fingerprint == null)
                     toast("请到「AI 语音与对话」先保存 DeepSeek 密钥")
                 else {
-                    set(LearningPrefs.AI, !ai)
-                    panel.refreshSettings()
+                    set(LearningPrefs.AI, !flag(LearningPrefs.AI))
                 }
             }
             note("点「陪我学」时请 DeepSeek 按年龄段、时长和候选内容安排一次，可能收费。断网时本机安排。")
             }
             val local = LearningPrefs.local(prefs)
-            item(R.drawable.u_speaking, "离线课程朗读", checked = local) {
-                set(LearningPrefs.LOCAL, !local)
-                panel.refreshSettings()
+            item(R.drawable.u_speaking, "离线课程朗读", checked = local, readBack = { LearningPrefs.local(prefs) }) {
+                set(LearningPrefs.LOCAL, !LearningPrefs.local(prefs))
             }
             note("首次朗读需联网下载约 3.7 MB，之后可离线播放。语音包独立于学习语音缓存。")
             val voice = flag(LearningPrefs.VOICE)
-            item(R.drawable.u_speaking, "允许联网补充朗读", checked = voice) {
-                if (!voice && ParentKey(home).fingerprint == null)
+            item(R.drawable.u_speaking, "允许联网补充朗读", checked = voice, readBack = { flag(LearningPrefs.VOICE) }) {
+                if (!flag(LearningPrefs.VOICE) && ParentKey(home).fingerprint == null)
                     toast("请到「AI 语音与对话」先保存 DeepSeek 密钥")
                 else {
-                    set(LearningPrefs.VOICE, !voice)
-                    panel.refreshSettings()
+                    set(LearningPrefs.VOICE, !flag(LearningPrefs.VOICE))
                 }
             }
             note("未使用离线语音时，可使用缓存或将短句交给 DeepSeek 朗读，可能收费。关闭两种朗读即可亲子共读。")

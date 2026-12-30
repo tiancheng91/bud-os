@@ -211,7 +211,7 @@ internal class LibraryPage(
     fun refresh() {
         if (worker.isShutdown) return
         val selected = s.selected
-        val playing = s.playing
+        val playing = s.canPauseTrack
         val search = searchField != null
         val snapshot = if (!search && category == 5) s.currentQueue else s.songs
         val dataChanged = snapshot !== source
@@ -422,7 +422,7 @@ internal class LibraryPage(
             label.addView(text(song.label().ifBlank { names[song.category] }, 12, "#c5dcd2", false))
             footer.addView(label, flex())
         }
-        val toggle = button(if (s.playing) R.drawable.u_pause else R.drawable.u_play,
+        val toggle = button(if (s.canPauseTrack) R.drawable.u_pause else R.drawable.u_play,
             "播放或暂停") { s.toggle() }
         toggle.background = box("#ffda72", 30)
         footer.addView(toggle, square, square)

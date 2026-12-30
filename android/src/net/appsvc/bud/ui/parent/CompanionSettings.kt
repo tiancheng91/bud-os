@@ -17,11 +17,12 @@ internal class CompanionSettings(home: Home, private val s: Session, private val
 
     private fun LinearLayout.toggle(skill: Skill, icon: Int) {
         val on = skill.enabled(prefs)
-        item(icon, skill.title, checked = on) {
-            prefs.edit().putBoolean(skill.key,!on).apply()
-            if (on && skill == Skill.REMINDER) Reminders.cancel(app,null) {}
+        item(icon, skill.title, checked = on, readBack = { skill.enabled(prefs) }) {
+            val current = skill.enabled(prefs)
+            prefs.edit().putBoolean(skill.key,!current).apply()
+            if (current && skill == Skill.REMINDER) Reminders.cancel(app,null) {}
             s.resetVoice()
-            reload()
+            if (skill == Skill.REMINDER) reload()
         }
     }
 
