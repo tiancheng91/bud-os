@@ -27,18 +27,14 @@
 
 **Windows 10 / 11（推荐双击安装）**
 
-1. 下载 [install.bat](https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.bat) 和 [install.ps1](https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.ps1)，放到同一文件夹。若浏览器显示代码，请右键链接另存为，保留原扩展名，不要加 `.txt`。
-2. 双击 **install.bat**。它会调用 Windows 自带的 PowerShell 运行同目录的脚本，结束后按任意键关闭。无需 Python、Git 或管理员权限。
-3. 也可以在该文件夹打开 CMD 或 PowerShell，运行 `.\install.bat`。若只下载了 PowerShell 脚本，运行下面的命令，仅本次进程使用该执行策略。
+只需下载 **[install.bat](https://cdn.appsvc.net/apk/bud-os/install.bat)** 并双击。请保留 `.bat` 扩展名。若之前用过双文件版，请重新下载一次此入口。
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-```
+每次运行都会从 CDN 下载最新的 [install.ps1](https://cdn.appsvc.net/apk/bud-os/install.ps1) 到临时目录，核对 SHA-256 后执行，结束后清理临时文件。无需另存 PowerShell 脚本。若下载或校验失败，请稍后重试。也可以在 CMD 或 PowerShell 中运行 `.\install.bat`。
 
 **macOS / Linux** 打开终端，复制下面一行运行。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh -o install.sh && bash install.sh
+curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash install.sh
 ```
 
 **各平台操作相同**。输入 **1** 选择创维 D10 / D10 Pro，输入 **2** 选择通用 Android。保持设备解锁，弹出「允许 USB 调试」时点允许。脚本优先复用本机 ADB，缺失时从 `dl.google.com` 下载 [Google 官方 Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，缓存到 Windows 的 `%LOCALAPPDATA%\BudOS` 或 macOS / Linux 的 `~/.cache/budos`。只下载所选机型的最新 CDN 安装包，核对大小和 SHA-256 后才安装。
