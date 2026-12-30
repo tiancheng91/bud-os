@@ -136,6 +136,8 @@ class Session: Service() {
         applyPowerPolicy()
     }
 
+    internal val metrics by lazy { BudMetrics(this) }
+    private var countedReply = Long.MIN_VALUE
     private val activeTime = ActiveTime()
     private val checkpointTime = Runnable { updateTime(true) }
     private fun updateTime(checkpoint: Boolean = false) {
@@ -144,11 +146,13 @@ class Session: Service() {
         val ongoing = !disposed && !asleep && !restricted && (playing || story != null || chat.isNotEmpty())
         val delay = activeTime.update(now(), System.currentTimeMillis(), ongoing, checkpoint) { at, ms ->
             UsageLog.get(this).activeTime(at, ms)
+            metrics.count("minutes", ms)
         }
         if (delay > 0) h.postDelayed(checkpointTime, delay)
     }
     internal fun childInput() {
         if (visible && !dark && !restricted && !asleep && !inParentPanel) {
+            metrics.interact()
             activeTime.browse(now())
             updateTime()
         }
@@ -278,6 +282,7 @@ class Session: Service() {
         if (device.id == "d10") {
             clearKwsTrials()
         }
+        metrics.start()
         conversations.startCleanup()
         Reminders.listener = { active ->
             if (active && (capturing || learning!=null)) endChat()
@@ -640,7 +645,7 @@ class Session: Service() {
         volume()
         player?.start();playing=true;lastSave=now()
         if(playStart.firstStart()){
-            selected?.let { UsageLog.get(this).started(it.category, it.uri) }
+            selected?.let { UsageLog.get(this).started(it.category, it.uri); metrics.track(it.category) }
             feedback(false)
         }
         promote();sync()
@@ -749,7 +754,7 @@ class Session: Service() {
                         ear?.reset()
                         return@postMic
                     }
-                    onVoiceWake?.invoke()
+                    run { metrics.wake(); onVoiceWake?.invoke() }
                     beginChat(false)
                     val current=turn
                     // Let the local loudspeaker tail decay after the player has paused.
@@ -878,7 +883,7 @@ class Session: Service() {
     internal fun onInterruptKeyword(id: Long) {
         if (!isCurrentTurn(id) || clock.expired(now())) return
         if (phase==Phase.NOTICE && !wakeSuppressed) {
-            onVoiceWake?.invoke()
+            run { metrics.wake(); onVoiceWake?.invoke() }
             Reminders.dismissPlayback()
             if (online) {
                 ++turn
@@ -971,7 +976,7 @@ class Session: Service() {
         Reminders.dismissPlayback()
         // Story permission alone never permits uploading a spoken command.
         if (!online) { endChat(); return }
-        if(keyword) onVoiceWake?.invoke()
+        if(keyword) run { metrics.wake(); onVoiceWake?.invoke() }
         val guard = keyword && (speaking || playing || learning?.singing==true)
         val previous=turn++
         val next=turn
@@ -1038,6 +1043,7 @@ class Session: Service() {
             return false
         }
         run.start(skill)
+        metrics.count("learn")
         schedule()
         refresh?.invoke()
         return true
@@ -1220,8 +1226,12 @@ class Session: Service() {
                 if(visible && !restricted && !inParentPanel) onHomeRequest?.invoke() else endChat()
                 return
             }
-            "story_line" -> if (cloudStory) chat = event.optString("payload")
+            "story_line" -> if (cloudStory) {
+                chat = event.optString("payload")
+                if (chat.isNotBlank() && countedReply != id) { countedReply = id; metrics.count("story") }
+            }
             "final" -> {
+                if (event.optString("payload").isNotBlank()) metrics.speech()
                 conversations.begin(id,event.optString("payload"))
                 clock.validSpeech(now())
                 schedule()
@@ -1234,7 +1244,13 @@ class Session: Service() {
                 return
             }
             "brief", "wake_reply" -> chat = event.optString("payload")
-            "text" -> chat = (if (chat == "回答中…") "" else chat) + event.optString("payload")
+            "text" -> {
+                if (event.optString("payload").isNotBlank() && countedReply != id) {
+                    countedReply = id
+                    metrics.count("chat")
+                }
+                chat = (if (chat == "回答中…") "" else chat) + event.optString("payload")
+            }
             "error" -> notice(when {
                 cloudStory -> "故事停下了，请家长检查网络和密钥"
                 event.optString("payload") == "timeout" -> "连接超时，请再试一次"
@@ -1304,7 +1320,7 @@ class Session: Service() {
         Reminders.listener = null
         unregisterReceiver(screen)
         disposed=true;refresh=null
-        sleep();media.release()
+        sleep();metrics.close();media.release()
         h.removeCallbacksAndMessages(null)
         io.execute{conversations.close();db.close()};io.shutdown();recorder.shutdown();narration.close();callback.close()
         super.onDestroy()

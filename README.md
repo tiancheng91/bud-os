@@ -187,3 +187,14 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 - [版本记录](https://github.com/tiancheng91/bud-os/blob/v1.x/CHANGELOG.md) · [设备实测与排障](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/d10-setup.md) · [Android ADB 使用说明](https://developer.android.com/tools/adb)
 - [设计文档与界面原型](https://github.com/tiancheng91/bud-os/tree/v1.x/docs/design) · [分龄亲子活动](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/family-play.md) · [学习设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/learning.md)
 - [本地构建与测试](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/development.md) · [系统架构](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/architecture.md) · [曲库](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/catalog.md) · [提示词设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/prompt-design.md) · [语音状态](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/voice-states.md)
+
+### 可选的使用统计
+
+D10 与通用版共用「家长中心 → 安全与系统 → 向芽芽分享使用统计」，默认关闭。本机「使用时长」独立运行。家长开启后，设备生成随机安装标识，经 Cloudflare 的 `cdn.appsvc.net/metrics/` 发送到 Google Analytics。设备会发送品牌、厂商、型号、Android 版本、应用版本、机型配置及渠道。网络服务也会收到连接 IP。不会发送硬件序列号、广告 ID、密钥、生日、音频、问答、歌名或文件路径。
+
+- 首次同意参与视为一次新增安装，升级、冷启动与每日实际交互分开计数。关闭再开启会生成新标识，因此安装数是估算值。
+- 每日首次交互附带默认桌面状态、在线对话是否已开启并配置密钥、可用音乐数量区间（0、1–49、50–499、500+）。
+- 按日和类型累计音乐、儿歌、故事、学习、在线回复、语音唤醒、唤醒后 15 秒内有效语音、实体语音键次数和使用分钟数。播放暂停续播不重复计算。唤醒后有效语音比例只能辅助判断效果。
+- 首次参与和每日活跃优先上报。其余计数按约 5 分钟合并，联网时按类型发送，不为上报唤醒休眠设备。离线数据超过 72 小时即不再发送，下次处理时清理。关闭会清除本机统计标识和待报队列，已经发送的数据不会被撤回。
+
+GA4 使用 `budos_` 前缀。筛选 `budos_active` 并按日期查看用户总数估算日活。功能次数和分钟数看「事件价值」合计，事件数仅表示收到的汇总条数。网页标题显示设备型号，页面路径区分版本和渠道。延迟上报可能计入接收日。

@@ -480,6 +480,7 @@ class Home : Activity(), ServiceConnection {
         if(panel!=null && action!="louder" && action!="quieter")return true
         if(action=="talk") {
             if(e.repeatCount!=0)return true
+            s.metrics.key()
             when (Screens.talk(s.asleep, revealed && !dimmed, s.prefs.getBoolean("quietScreen",true))) {
                 Talk.HOME -> returnToDesktop()
                 Talk.CHAT -> openChat()

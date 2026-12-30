@@ -517,6 +517,15 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             item(R.drawable.u_lock, "更改家长密码") { showPin(true) }
             item(R.drawable.u_home, "系统默认桌面") { external(Settings.ACTION_HOME_SETTINGS) }
         }
+        note("使用统计（可选）")
+        card {
+            val enabled = s.metrics.enabled
+            item(R.drawable.u_book, "向芽芽分享使用统计", checked = enabled) {
+                s.metrics.consent(!enabled)
+                refreshSettings()
+            }
+        }
+        note("开启即同意通过 Cloudflare 向 Google Analytics 发送随机安装标识、机型、系统与应用版本、功能计数、使用分钟数、曲库数量区间、AI 和默认桌面启用状态。网络服务会接收 IP。不会上传录音、问答或歌名。离线最多暂存 72 小时，关闭后清除标识及待报数据，不影响本机统计。")
         note("当前设备配置 · ${s.device.id}。家长密码仅保护芽芽内的管理功能。离开应用后自动上锁。")
         action("结束会话并休眠", true) {
             leave()

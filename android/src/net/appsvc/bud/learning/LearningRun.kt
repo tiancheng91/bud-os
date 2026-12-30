@@ -432,6 +432,7 @@ internal class LearningRun(
                     volume()
                     p.start()
                     net.appsvc.bud.voice.UsageLog.get(host).started(song.category, song.uri)
+                    host.metrics.track(song.category)
                     display("正在播放儿歌")
                     // Leave time for the spoken activities even with a long local compilation.
                     if (enabled.size > 1) schedule(75_000L)
