@@ -174,10 +174,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private val sharingLabel = "分享使用统计"
     private val sharingDetails = "开启即同意通过 Cloudflare 向 Google Analytics 发送随机安装标识、机型、系统与应用版本、功能计数、使用分钟数、曲库数量区间、AI 和默认桌面启用状态。网络服务会接收 IP。不会上传录音、问答或歌名。离线最多暂存 72 小时，关闭后清除标识及待报数据，不影响本机统计。"
 
-    private fun LinearLayout.sharingInfo() {
+    private fun LinearLayout.sharingInfo(share: CheckBox? = null) {
         val details = label(sharingDetails, font - 2, muted).apply { visibility = View.GONE }
-        val summary = "用于改进芽芽体验，不上传录音、问答或歌名。"
-        put(label(summary + "  详情 ▾", font - 2, green).apply {
+        val summary = if (share == null) "用于改进芽芽体验，不上传录音、问答或歌名。" else ""
+        val link = label(summary + "  详情 ▾", font - 2, green).apply {
             minHeight = dp(44)
             pad(5, 9)
             click {
@@ -185,6 +185,10 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 details.visibility = if (expand) View.VISIBLE else View.GONE
                 text = summary + if (expand) "  收起 ▴" else "  详情 ▾"
             }
+        }
+        if (share == null) put(link) else put(line(true).apply {
+            put(share, 0, WRAP_CONTENT, 1f)
+            put(link, WRAP_CONTENT)
         })
         put(details)
     }
@@ -193,7 +197,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         reset()
         touch()
         val share = CheckBox(home).apply {
-            text = sharingLabel
+            text = "允许分享设备和使用信息，改善体验"
             setTextColor(ink)
             textSize = 15f
             minHeight = dp(48)
@@ -220,8 +224,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             gap(10)
             put(label("家长密码已设置", font + 5, bold = true).apply { gravity = Gravity.CENTER })
             gap(16)
-            put(share)
-            sharingInfo()
+            sharingInfo(share)
             gap(12)
             put(finish)
         }
