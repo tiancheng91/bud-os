@@ -98,6 +98,8 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 首页默认显示「自己选」。点右上角的锁，**3.5 秒内再点一次**，也可以长按芽芽 3 秒。首次进入时自设 **4–8 位数字 PIN**，输入两遍，每次点右下角的对勾。这个 PIN 由家长自己设置，与上面的设备口令分开使用。
 
+设好密码后，分享基础使用统计的选项默认勾选。点「同意分享并完成」才会开启。取消勾选后点「完成」也能正常使用。
+
 如果第一次打开看到芽芽在睡觉，点画面上的「家长中心」。默认可用时间为 **07:00–20:00**，可在「可用时间与内容」调整。关闭某个内容类别后，孩子的页面会隐藏对应入口。
 
 ### 放入第一首儿歌
@@ -182,7 +184,7 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ## 设计与开发
 
-本页介绍芽芽 1.1.13。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
+本页介绍芽芽 1.1.14。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
 
 - [版本记录](https://github.com/tiancheng91/bud-os/blob/v1.x/CHANGELOG.md) · [设备实测与排障](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/d10-setup.md) · [Android ADB 使用说明](https://developer.android.com/tools/adb)
 - [设计文档与界面原型](https://github.com/tiancheng91/bud-os/tree/v1.x/docs/design) · [分龄亲子活动](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/family-play.md) · [学习设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/learning.md)
@@ -190,7 +192,7 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ### 可选的使用统计
 
-D10 与通用版共用「家长中心 → 安全与系统 → 向芽芽分享使用统计」，默认关闭。本机「使用时长」独立运行。家长开启后，设备生成随机安装标识，经 Cloudflare 的 `cdn.appsvc.net/metrics/` 发送到 Google Analytics。设备会发送品牌、厂商、型号、Android 版本、应用版本、机型配置及渠道。网络服务也会收到连接 IP。不会发送硬件序列号、广告 ID、密钥、生日、音频、问答、歌名或文件路径。
+D10 与通用版共用「家长中心 → 安全与系统 → 分享基础使用统计」。首次设密时返回或超时不会开启分享。本机「使用时长」独立运行。家长开启后，设备生成随机安装标识，经 Cloudflare 的 `cdn.appsvc.net/metrics/` 发送到 Google Analytics。设备会发送品牌、厂商、型号、Android 版本、应用版本、机型配置及渠道。网络服务也会收到连接 IP。不会发送硬件序列号、广告 ID、密钥、生日、音频、问答、歌名或文件路径。
 
 - 首次同意参与视为一次新增安装，升级、冷启动与每日实际交互分开计数。关闭再开启会生成新标识，因此安装数是估算值。
 - 每日首次交互附带默认桌面状态、在线对话是否已开启并配置密钥、可用音乐数量区间（0、1–49、50–499、500+）。

@@ -162,12 +162,68 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private fun showPin(change: Boolean) {
         if (closed || change && !authorized) return
         reset()
+        val firstSetup = !change && !prefs.contains("pin")
         val keypad = ParentPin(home, prefs, change, ::back) {
             authorized = true
-            show(if (change) Page.SYSTEM else Page.MAIN)
+            if (firstSetup) showSetupComplete() else show(if (change) Page.SYSTEM else Page.MAIN)
         }
         pin = keypad
         root.addView(keypad.view())
+    }
+
+    private val sharingLabel = "分享基础使用统计，帮助芽芽改进体验。"
+    private val sharingDetails = "开启即同意通过 Cloudflare 向 Google Analytics 发送随机安装标识、机型、系统与应用版本、功能计数、使用分钟数、曲库数量区间、AI 和默认桌面启用状态。网络服务会接收 IP。不会上传录音、问答或歌名。离线最多暂存 72 小时，关闭后清除标识及待报数据，不影响本机统计。"
+
+    private fun showSetupComplete() {
+        reset()
+        touch()
+        val share = CheckBox(home).apply {
+            text = sharingLabel
+            setTextColor(ink)
+            textSize = 15f
+            minHeight = dp(48)
+            isChecked = true
+        }
+        val finish = label("同意分享并完成", font, android.graphics.Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            background = shape(green, 24)
+            click {
+                if (!closed && authorized && isAttachedToWindow) {
+                    if (share.isChecked) s.metrics.consent(true)
+                    show(Page.MAIN)
+                }
+            }
+        }
+        share.setOnCheckedChangeListener { _, checked ->
+            finish.text = if (checked) "同意分享并完成" else "完成"
+        }
+        val content = line().apply {
+            gravity = Gravity.CENTER
+            pad(22, 12)
+            put(icon(R.drawable.art_bud, null), dp(64), dp(64))
+            gap(10)
+            put(label("家长密码已设置", font + 5, bold = true).apply { gravity = Gravity.CENTER })
+            gap(16)
+            put(share)
+            val details = label(sharingDetails, font - 2, muted).apply { visibility = View.GONE }
+            put(label("查看统计说明", font - 2, green).apply {
+                minHeight = dp(44)
+                click {
+                    val expand = details.visibility == View.GONE
+                    details.visibility = if (expand) View.VISIBLE else View.GONE
+                    text = if (expand) "收起统计说明" else "查看统计说明"
+                }
+            })
+            put(details)
+            gap(12)
+            put(finish)
+        }
+        root.addView(ScrollView(home).apply {
+            setBackgroundColor(0xfff6f8f2.toInt())
+            isFillViewport = true
+            addView(content, MATCH_PARENT, WRAP_CONTENT)
+        })
     }
 
     fun show(dest: Page) {
@@ -522,12 +578,12 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         }
         note("使用统计（可选）")
         card {
-            item(R.drawable.u_book, "分享基础使用统计，用于产品改进。",
+            item(R.drawable.u_book, sharingLabel,
                 checked = s.metrics.enabled, readBack = { s.metrics.enabled }) {
                 s.metrics.consent(!s.metrics.enabled)
             }
         }
-        note("开启即同意通过 Cloudflare 向 Google Analytics 发送随机安装标识、机型、系统与应用版本、功能计数、使用分钟数、曲库数量区间、AI 和默认桌面启用状态。网络服务会接收 IP。不会上传录音、问答或歌名。离线最多暂存 72 小时，关闭后清除标识及待报数据，不影响本机统计。")
+        note(sharingDetails)
         note("当前设备配置 · ${s.device.id}。家长密码仅保护芽芽内的管理功能。离开应用后自动上锁。")
         action("结束会话并休眠", true) {
             leave()
