@@ -545,7 +545,7 @@ diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/
 +    init { BootTrace.mark("10  Session 构造开始") }
      inner class Local: Binder() { val session get() = this@Session }
      private val h=Handler(Looper.getMainLooper())
-@@ -271,12 +272,22 @@
+@@ -271,13 +272,23 @@
          io.execute { runCatching { db.save(item,saved) } }
      }
 -    override fun onBind(intent:Intent)=Local()
@@ -567,6 +567,7 @@ diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/
              clearKwsTrials()
          }
 +        BootTrace.mark("14  历史清理")
+         metrics.start()
          conversations.startCleanup()
          Reminders.listener = { active ->
 @@ -286,6 +297,9 @@
