@@ -25,27 +25,42 @@
 
 用 **USB-A 转 Type-C 数据线** 连接电脑，只接一台目标设备。Mac 可用带 USB-A 口的扩展坞，部分 D10 用双头 USB-C 线无法连接。
 
-**macOS / Linux** 打开终端，复制下面一行运行。保持设备解锁，弹出「允许 USB 调试」时点允许。
+**Windows 10 / 11（推荐双击安装）**
+
+1. 下载 [install.bat](https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.bat) 和 [install.ps1](https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.ps1)，放到同一文件夹。若浏览器显示代码，请右键链接另存为，保留原扩展名，不要加 `.txt`。
+2. 双击 **install.bat**。它会调用 Windows 自带的 PowerShell 运行同目录的脚本，结束后按任意键关闭。无需 Python、Git 或管理员权限。
+3. 也可以在该文件夹打开 CMD 或 PowerShell，运行 `.\install.bat`。若只下载了 PowerShell 脚本，运行下面的命令，仅本次进程使用该执行策略。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+**macOS / Linux** 打开终端，复制下面一行运行。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh -o install.sh && bash install.sh
 ```
 
-输入 **1** 选择创维 D10 / D10 Pro，输入 **2** 选择通用 Android。脚本优先使用本机 ADB，缺少时从 `dl.google.com` 下载 [Google 官方 Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 到 `~/.cache/budos`。脚本只下载所选机型的最新 CDN 包，核对大小和 SHA-256 后才安装。通用版到此结束。
+**各平台操作相同**。输入 **1** 选择创维 D10 / D10 Pro，输入 **2** 选择通用 Android。保持设备解锁，弹出「允许 USB 调试」时点允许。脚本优先复用本机 ADB，缺失时从 `dl.google.com` 下载 [Google 官方 Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，缓存到 Windows 的 `%LOCALAPPDATA%\BudOS` 或 macOS / Linux 的 `~/.cache/budos`。只下载所选机型的最新 CDN 安装包，核对大小和 SHA-256 后才安装。
 
-**D10 / D10 Pro 首装引导**（[查看脚本](install.sh)）。所有可选操作默认否。只安装或更新芽芽时，在替换桌面提示处按回车即可跳过 KISS 和桌面卸载。以下步骤需按实际固件确认，D10 Pro 未经实机验证。
+通用版只安装正式版。已安装芽芽时使用覆盖升级，保留数据，安装失败不会自动卸载旧版。
 
-1. **备用桌面**。选择替换桌面后，脚本先安装并打开 [KISS 3.30.3](https://github.com/Neamar/KISS/releases/download/v3.30.3/KISS-v3.30.3.apk)。已装则复用。若下载失败，可先手动安装 KISS 再运行脚本。请先用 KISS 打开系统设置，确认能返回桌面。
-2. **替换原厂桌面**。备份后单独确认卸载主用户的 `com.jxw.launcher`，随后安装已校验的芽芽。若安装失败，按圆圈键选 KISS。芽芽正常打开后可设为默认桌面。若系统仍弹出选择框，选「芽芽 → 始终」。
-3. **清理预装应用**。先查看本机匹配的包名，再确认卸载。会删除应用数据，可能影响原厂课程和升级。仅在已启用并选中其他输入法时，才另行询问是否删除 OpenWnn。
-4. **关闭开机音乐**。单独确认后修改开机音开关，不调低媒体、铃声或系统音量。固件可能拒绝或忽略设置，请下次重启时验证。
+#### 创维 D10 / D10 Pro 专用引导
 
-操作结束后可以关闭 USB 调试。
+选择机型和检查环境后，按以下步骤操作。**大写字母代表回车默认选项**。`[Y/n]` 默认同意，`[y/N]` 默认跳过。所有卸载均需明确输入 `y`。不同批次固件可能有差异，D10 Pro 尚未实机验证。
+
+3. **安装 KISS 备用桌面（强烈推荐，默认是）**。可用它打开其他应用或系统设置，芽芽异常时也有操作入口。已有 KISS 会直接打开。请先确认能进入设置并返回 KISS。下载失败可手动安装 [KISS 3.30.3](https://github.com/Neamar/KISS/releases/download/v3.30.3/KISS-v3.30.3.apk) 后重试。
+4. **卸载原厂桌面（默认否）**。原厂桌面可能抢占主页。仅在 KISS 已打开且你确认可用后，才询问是否卸载主用户的 `com.jxw.launcher` 并删除其数据。若跳过 KISS 或验证失败，会保留原厂桌面并继续安装芽芽。
+5. **安装芽芽**。确认首页正常后，输入 `y` 继续，可将芽芽设为默认桌面。若仍出现桌面选择框，按圆圈键选「芽芽 → 始终」。若安装失败且原厂桌面已卸载，按圆圈键选择 KISS。
+6. **清理预装应用（默认否）**。先核对实际匹配的包名。卸载会删除应用数据，可能影响原厂课程、下载和升级，请先备份。只有启用并选中其他输入法后，才另行询问是否删除 OpenWnn。
+7. **尝试关闭开机音乐（默认是）**。只修改开机音开关，不改变系统、铃声或媒体音量。固件可能拒绝或忽略设置，下次重启时请确认效果。
+
+只想安装或更新芽芽时，可以拒绝安装 KISS，跳过原厂桌面卸载，并在芽芽打开后按回车结束。操作结束后可以关闭 USB 调试。
 
 <details>
 <summary>测试版、系统要求和 Windows 手动安装</summary>
 
-- 已下载脚本时，运行 `bash install.sh test` 安装 D10 / D10 Pro 测试版，运行 `bash install.sh` 安装正式版。切换渠道需注意[版本号](#手动更新)。
+- Windows 运行 `.\install.bat test`，macOS / Linux 运行 `bash install.sh test` 安装 D10 / D10 Pro 测试版，不带参数安装正式版。切换渠道需注意[版本号](#手动更新)。
 - 使用 macOS 12+ 或 Linux（需要 curl、unzip、Python 3 或 jq）。非 x86_64 的 Linux 电脑请提前安装 adb。
 - Windows 请下载并解压 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，把 [r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk) 放在 `adb.exe` 旁。在该目录打开 PowerShell，先执行第一行并在 D10 确认授权，设备状态为 `device` 后再执行第二行。
 
