@@ -176,8 +176,8 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
 
     private fun LinearLayout.sharingInfo(share: CheckBox? = null) {
         val details = label(sharingDetails, font - 2, muted).apply { visibility = View.GONE }
-        val summary = if (share == null) "分享设备型号、系统与应用版本、各功能使用情况等基础统计，不上传音乐文件、歌名、录音或聊天内容。" else ""
-        val link = label(summary + "  详情 ▾", font - 2, green).apply {
+        val summary = if (share == null) "分享设备型号、版本及功能使用情况等基础统计，不含音乐和聊天内容。" else ""
+        val link = label(summary + "  详情 ▾", font - 2, if (share == null) muted else green).apply {
             minHeight = dp(44)
             pad(5, 9)
             click {
