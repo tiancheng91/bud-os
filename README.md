@@ -10,7 +10,7 @@
 
 **[下载正式版 r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk)** · [查看界面](#界面预览) · [首次使用](#首次使用) · [常见问题](#常见问题)
 
-本指南按 D10 1.1.7 编写。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装推荐在电脑上一键安装**，脚本会下载正式版。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
+电脑安装脚本支持创维 D10 / D10 Pro 和通用 Android。手机请按本机方式打开 USB 调试，直接跳到第 2 步。这台 D10 原厂系统上没找到能直接下载 APK 的内置浏览器。**首次安装推荐在电脑上一键安装**，脚本会下载正式版。没有合适的数据线时可用[蓝牙传包](#蓝牙传包)，速度较慢。
 
 ### 1. 打开原生设置，启用 USB 调试
 
@@ -23,20 +23,29 @@
 
 ### 2. 用数据线一键安装
 
-用 **USB-A 转 Type-C 数据线** 连接电脑，只接一台 D10。Mac 可用带 USB-A 口的扩展坞，部分 D10 用双头 USB-C 线无法连接。
+用 **USB-A 转 Type-C 数据线** 连接电脑，只接一台目标设备。Mac 可用带 USB-A 口的扩展坞，部分 D10 用双头 USB-C 线无法连接。
 
-**macOS / Linux** 打开终端，复制下面一行运行。保持 D10 解锁，弹出「允许 USB 调试」时点允许。
+**macOS / Linux** 打开终端，复制下面一行运行。保持设备解锁，弹出「允许 USB 调试」时点允许。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tiancheng91/bud-os/v1.x/install.sh -o install.sh && bash install.sh
 ```
 
-[安装脚本](install.sh) 优先使用本机 ADB，找不到时自动下载 [Google 官方 Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 到 `~/.cache/budos`。脚本从 CDN 获取最新正式版，核对文件大小和 SHA-256 后覆盖安装。看到「安装成功」即可打开芽芽，之后可以关闭 USB 调试。
+输入 **1** 选择创维 D10 / D10 Pro，输入 **2** 选择通用 Android。脚本优先使用本机 ADB，缺少时从 `dl.google.com` 下载 [Google 官方 Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 到 `~/.cache/budos`。脚本只下载所选机型的最新 CDN 包，核对大小和 SHA-256 后才安装。通用版到此结束。
+
+**D10 / D10 Pro 首装引导**（[查看脚本](install.sh)）。所有可选操作默认否。只安装或更新芽芽时，在替换桌面提示处按回车即可跳过 KISS 和桌面卸载。以下步骤需按实际固件确认，D10 Pro 未经实机验证。
+
+1. **备用桌面**。选择替换桌面后，脚本先安装并打开 [KISS 3.30.3](https://github.com/Neamar/KISS/releases/download/v3.30.3/KISS-v3.30.3.apk)。已装则复用。若下载失败，可先手动安装 KISS 再运行脚本。请先用 KISS 打开系统设置，确认能返回桌面。
+2. **替换原厂桌面**。备份后单独确认卸载主用户的 `com.jxw.launcher`，随后安装已校验的芽芽。若安装失败，按圆圈键选 KISS。芽芽正常打开后可设为默认桌面。若系统仍弹出选择框，选「芽芽 → 始终」。
+3. **清理预装应用**。先查看本机匹配的包名，再确认卸载。会删除应用数据，可能影响原厂课程和升级。仅在已启用并选中其他输入法时，才另行询问是否删除 OpenWnn。
+4. **关闭开机音乐**。单独确认后修改开机音开关，不调低媒体、铃声或系统音量。固件可能拒绝或忽略设置，请下次重启时验证。
+
+操作结束后可以关闭 USB 调试。
 
 <details>
 <summary>测试版、系统要求和 Windows 手动安装</summary>
 
-- 已下载脚本时，运行 `bash install.sh test` 安装测试版，运行 `bash install.sh` 安装正式版。切换渠道需注意[版本号](#手动更新)。
+- 已下载脚本时，运行 `bash install.sh test` 安装 D10 / D10 Pro 测试版，运行 `bash install.sh` 安装正式版。切换渠道需注意[版本号](#手动更新)。
 - 使用 macOS 12+ 或 Linux（需要 curl、unzip、Python 3 或 jq）。非 x86_64 的 Linux 电脑请提前安装 adb。
 - Windows 请下载并解压 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，把 [r_d10.apk](https://cdn.appsvc.net/apk/bud-os/r_d10.apk) 放在 `adb.exe` 旁。在该目录打开 PowerShell，先执行第一行并在 D10 确认授权，设备状态为 `device` 后再执行第二行。
 
