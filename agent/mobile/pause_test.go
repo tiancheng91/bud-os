@@ -32,6 +32,7 @@ func TestSharedControls(t *testing.T) {
 	e.next.Chat = config.Target{URL: srv.URL, Service: config.Service{Provider: "deepseek", Model: "deepseek-flash"}}
 	dir := t.TempDir()
 	for i, c := range []struct{ q, action, want string }{
+		{"别放音乐了，换个故事", "", "text=没有执行操作"}, {"关掉音乐再放故事", "", "text=没有执行操作"},
 		{"关闭音乐", "", "stop_all="}, {"停止播放", "", "stop_all="}, {"暂停", "", "pause_now="},
 		{"停止播放音乐", "stop", "stop_all="}, {"关闭儿歌", "stop", "stop_all="}, {"关掉故事", "stop", "stop_all="},
 		{"退出播放", "stop", "stop_all="}, {"让音乐休息一下", "pause", "pause_now="},
@@ -44,7 +45,7 @@ func TestSharedControls(t *testing.T) {
 		check(t, e.StartMediaTurn(id, dir, true))
 		check(t, e.SubmitText(id, c.q))
 		log := collect(t, e, s, id)
-		if (requests.Load()-before == 1) != (c.action != "") || !strings.Contains(log, c.want) || strings.Contains(log, "text=") || strings.Contains(log, "brief=") {
+		if (requests.Load()-before == 1) != (c.action != "") || !strings.Contains(log, c.want) || strings.Contains(log, "text=") != strings.HasPrefix(c.want, "text=") || strings.Contains(log, "brief=") {
 			t.Fatalf("%q %s", c.q, log)
 		}
 	}
