@@ -1,0 +1,136 @@
+diff --git a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
+--- a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
++++ b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
+@@ -78,5 +78,5 @@
+ 
+     private fun statusBar() = line(true).apply {
+-        pad(gap,0)
++        setPadding(gap,0,0,0)
+         fun status(res:Int,title:String) {
+             space(dp(7))
+@@ -124,5 +124,7 @@
+             }
+             layer(surface,WRAP_CONTENT,size,Gravity.END or Gravity.CENTER_VERTICAL)
+-            minimumWidth=touch
++            // Include the outer gutter in both taps without moving the lock.
++            setPadding(0,0,gap,0)
++            minimumWidth=minOf(dp(96),viewport.width/4)
+             isFocusable=true
+             contentDescription="展开家长入口"
+diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
+--- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
++++ b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
+@@ -134,6 +134,12 @@
+     }
+     fun header(title:String,back:()->Unit,extra:View?=null,fg:String=ink,subtitle:View?=null) = line(true).apply {
+-        pad(gap/2,0)
+-        put(circle(R.drawable.u_left,"返回",fg,null,touch,back),touch,touch)
++        val edge = maxOf(touch, minOf(dp(84), viewport.width/5))
++        val inset = (edge-touch)/2
++        fun corner(view: View) {
++            view.setPadding(view.paddingLeft+inset,view.paddingTop,
++                view.paddingRight+inset,view.paddingBottom)
++            put(view,edge,MATCH_PARENT)
++        }
++        corner(circle(R.drawable.u_left,"返回",fg,null,touch,back))
+         if(subtitle==null)fill(label(title,if(small)16 else 18,fg))
+         else fill(line().apply{
+@@ -143,5 +149,5 @@
+             if (session.tapToTalkAvailable) tap("点这里说话") { home.openChat() }
+         })
+-        put(extra?:Space(home),touch,touch)
++        corner(extra?:Space(home))
+     }
+     fun cover(song:Song?) = icon(when {
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
+@@ -248,11 +248,12 @@
+         val panel = line().apply {
+             setBackgroundColor(0xfff6f8f2.toInt())
+-            val side = dp(if (small) 48 else 58)
++            val side = dp(if (small) 56 else 68)
++            val edge = minOf(dp(84), viewport.width / 4).coerceAtLeast(side)
+             put(line(true).apply {
+                 put(icon(R.drawable.u_left, ink).apply {
+                     contentDescription = "返回"
+-                    pad(if (small) 12 else 16)
++                    pad(if (small) 16 else 21)
+                     click(::back)
+-                }, side, side)
++                }, edge, side)
+                 put(label(page.title, font + 2, ink, true).apply {
+                     gravity = Gravity.CENTER
+@@ -260,7 +261,7 @@
+                 put(icon(R.drawable.u_shield).apply {
+                     contentDescription = "锁定并返回首页"
+-                    pad(if (small) 13 else 18)
++                    pad(if (small) 17 else 23)
+                     click(::leave)
+-                }, side, side)
++                }, edge, side)
+             })
+         }
+diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
+--- a/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
++++ b/android/src/net/appsvc/bud/ui/parent/ParentPin.kt
+@@ -106,7 +106,7 @@
+             addView(icon(R.drawable.u_x).apply {
+                 contentDescription = "取消"
+-                pad(13)
++                pad(21)
+                 click(cancel)
+-            }, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START))
++            }, FrameLayout.LayoutParams(dp(76), dp(64), Gravity.TOP or Gravity.START))
+         }
+     }
+diff --git a/android/src/net/appsvc/bud/ui/child/LibraryPage.kt b/android/src/net/appsvc/bud/ui/child/LibraryPage.kt
+--- a/android/src/net/appsvc/bud/ui/child/LibraryPage.kt
++++ b/android/src/net/appsvc/bud/ui/child/LibraryPage.kt
+@@ -40,4 +40,5 @@
+     private val height = (viewport.height / viewport.unit).roundToInt()
+     private val square = if (small) touch else dp(52)
++    private val edge = maxOf(square,minOf(dp(84),viewport.width/5))
+     private val match = ViewGroup.LayoutParams.MATCH_PARENT
+     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+@@ -82,6 +83,5 @@
+             intArrayOf(color("#e4f4ec"), color(cream), color(cream)))
+         val margin = if (split) gap else maxOf(gap, dp((width - 850) / 2))
+-        root.setPadding(margin, 0, margin, 0)
+-        root.addView(header, match, square)
++        root.addView(header, match, viewport.header)
+         if (!split) root.addView(tabs, match, square)
+         list.addHeaderView(intro, null, false)
+@@ -106,4 +106,10 @@
+             })
+         }
++        // Only the toolbar reaches the bezel.
++        for (i in 1 until root.childCount) {
++            val params = root.getChildAt(i).layoutParams as LinearLayout.LayoutParams
++            params.leftMargin = margin
++            params.rightMargin = margin
++        }
+         reload()
+         return root
+@@ -154,10 +160,10 @@
+         header.removeAllViews()
+         tabs.removeAllViews()
+-        header.addView(button(R.drawable.u_left, "返回", ::navigateBack), square, square)
++        header.addView(button(R.drawable.u_left, "返回", ::navigateBack), edge, match)
+         if (category == 4 || searchField != null) {
+             val field = searchField ?: searchInput()
+             searchField = field
+             header.addView(field, flex())
+-            header.addView(button(R.drawable.u_search, "搜索", ::submitSearch), square, square)
++            header.addView(button(R.drawable.u_search, "搜索", ::submitSearch), edge, match)
+             field.post {
+                 if (field.isAttachedToWindow && field.requestFocus())
+@@ -172,6 +178,6 @@
+                 keyword = ""
+                 reload()
+-            }, square, square)
+-            if (!s.access.local) header.addView(View(home),square,square)
++            }, edge, match)
++            if (!s.access.local) header.addView(View(home),edge,match)
+             tabs.visibility = if(category==RECOMMENDED && !split) View.GONE else View.VISIBLE
+             (mediaNames + listOf("收藏", "启蒙")).forEachIndexed { index, label ->
