@@ -13,3 +13,55 @@ internal fun criticalBattery(level: Int, scale: Int, plugged: Int, guarded: Bool
 internal fun parkRecorder(buttonOnly: Boolean, media: Boolean, command: Boolean,
                           manualStart: Boolean): Boolean =
     buttonOnly && media && !command && !manualStart
+
+// Each press commits exactly one gesture. All time values use uptimeMillis.
+internal class D10Keys {
+    enum class Key { ORANGE, A, BACK }
+    enum class Gesture { SINGLE, DOUBLE, HOLD }
+    var key: Key? = null
+        private set
+    private var pressed = false
+    private var second = false
+    private var held = false
+    var deadline = 0L
+        private set
+    fun reset() {
+        key = null
+        pressed = false
+        second = false
+        held = false
+        deadline = 0
+    }
+    fun down(k: Key, at: Long) {
+        if (pressed && k == key) return
+        second = k == key && !pressed && at < deadline
+        key = k
+        pressed = true
+        held = false
+        deadline = at + if (k == Key.ORANGE) 600L else 1200L
+    }
+    fun expire(at: Long): Gesture? {
+        if (key == null || held || at < deadline) return null
+        if (!pressed) {
+            reset()
+            return Gesture.SINGLE
+        }
+        held = true
+        return Gesture.HOLD
+    }
+    fun up(k: Key, at: Long): Gesture? {
+        if (key != k || !pressed) return null
+        val result = when {
+            held -> null
+            at >= deadline -> Gesture.HOLD
+            second -> Gesture.DOUBLE
+            else -> {
+                pressed = false
+                deadline = at + 300L
+                return null
+            }
+        }
+        reset()
+        return result
+    }
+}

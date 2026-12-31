@@ -65,6 +65,7 @@ type turn struct {
 	cacheDir string
 	canPause bool
 	fromWake bool
+	d10      bool
 }
 
 var stale = errors.New("inactive or already submitted")
@@ -134,9 +135,9 @@ func (e *Engine) SetContextMode(mode string) error {
 }
 
 func (e *Engine) StartTurn(id int64) error {
-	return e.startTurn(id, "", false, false)
+	return e.startTurn(id, "", false, false, false)
 }
-func (e *Engine) startTurn(id int64, dir string, canPause, fromWake bool) error {
+func (e *Engine) startTurn(id int64, dir string, canPause, fromWake, d10 bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed || id <= e.last {
@@ -148,6 +149,7 @@ func (e *Engine) startTurn(id int64, dir string, canPause, fromWake bool) error 
 	t.cacheDir = dir
 	t.canPause = canPause
 	t.fromWake = fromWake
+	t.d10 = d10
 	e.last = id
 	e.current = t
 	go t.run()
@@ -336,6 +338,12 @@ func (t *turn) answer(text string) error {
 		t.emit("empty", nil)
 		return nil
 	}
+	if t.d10 {
+		if event := d10Control(text); event != "" {
+			t.emit(event, nil)
+			return nil
+		}
+	}
 	switch strings.TrimRight(text, "。！! ") {
 	case "回首页", "回到首页", "返回首页", "回主页", "回到主页", "返回主页":
 		t.emit("home", nil)
@@ -375,7 +383,7 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 	}
-	model := providers.Flash{Target: t.plan.Chat, Meter: t.meter, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
+	model := providers.Flash{D10: t.d10, Target: t.plan.Chat, Meter: t.meter, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
 	if line, matched, err := mcp.Utilities(t.ctx, t.profile, text, model.Choose, execute); matched {
 		if err == nil && t.active() {
 			t.utilityReply(line)

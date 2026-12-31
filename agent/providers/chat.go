@@ -54,13 +54,18 @@ type Flash struct {
 	Summary   string
 	Stage     string
 	CanPause  bool
+	D10       bool
 	Transport http.RoundTripper
 }
 
 // UserMessage builds the exact user message for this fixed profile. Only
 // the in-memory auto window replays it. Never use it to authorize an action.
 func (f Flash) UserMessage(q string) string {
-	if hint := deviceHelp(q) + f.Profile.Hint(q); hint != "" {
+	help := deviceHelp(q)
+	if f.D10 {
+		help = strings.Replace(help, "关掉儿歌或退出播放即暂停，保留进度。", "要停播就调用可用的暂停工具，成功不说话。不能执行只说一句。不猜停播原因，不教操作。", 1)
+	}
+	if hint := help + f.Profile.Hint(q); hint != "" {
 		return "本轮示范方式：" + hint + "\n本轮原话：" + q
 	}
 	return q

@@ -1,3 +1,6 @@
+import net.appsvc.bud.D10Keys
+import net.appsvc.bud.D10Keys.Key
+import net.appsvc.bud.D10Keys.Gesture
 import net.appsvc.bud.Talk
 import net.appsvc.bud.Screens
 import net.appsvc.bud.sleepMinutes
@@ -8,6 +11,26 @@ import net.appsvc.bud.criticalBattery
 import net.appsvc.bud.parkRecorder
 
 fun main() {
+    for (key in Key.values()) {
+        val keys = D10Keys()
+        val hold = if (key == Key.ORANGE) 600L else 1200L
+        keys.down(key, 0)
+        check(keys.up(key, 50) == null && keys.expire(349) == null)
+        check(keys.expire(350) == Gesture.SINGLE && keys.expire(500) == null)
+        keys.down(key, 0)
+        keys.up(key, 50)
+        keys.down(key, 340)
+        check(keys.up(key, 400) == Gesture.DOUBLE && keys.expire(900) == null)
+        keys.down(key, 0)
+        keys.down(key, 300)
+        check(keys.expire(hold-1) == null && keys.expire(hold) == Gesture.HOLD)
+        check(keys.up(key, hold+1) == null && keys.expire(3000) == null)
+        keys.down(key, 0)
+        check(keys.up(key, hold+1) == Gesture.HOLD)
+        keys.down(key, 0)
+        keys.reset()
+        check(keys.up(key, 20) == null && keys.expire(3000) == null)
+    }
     check(criticalBattery(5,100,0,false))
     check(!criticalBattery(6,100,0,false))
     check(criticalBattery(7,100,0,true))
