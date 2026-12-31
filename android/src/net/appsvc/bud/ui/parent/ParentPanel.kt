@@ -8,6 +8,8 @@ import net.appsvc.bud.Session
 import net.appsvc.bud.voice.KwsTrial
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -312,6 +314,21 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private val baby get() = prefs.getBoolean("baby", true)
     private val mode get() = if (baby) "宝宝听" else "自己选"
 
+    private fun openProjectLink(url: String) {
+        if (!authorized || closed) return
+        try {
+            home.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            val copied = runCatching {
+                home.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("BudOS", url))
+            }.isSuccess
+            toast(if (copied) "未找到浏览器，已复制网址" else "请在手机浏览器打开所示网址")
+        } catch (_: SecurityException) {
+            toast("请在手机浏览器打开所示网址")
+        }
+    }
+
     private fun LinearLayout.overview() {
         if (!small) put(line(true).apply {
             background = shape(0xffdff2df.toInt())
@@ -325,7 +342,12 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             click { show(Page.THEME) }
         })
         card { item(R.drawable.u_book, "使用帮助", "看懂当前设置") { show(Page.HELP) } }
-        card { item(R.drawable.u_settings, "版本更新", if(s.device.id=="d10") "正式版 / 测试版" else "正式版") { show(Page.UPDATE) } }
+        card {
+            item(R.drawable.u_settings, "版本更新", if(s.device.id=="d10") "正式版 / 测试版" else "正式版") { show(Page.UPDATE) }
+            val repo = "https://github.com/tiancheng91/bud-os"
+            item(R.drawable.u_book, "官方仓库", repo) { openProjectLink(repo) }
+            item(R.drawable.u_speaking, "问题反馈", "$repo/issues") { openProjectLink("$repo/issues") }
+        }
         note("日常使用")
         card {
             item(R.drawable.u_sun, "可用时间与内容", prefs.window().label) { show(Page.ACCESS) }

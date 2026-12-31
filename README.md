@@ -163,6 +163,8 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ### 手动更新
 
+在家长中心的「版本更新」下方，可打开[官方仓库](https://github.com/tiancheng91/bud-os)或通过[问题反馈](https://github.com/tiancheng91/bud-os/issues)提交 GitHub Issue。设备没有浏览器时，可在手机上打开所示网址。
+
 进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/bud-os/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
 
 仍使用旧更新地址的 D10，在原来的正式或测试渠道检查更新，都能直接安装 1.1.12 正式版。安装后再次检查更新就会使用新目录。想继续使用测试版，请确认已选「测试版」，仅当测试包版本号高于当前安装版本时才能覆盖更新。
