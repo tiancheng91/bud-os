@@ -30,7 +30,7 @@ import android.widget.*
 /** Only a matching, short-lived system result may resume an authorized settings page. */
 internal class ParentPanel(home: Home, private val s: Session, private val exit: () -> Unit) : ParentViews(home) {
     enum class Page(val title: String) {
-        UPDATE("版本更新"),
+        UPDATE("关于芽芽"),
         ACCESS("可用时间与内容"), REPLIES("常用应答"), SKILLS("陪伴与技能"), BIRTHDAY("宝宝生日"), REMINDERS("定时提醒"),
         LEARNING("启蒙与成长"), LESSONS("启蒙技能"), TOPICS("学习主题"),
         GROWTH("成长记录"), LESSON_CACHE("学习语音缓存"),
@@ -271,7 +271,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
                 Page.LESSON_CACHE -> learning.cache(this)
                 Page.USAGE -> usage.render(this)
                 Page.ACTIVITY -> activityPage.render(this)
-                Page.UPDATE -> AppUpdate(home,this@ParentPanel,s.device.id).also { updates=it }.render(this)
+                Page.UPDATE -> about()
                 Page.HELP -> ParentHelp(home, s).render(this)
                 Page.POWER -> power.render(this)
                 Page.SCREEN -> power.display(this)
@@ -314,18 +314,60 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private val baby get() = prefs.getBoolean("baby", true)
     private val mode get() = if (baby) "宝宝听" else "自己选"
 
+    private val version by lazy { "v" + home.packageManager.getPackageInfo(home.packageName, 0).versionName.orEmpty() }
+
+    private fun LinearLayout.about() {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        val repo = "https://github.com/tiancheng91/bud-os"
+        val edition = if (s.device.id == "d10") "D10" else "手机通用版"
+        gap(8)
+        put(icon(R.drawable.art_bud, null), dp(72), dp(72))
+        gap(6)
+        put(label("芽芽 BudOS", font + 5, bold = true).apply { gravity = Gravity.CENTER })
+        gap(4)
+        put(label("$version  ·  $edition", font - 2, muted).apply { gravity = Gravity.CENTER })
+        put(label(repo.removePrefix("https://") + " ↗", font - 2, green).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            contentDescription = "官方仓库，$repo，点击打开，长按复制"
+            click { openProjectLink(repo) }
+            setOnLongClickListener { copyProjectLink(repo); true }
+        })
+        // Keep the header and links mounted while the download status changes.
+        val updateArea = line()
+        put(updateArea)
+        AppUpdate(home, this@ParentPanel, s.device.id).also { updates = it }.render(updateArea)
+        note("帮助与反馈")
+        card {
+            item(R.drawable.u_speaking, "问题反馈", "GitHub") { openProjectLink("$repo/issues") }
+            val license = label("", font - 2, muted).apply { visibility = View.GONE; pad(8, 10) }
+            item(R.drawable.u_book, "开源许可", "MIT") {
+                if (license.text.isEmpty()) {
+                    license.text = home.assets.open("LICENSE-BudOS").bufferedReader().use { it.readText() }
+                }
+                license.visibility = if (license.visibility == View.GONE) View.VISIBLE else View.GONE
+            }
+            put(license)
+        }
+        put(label("© 2026 tiancheng91", font - 3, muted).apply { gravity = Gravity.CENTER; pad(0, 12) })
+    }
+
+    private fun copyProjectLink(url: String, prefix: String = "") {
+        val copied = runCatching {
+            home.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("BudOS", url))
+        }.isSuccess
+        toast(if (copied) prefix + "已复制网址" else "请在手机浏览器打开 $url")
+    }
+
     private fun openProjectLink(url: String) {
         if (!authorized || closed) return
         try {
             home.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: android.content.ActivityNotFoundException) {
-            val copied = runCatching {
-                home.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("BudOS", url))
-            }.isSuccess
-            toast(if (copied) "未找到浏览器，已复制网址" else "请在手机浏览器打开所示网址")
+            copyProjectLink(url, "未找到浏览器，")
         } catch (_: SecurityException) {
-            toast("请在手机浏览器打开所示网址")
+            copyProjectLink(url, "无法打开浏览器，")
         }
     }
 
@@ -341,12 +383,9 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             put(icon(R.drawable.art_bud, null), dp(72), dp(72))
             click { show(Page.THEME) }
         })
-        card { item(R.drawable.u_book, "使用帮助", "看懂当前设置") { show(Page.HELP) } }
         card {
-            item(R.drawable.u_settings, "版本更新", if(s.device.id=="d10") "正式版 / 测试版" else "正式版") { show(Page.UPDATE) }
-            val repo = "https://github.com/tiancheng91/bud-os"
-            item(R.drawable.u_book, "官方仓库", repo) { openProjectLink(repo) }
-            item(R.drawable.u_speaking, "问题反馈", "$repo/issues") { openProjectLink("$repo/issues") }
+            item(R.drawable.u_book, "使用帮助", "看懂当前设置") { show(Page.HELP) }
+            item(R.drawable.u_settings, "关于芽芽", version) { show(Page.UPDATE) }
         }
         note("日常使用")
         card {

@@ -61,7 +61,6 @@ internal class AppUpdate(home:Home,private val panel:ParentPanel,private val dev
     private val local=pm.getPackageInfo(home.packageName,PackageManager.GET_SIGNATURES)
     private val prefs=home.getSharedPreferences("bud",0)
     private val phone=deviceId=="generic"
-    private val deviceLabel=if(phone)"手机通用版" else "D10"
     init { require(deviceId=="d10" || phone) }
     private val titles=listOf("正式版","测试版")
     private var channel=if(phone) 0 else prefs.getInt("update.channel",if(local.versionName.orEmpty().contains("-test"))1 else 0).coerceIn(0,1)
@@ -103,11 +102,12 @@ internal class AppUpdate(home:Home,private val panel:ParentPanel,private val dev
     fun render(v:LinearLayout){body=v;draw()}
     private fun draw():Unit=with(body){
         removeAllViews()
-        note("当前版本  ${local.versionName}  ·  $deviceLabel")
+        note("版本更新")
         card {
+            if (!phone && !busy) note("更新渠道")
             if(!phone && !busy) choices(titles,channel) { i ->
                 if(i!=channel)select(i)
-            } else note(titles[channel])
+            } else note("更新渠道 · ${titles[channel]}")
             note(status)
             if(!busy)action("检查更新",offer==null){ checkNow() }
         }

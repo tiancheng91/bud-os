@@ -4,7 +4,7 @@
 
 **[下载手机通用版](https://cdn.appsvc.net/apk/bud-os/r.apk)** · [GitHub 正式版本](https://github.com/tiancheng91/bud-os/releases/latest)
 
-手机通用版支持 ARMv7 和 ARM64。1.1.7 之前的手机用户请先手动安装一次通用版，此后可在「家长中心 → 版本更新」检查正式版。D10 请使用下方专用包。两者共用包名，手动安装前请核对机型。
+手机通用版支持 ARMv7 和 ARM64。1.1.7 之前的手机用户请先手动安装一次通用版，此后可在「家长中心 → 关于芽芽」检查正式版。D10 请使用下方专用包。两者共用包名，手动安装前请核对机型。
 
 ## 安装到 D10
 
@@ -84,7 +84,7 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 4. 在 D10 上从原生 **设置 → 存储 → 文件** 进入 `bluetooth` 文件夹，把 `r_d10.txt` 改回 `r_d10.apk`。确认文件名末尾没有多余的 `.txt`。
 5. 点开 `r_d10.apk` 安装。若提示需要授权，临时允许当前文件管理器安装未知应用，装好后关闭授权。
 
-之后可直接在芽芽「家长中心 → 版本更新」手动检查更新，无需每次都用蓝牙传包。
+之后可直接在芽芽「家长中心 → 关于芽芽」手动检查更新，无需每次都用蓝牙传包。
 
 ## 界面预览
 
@@ -163,9 +163,9 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ### 手动更新
 
-在家长中心的「版本更新」下方，可打开[官方仓库](https://github.com/tiancheng91/bud-os)或通过[问题反馈](https://github.com/tiancheng91/bud-os/issues)提交 GitHub Issue。设备没有浏览器时，可在手机上打开所示网址。
+在「家长中心 → 关于芽芽」点击版本号下方的[仓库网址](https://github.com/tiancheng91/bud-os)即可打开项目，长按可复制。下方的「帮助与反馈」提供 [GitHub 问题反馈](https://github.com/tiancheng91/bud-os/issues)和离线 MIT 许可全文。
 
-进入「家长中心 → 版本更新」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/bud-os/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
+进入「家长中心 → 关于芽芽」，点「检查更新」，查看更新说明，再确认下载安装。手机只检查[通用版正式渠道](https://cdn.appsvc.net/apk/bud-os/release.json)，D10 可选择正式版或测试版。只在手动检查时获取更新。
 
 仍使用旧更新地址的 D10，在原来的正式或测试渠道检查更新，都能直接安装 1.1.12 正式版。安装后再次检查更新就会使用新目录。想继续使用测试版，请确认已选「测试版」，仅当测试包版本号高于当前安装版本时才能覆盖更新。
 

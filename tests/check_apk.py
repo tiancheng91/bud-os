@@ -131,6 +131,6 @@ with ZipFile(Path('out') / filename(device)) as apk:
         for token in (info["versionName"], "android.permission.REQUEST_INSTALL_PACKAGES", "net.appsvc.bud.updates"):
             assert token.encode("utf-16le") in axml or token.encode() in axml
     dex = apk.read("classes.dex")
-    for token in ("cdn.appsvc.net/apk/bud-os/", "r_d10.apk", "d_d10.apk", "release.json", "版本更新", "安装包不适用于当前设备", "检查更新"):
+    for token in ("cdn.appsvc.net/apk/bud-os/", "r_d10.apk", "d_d10.apk", "release.json", "关于芽芽", "https://github.com/tiancheng91/bud-os", "问题反馈", "开源许可", "版本更新", "安装包不适用于当前设备", "检查更新"):
         assert token.encode() in dex, token
 print("PASS APK", device["id"], device["abis"], "single DeepSeek profile")
