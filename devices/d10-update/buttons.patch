@@ -192,12 +192,6 @@ index 47c3e4d..247cdeb 100644
 +            session.buttonOnly && session.prefs.getBoolean("mic",false) && !session.listening -> "长按橙色键说话"
              !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
              session.wakeSuppressed && session.tapToTalkAvailable -> "点芽芽说话"
-@@ -122,4 +123,5 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
-             session.asleep || mutedTimer -> R.drawable.u_moon
-             session.micStarting -> R.drawable.u_mic
-+            session.buttonOnly && session.prefs.getBoolean("mic",false) && !session.listening -> "长按橙色键说话"
-             !session.listening -> R.drawable.u_mic_off
-             else -> R.drawable.u_headphones
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 index 6729008..e23318c 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt

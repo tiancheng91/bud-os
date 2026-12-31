@@ -19,7 +19,7 @@ func NeedsSelection(q string, a tools.Action) bool {
 	if a.Op == Name {
 		return a != (tools.Action{Op: Name, Favorite: true})
 	}
-	return a.Op == "" && selection.MatchString(q) && tools.MayOfferPause(q)
+	return a.Op == "" && selection.MatchString(q) && tools.MayOfferSelection(q)
 }
 
 //go:embed prompt.txt

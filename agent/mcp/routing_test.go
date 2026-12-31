@@ -81,6 +81,9 @@ func TestDecisionCanOnlyCommitOnce(t *testing.T) {
 					return nil
 				}
 				input := "{}"
+				if tool.Info().Name == ControlName {
+					input = `{"action":"stop"}`
+				}
 				if tool.Info().Name == "play_match" {
 					input = `{"category":"kids"}`
 				}
@@ -102,6 +105,9 @@ func TestDecisionCanOnlyCommitOnce(t *testing.T) {
 			if !matched {
 				t.Fatal("reminder fell through")
 			}
+			if op, _ := Control(ctx, "退出播放", decide); op != "" {
+				t.Fatal(op)
+			}
 			if a, _ := Pick(ctx, "来点儿歌", decide); a.Valid() {
 				t.Fatal(a)
 			}
@@ -110,7 +116,7 @@ func TestDecisionCanOnlyCommitOnce(t *testing.T) {
 }
 
 func TestControlVeto(t *testing.T) {
-	for _, q := range []string{"别暂停", "不要再换歌了", "不要停止播放", "播放《安静》", "如果我说暂停", "先关掉再换下一首", "什么时候休眠", "妈妈说停止播放"} {
+	for _, q := range []string{"我想睡觉了", "别暂停", "不要再换歌了", "不要停止播放", "播放《安静》", "如果我说暂停", "先关掉再换下一首", "什么时候休眠", "妈妈说停止播放"} {
 		if ControlCandidate(q) {
 			t.Error(q)
 		}

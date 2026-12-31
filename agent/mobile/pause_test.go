@@ -20,7 +20,7 @@ func TestSharedControls(t *testing.T) {
 		var req struct {
 			Tools []struct{ Function struct{ Name, Description string } }
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Tools) != 1 || req.Tools[0].Function.Name != "media_control" || !strings.Contains(req.Tools[0].Function.Description, "来首别的") {
+		if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Tools) != 1 || req.Tools[0].Function.Name != "media_control" || !strings.Contains(req.Tools[0].Function.Description, "往下播") {
 			t.Error("expected isolated control decision")
 		}
 		args, _ := json.Marshal(map[string]string{"action": choice.Load().(string)})
@@ -35,7 +35,7 @@ func TestSharedControls(t *testing.T) {
 		{"关闭音乐", "", "stop_all="}, {"停止播放", "", "stop_all="}, {"暂停", "", "pause_now="},
 		{"退出播放", "stop", "stop_all="}, {"让音乐休息一下", "pause", "pause_now="},
 		{"接着刚才的放", "resume", "op:resume"}, {"来首别的", "next", "op:next"},
-		{"切回上一曲", "previous", "op:prev"}, {"芽芽去休息吧", "sleep", "sleep_now="},
+		{"我想听前面那一首", "previous", "op:prev"}, {"切回上一曲", "previous", "op:prev"}, {"芽芽去休息吧", "sleep", "sleep_now="},
 	} {
 		id := int64(i + 1)
 		choice.Store(c.action)

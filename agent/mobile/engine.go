@@ -390,7 +390,8 @@ func (t *turn) answer(text string) error {
 		return err
 	}
 	action, blocked := tools.Rule(text)
-	if t.plan.Chat.Provider != "mock" && !action.Valid() && mcp.ControlCandidate(text) {
+	relative := action.Op == "play_match" && mcp.RelativeTrack(text)
+	if t.plan.Chat.Provider != "mock" && (!action.Valid() || relative) && mcp.ControlCandidate(text) {
 		op, err := mcp.Control(t.ctx, text, model.Choose)
 		if err != nil || !t.active() {
 			return err
@@ -410,7 +411,7 @@ func (t *turn) answer(text string) error {
 			action, blocked = tools.Action{Op: op}, false
 		default:
 			// A declined playback request must not reach a second actuator.
-			if blocked || tools.PlaybackRequest(text) {
+			if blocked || relative || mcp.SelectMusic(text, action) {
 				t.emit("empty", nil)
 				return nil
 			}
