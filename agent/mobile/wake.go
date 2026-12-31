@@ -128,6 +128,14 @@ func readReply(path string) []byte {
 	return nil
 }
 func synthesizeReply(ctx context.Context, v config.Target, dir, phrase string, active func() bool, meter providers.Meter) []byte {
+	pcm := rawReply(ctx, v, dir, phrase, active, meter)
+	if v.Protocol == "deepseek-tts" {
+		return levelReply(pcm)
+	}
+	return pcm
+}
+
+func rawReply(ctx context.Context, v config.Target, dir, phrase string, active func() bool, meter providers.Meter) []byte {
 	if v.Provider == "mock" || ctx.Err() != nil || !active() {
 		return nil
 	}

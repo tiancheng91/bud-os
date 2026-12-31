@@ -42,7 +42,7 @@ internal class ReplySettings(home: Home, private val session: Session) : ParentV
             }
             note("唤醒和点播轮换着说，不连续重复。切歌和暂停不出声。调音量会实时播报百分比，不缓存。")
         }
-        note("首次生成使用 DeepSeek 海星音色，按文字计费。只发送下面的固定短句，不会开麦。已缓存的可离线试听。")
+        note("首次生成使用当前 DeepSeek 音色，按文字计费。只发送下面的固定短句，不会开麦。已缓存的可离线试听。")
         prepare = label("生成缺少的应答",font,0xffffffff.toInt(),true).apply {
             gravity = android.view.Gravity.CENTER
             minHeight = dp(48)
@@ -123,7 +123,7 @@ internal class ReplySettings(home: Home, private val session: Session) : ParentV
                     }
                     try {
                         output.start(1,1f)
-                        if (cheerful && (index <= 4 || index >= 9)) output.brighten(1)
+                        output.shortReply(1)
                         if (!closed) output.write(1,pcm)
                         SystemClock.sleep(output.finish(1).coerceIn(0,1500))
                     } finally {

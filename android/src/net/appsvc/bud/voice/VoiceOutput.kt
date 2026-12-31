@@ -8,9 +8,9 @@ import android.os.SystemClock
 /** 24 kHz mono PCM16. Backpressure stays on the Go callback thread, never on the UI. */
 internal class VoiceOutput(private val started:(Long)->Unit = {}) {
     private var speed=1f
-    private var pitch=1f
-    @Synchronized fun brighten(id: Long) {
-        if (id == turn && track == null) pitch=1.035f
+    private var reply=false
+    @Synchronized fun shortReply(id: Long) {
+        if (id == turn && track == null) reply=true
     }
     private var drainStart=0L
     private var drainHead=0
@@ -32,7 +32,7 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
 
     @Synchronized fun start(id: Long, gain: Float) {
         stop()
-        pitch = 1f
+        reply = false
         turn = id
         volume = gain.coerceIn(0f,1f)
     }
@@ -49,8 +49,8 @@ internal class VoiceOutput(private val started:(Long)->Unit = {}) {
             .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(min, 7680)).build()
         track = t
         t.setVolume(volume)
-        speed=runCatching{
-            t.playbackParams=android.media.PlaybackParams().allowDefaults().setPitch(pitch).setSpeed(.9f)
+        speed=if(reply) 1f else runCatching{
+            t.playbackParams=android.media.PlaybackParams().allowDefaults().setPitch(1f).setSpeed(.9f)
             t.playbackParams.speed.takeIf{it>0f} ?: .9f
         }.getOrDefault(1f)
         t.play()

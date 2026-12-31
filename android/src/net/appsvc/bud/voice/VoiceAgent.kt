@@ -153,9 +153,9 @@ internal class VoiceAgent(
         val id = event.optLong("turn_id", -1)
         if (!current(id)) return
         val type = event.optString("type")
-        // Set pitch synchronously before Go sends the first PCM buffer.
-        if ((type == "brief" || type == "wake_reply") && event.optString("payload").endsWith("！") &&
-            prefs.getBoolean(VoiceProfile.CHEERFUL, true)) output.brighten(id)
+        // Preserve the original prosody of fixed replies. Volume feedback is dynamic.
+        if (type == "wake_reply" || (type == "brief" && !event.optString("payload").contains('%')))
+            output.shortReply(id)
         dispatch(id, type, event)
     }
 
