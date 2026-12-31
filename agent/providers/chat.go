@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -74,8 +75,10 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	// recognized only by test configurations and in-memory mock providers.
 	diagnostic := (f.Provider == "mock" || f.Provider == "") && (prompt == "测试切歌" || prompt == "测试曲库查询")
 
-	// An explicit empty catalog receipt needs no second model request.
-	var empty atomic.Bool
+	// Counts and misses need no second model request. Lists still need an answer.
+	var fixed atomic.Pointer[string]
+	countOnly := (strings.Contains(prompt, "几首") || strings.Contains(prompt, "多少首")) &&
+		!strings.Contains(prompt, "哪些") && !strings.Contains(prompt, "歌名") && !strings.Contains(prompt, "列出")
 	run := execute
 	if execute != nil {
 		run = func(id string, action tools.Action) (string, error) {
@@ -83,9 +86,17 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 			if err == nil && action.Op == "search_library" {
 				var result struct {
 					Status string `json:"status"`
+					Count  int    `json:"count"`
 				}
-				if json.Unmarshal([]byte(receipt), &result) == nil && result.Status == "empty" {
-					empty.Store(true)
+				if json.Unmarshal([]byte(receipt), &result) == nil {
+					switch {
+					case result.Status == "empty":
+						line := "曲库里还没找到呢。"
+						fixed.Store(&line)
+					case countOnly && result.Status == "matches" && result.Count > 0:
+						line := "有" + strconv.Itoa(result.Count) + "首。"
+						fixed.Store(&line)
+					}
 				}
 			}
 			return receipt, err
@@ -96,7 +107,7 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	system += "\n只说一两句，不反问。科普最多三句。害怕时只安慰并请找大人，不科普、不保证安全。别猜家人在哪。学说话只示范。例：爸爸，爸，爸。孩子不想学就说“好呀，先歇一歇。”"
 	a := fantasy.NewAgent(model,
 		fantasy.WithTools(registered...),
-		fantasy.WithStopConditions(fantasy.StepCountIs(3), func([]fantasy.StepResult) bool { return empty.Load() }),
+		fantasy.WithStopConditions(fantasy.StepCountIs(3), func([]fantasy.StepResult) bool { return fixed.Load() != nil }),
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(320),
 
@@ -111,11 +122,11 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 	}
 	prompt = f.UserMessage(prompt)
 	_, err = a.Stream(ctx, fantasy.AgentStreamCall{OnStepFinish: f.recordStep, Prompt: prompt, Messages: msgs, OnTextDelta: func(_, s string) error { return delta(s) }})
-	if err == nil && empty.Load() {
+	if line := fixed.Load(); err == nil && line != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return delta("曲库里还没找到呢。")
+		return delta(*line)
 	}
 	return err
 }
@@ -222,7 +233,7 @@ func (fixture) RoundTrip(r *http.Request) (*http.Response, error) {
 		call("match", "play_match", `{"album":"小星星"}`)
 	case last.Content == "放点轻音乐":
 		call("match", "play_match", `{"genre":"轻音乐"}`)
-	case last.Content == "有哪些儿歌":
+	case last.Content == "有哪些儿歌" || last.Content == "有几首儿歌":
 		call("query", "search_library", `{"category":"kids"}`)
 	case last.Content == "十分钟后提醒我，喝水。" || last.Content == "提醒我明天下午三点半看书" || last.Content == "倒计时三分钟":
 		call("alarm", "reminder", "{}")
