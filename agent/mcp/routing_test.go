@@ -116,7 +116,7 @@ func TestDecisionCanOnlyCommitOnce(t *testing.T) {
 }
 
 func TestControlVeto(t *testing.T) {
-	for _, q := range []string{"我想睡觉了", "别暂停", "不要再换歌了", "不要停止播放", "播放《安静》", "如果我说暂停", "先关掉再换下一首", "什么时候休眠", "妈妈说停止播放"} {
+	for _, q := range []string{"我想睡觉了", "别放音乐了，换个故事", "停止播放音乐再换儿歌", "别暂停", "不要再换歌了", "不要停止播放", "播放《安静》", "如果我说暂停", "先关掉再换下一首", "什么时候休眠", "妈妈说停止播放"} {
 		if ControlCandidate(q) {
 			t.Error(q)
 		}

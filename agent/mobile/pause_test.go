@@ -33,6 +33,7 @@ func TestSharedControls(t *testing.T) {
 	dir := t.TempDir()
 	for i, c := range []struct{ q, action, want string }{
 		{"关闭音乐", "", "stop_all="}, {"停止播放", "", "stop_all="}, {"暂停", "", "pause_now="},
+		{"停止播放音乐", "stop", "stop_all="}, {"关闭儿歌", "stop", "stop_all="}, {"关掉故事", "stop", "stop_all="},
 		{"退出播放", "stop", "stop_all="}, {"让音乐休息一下", "pause", "pause_now="},
 		{"接着刚才的放", "resume", "op:resume"}, {"来首别的", "next", "op:next"},
 		{"我想听前面那一首", "previous", "op:prev"}, {"切回上一曲", "previous", "op:prev"}, {"芽芽去休息吧", "sleep", "sleep_now="},

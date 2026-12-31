@@ -116,9 +116,11 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ### 用声音操作
 
-**D10 测试版 1.1.16-test.59** 默认按键唤醒。橙色键单击播放或暂停，双击下一首，长按 0.6 秒说话，松手后继续听。A 键单击说话，双击上一首，长按 1.2 秒切换唤醒方式。返回键双击停止全部，长按 1.2 秒休眠。开发版在「AI 语音与对话 → 语音模式」统一设置。详见[按键说明](docs/d10-interactions.md)。
+**D10 正式版 1.1.16** 默认按键唤醒。橙色键单击播放或暂停，双击下一首，长按 0.6 秒说话，松手后继续听。A 键单击说话，双击上一首，长按 1.2 秒切换唤醒方式。返回键双击停止全部，长按 1.2 秒休眠。在「AI 语音与对话 → 语音模式」统一设置。详见[按键说明](docs/d10-interactions.md)。
 
-以下为正式版操作。允许麦克风权限后，说 **“你好芽芽”** 或单按正面 **A 键**，听到“我在”后再说“播放儿歌”“换一首”或“暂停”。正常亮屏时，说唤醒词会留在首页或播放页，单按 A 键进入对话页。
+允许麦克风权限后，语音唤醒模式下说 **“你好芽芽”**，D10 也可单按正面 **A 键**，听到“我在”后再说“播放儿歌”“换一首”或“暂停”。正常亮屏时，说唤醒词会留在首页或播放页，单按 A 键进入对话页。
+
+播放儿歌或故事时也可以说「停止播放音乐」，芽芽会安静回到首页。「暂停」留在当前页，「继续」从原处播放。点播时再指定音乐、儿歌或故事。
 
 需要在线聊天时，进入「家长中心 → AI 语音与对话 → DeepSeek 密钥 → Wi-Fi 配置密钥」。此功能无需先授权曲库。
 
@@ -146,7 +148,7 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 - 系统开启省电时，芽芽减少动画，最多空闲 15 秒后暗屏。系统省电或未插电且电量 ≤10% 时，自动模式待机缩至 2 分钟，播放时长和自定义时间不变。
 - 未接电且电量 ≤5% 时，芽芽进入深度休眠，停止播放、关闭麦克风并保留家长入口。接电或电量回升到 8% 以上解除保护，仍遵守可用时段。设备关机由系统处理。
-- 开发版手机可选「关闭语音 / 语音唤醒」，D10 另有默认的「按键唤醒」。按键模式仅在主动对话时开麦。节能预设不改变语音模式。
+- 手机可选「关闭语音 / 语音唤醒」，D10 另有默认的「按键唤醒」。按键模式仅在主动对话时开麦。节能预设不改变语音模式。
 - 低电量时主页和播放页显示剩余百分比，芽芽的小叶子低垂，旁边出现电池图案。
 
 正常模式下，D10 主页的芽芽会歪头、抖叶子、点头、眨单眼和侧看。动作后会停在不同笑脸，停住时不持续绘制。节能模式下不增加动作。
@@ -188,7 +190,7 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ## 设计与开发
 
-本页介绍芽芽 1.1.15。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
+本页介绍芽芽 1.1.16。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
 
 - [版本记录](https://github.com/tiancheng91/bud-os/blob/v1.x/CHANGELOG.md) · [设备实测与排障](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/d10-setup.md) · [Android ADB 使用说明](https://developer.android.com/tools/adb)
 - [设计文档与界面原型](https://github.com/tiancheng91/bud-os/tree/v1.x/docs/design) · [分龄亲子活动](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/family-play.md) · [学习设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/learning.md)
