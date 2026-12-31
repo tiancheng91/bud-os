@@ -25,7 +25,9 @@ var budPrompt string
 
 // Append device help only for relevant turns. Authorization always uses the
 // original utterance, before any help text or teaching hints are attached.
-func deviceHelp(q string) string {
+func deviceHelp(q string) string { return turnHelp(q, false) }
+
+func turnHelp(q string, d10 bool) string {
 	var help string
 	for _, key := range []string{"提醒", "闹钟", "定时", "倒计时", "计时", "叫醒", "准时"} {
 		if strings.Contains(q, key) {
@@ -35,7 +37,11 @@ func deviceHelp(q string) string {
 	}
 	for _, key := range []string{"歌", "音乐", "故事", "播", "曲库", "专辑", "音量", "大声", "小声", "静音", "关掉", "退出", "停", "继续", "换一首", "下一首", "上一首"} {
 		if strings.Contains(q, key) {
-			help += "音乐、儿歌、故事按本地分类找。关掉儿歌或退出播放即暂停，保留进度。“不要停”不停。点播就绪才确认。切歌、暂停、继续成功不出声。音量只报实际百分比。"
+			if d10 {
+				help += "音乐、儿歌、故事按本地分类找。明确要停播只调暂停工具，不说话。否定、转述、咨询不操作。不知道停播原因只说“不知道呢”。等回执，不猜、不解释步骤。音量只报实际百分比。"
+			} else {
+				help += "音乐、儿歌、故事按本地分类找。关掉儿歌或退出播放即暂停，保留进度。“不要停”不停。点播就绪才确认。切歌、暂停、继续成功不出声。音量只报实际百分比。"
+			}
 			break
 		}
 	}
@@ -61,10 +67,7 @@ type Flash struct {
 // UserMessage builds the exact user message for this fixed profile. Only
 // the in-memory auto window replays it. Never use it to authorize an action.
 func (f Flash) UserMessage(q string) string {
-	help := deviceHelp(q)
-	if f.D10 {
-		help = strings.Replace(help, "关掉儿歌或退出播放即暂停，保留进度。", "要停播就调用可用的暂停工具，成功不说话。不能执行只说一句。不猜停播原因，不教操作。", 1)
-	}
+	help := turnHelp(q, f.D10)
 	if hint := help + f.Profile.Hint(q); hint != "" {
 		return "本轮示范方式：" + hint + "\n本轮原话：" + q
 	}
@@ -98,13 +101,17 @@ func (f Flash) Stream(ctx context.Context, history []Exchange, prompt string, de
 		}
 	}
 	registered := mcp.ForTurn(run, prompt, diagnostic, f.CanPause)
+	system := budPrompt + safety + stageHint(f.Stage) + f.Profile.Base()
+	if f.D10 {
+		system += "\n只说一两句，不反问。科普最多三句。害怕时只安慰并请找大人，不科普、不保证安全。别猜家人在哪。学说话只示范。例：爸爸，爸，爸。孩子不想学就说“好呀，先歇一歇。”"
+	}
 	a := fantasy.NewAgent(model,
 		fantasy.WithTools(registered...),
 		fantasy.WithStopConditions(fantasy.StepCountIs(3), fantasy.HasToolCall(pause_media.Name), func([]fantasy.StepResult) bool { return empty.Load() }),
 		fantasy.WithMaxRetries(0),
 		fantasy.WithMaxOutputTokens(320),
 
-		fantasy.WithSystemPrompt(budPrompt+safety+stageHint(f.Stage)+f.Profile.Base()),
+		fantasy.WithSystemPrompt(system),
 	)
 	var msgs []fantasy.Message
 	if f.Summary != "" {

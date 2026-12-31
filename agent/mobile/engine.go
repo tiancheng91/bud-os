@@ -358,6 +358,9 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 		if a.Op == "search_library" {
+			if t.d10 && a.Title == "" && a.Album == "" && a.Artist == "" {
+				a = d10Filter(text, a)
+			}
 			queried = true
 		} else {
 			fired = true

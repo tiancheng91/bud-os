@@ -121,7 +121,7 @@ index 90301d5..a2e56a0 100644
      }
  
 diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
-index 7f72abc..5483bba 100644
+index 7f72abc..12aa648 100644
 --- a/android/src/net/appsvc/bud/Session.kt
 +++ b/android/src/net/appsvc/bud/Session.kt
 @@ -576,5 +576,13 @@ class Session: Service() {
@@ -167,14 +167,18 @@ index 7f72abc..5483bba 100644
 +        val seconds=ConversationPolicy.waitSeconds(prefs.getInt("followSeconds",5),commands.lastOp)
          if(seconds<=0 || !online || !listening || clock.expired(now())){endChat();return}
          // On the D10 avoid feeding its own song to ASR if hardware AEC could not start.
-@@ -1212,5 +1220,6 @@ class Session: Service() {
+@@ -1212,8 +1220,9 @@ class Session: Service() {
          if (Reminders.signaling) return
          if(asleep || inParentPanel || restricted)return
 -        if (manual && !listening && (playing || buttonPlayback) && !timerMuted && online && visible &&
 +        if (manual && (!prefs.getBoolean("mic",false) || timerMuted)) return
++        if (manual && manualStart && !listening) return
 +        if (manual && !listening && (buttonOnly || playing || buttonPlayback) && !timerMuted && online && visible &&
              prefs.getBoolean("mic", false) &&
              checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED) {
+-            if (manualStart) return
+             manualStart = true
+             if (dark) dark = false
 @@ -1244,5 +1253,5 @@ class Session: Service() {
          snapshot.remember(version,playing || autoPlay)
          pause(true)
@@ -202,12 +206,12 @@ index 7f72abc..5483bba 100644
 +            "sleep_now" -> { sleep(); return }
              "home" -> {
                  if(visible && !restricted && !inParentPanel) onHomeRequest?.invoke() else endChat()
-@@ -1387,4 +1402,32 @@ class Session: Service() {
+@@ -1387,5 +1402,34 @@ class Session: Service() {
      }
  
 +    fun buttonToggle() {
 +        when {
-+            manualStart -> { closeRecorder(); promote(); refresh?.invoke() }
++            manualStart -> { closeRecorder(); promote(); updateWakePolicy(); refresh?.invoke() }
 +            chat.isNotEmpty() || cloudStory || learning != null -> endChat()
 +            selected == null -> playRecommended()
 +            else -> toggle()
@@ -234,7 +238,9 @@ index 7f72abc..5483bba 100644
 +    }
 +
      fun endChat(){
++        manualStart = false
          conversations.cancel()
+         val previous=turn++
 diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
 index 49f8ac5..a79dfd4 100644
 --- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
