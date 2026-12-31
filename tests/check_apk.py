@@ -108,8 +108,9 @@ with ZipFile(Path('out') / filename(device)) as apk:
     assert struct.unpack(">II", orb[16:24]) == (192, 192) and len(orb) <= 32768
     for text in ("A 微光球", "B 芽芽声点", "quietOrb"):
         assert text.encode() in apk.read("classes.dex")
+    assert apk.read("assets/LICENSE-BudOS") == Path("LICENSE").read_bytes()
     assert {f for f in files if f.startswith("assets/")} == {
-        *courses, *voice, "assets/orb.png",
+        *courses, *voice, "assets/orb.png", "assets/LICENSE-BudOS",
         "assets/device.json", "assets/deepseek.json", "assets/LICENSE-TEN",
         "assets/LICENSE-FunASR", "assets/LICENSE-Model"}
     assert not any(f.endswith((".jks", ".keystore", ".pem", ".key")) for f in files)

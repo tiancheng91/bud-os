@@ -186,7 +186,7 @@ curl -fsSL https://cdn.appsvc.net/apk/bud-os/install.sh -o install.sh && bash in
 
 ## 设计与开发
 
-本页介绍芽芽 1.1.14。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
+本页介绍芽芽 1.1.15。后续开发见 [v1.x 分支](https://github.com/tiancheng91/bud-os/tree/v1.x)。
 
 - [版本记录](https://github.com/tiancheng91/bud-os/blob/v1.x/CHANGELOG.md) · [设备实测与排障](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/d10-setup.md) · [Android ADB 使用说明](https://developer.android.com/tools/adb)
 - [设计文档与界面原型](https://github.com/tiancheng91/bud-os/tree/v1.x/docs/design) · [分龄亲子活动](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/family-play.md) · [学习设计](https://github.com/tiancheng91/bud-os/blob/v1.x/docs/design/learning.md)
