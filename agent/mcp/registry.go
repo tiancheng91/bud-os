@@ -9,7 +9,6 @@ import (
 	"bud/mcp/calculator"
 	"bud/mcp/clock"
 	"bud/mcp/internal/bridge"
-	"bud/mcp/pause_media"
 	"bud/mcp/play_match"
 	"bud/mcp/player"
 	"bud/mcp/reminder"
@@ -31,22 +30,12 @@ func Registry(exec bridge.Execute, allowPlayback bool) []fantasy.AgentTool {
 }
 
 func ForPrompt(exec bridge.Execute, prompt string, diagnostic bool) []fantasy.AgentTool {
-	return ForTurn(exec, prompt, diagnostic, false)
-}
-
-// ForTurn confines volume to the requested change. Pause is only available
-// for current playback when no other actuator has been offered.
-func ForTurn(exec bridge.Execute, prompt string, diagnostic, canPause bool) []fantasy.AgentTool {
 	a, blocked := tools.Rule(prompt)
 	if !blocked && a.Op == volume.Name && a.Valid() {
 		return []fantasy.AgentTool{volume.New(exec, a)}
 	}
 	allowPlayback := diagnostic || tools.PlaybackRequest(prompt)
-	registered := Registry(exec, allowPlayback)
-	if !allowPlayback && canPause && tools.MayOfferPause(prompt) {
-		registered = append(registered, pause_media.New(exec))
-	}
-	return registered
+	return Registry(exec, allowPlayback)
 }
 
 // Utilities runs before media selection. Order matters: a reminder can mention

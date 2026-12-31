@@ -401,7 +401,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
             }
             item(R.drawable.u_sparkles, "启蒙与成长", "陪我学、成长记录") { show(Page.LEARNING) }
             item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
-            item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
+            item(R.drawable.u_mic, "AI 语音与对话", s.voiceMode) { show(Page.VOICE) }
             item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
             item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
         }
@@ -532,7 +532,7 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
     private fun LinearLayout.developer() {
         note("本地唤醒 · 芽芽 119（FunASR）")
         note("说「你好芽芽」唤醒，识别在设备上完成。")
-        if (!flag("mic")) note("本地语音唤醒未开启。请先到「唤醒与休眠」开启。")
+        if (!flag("mic")) note("请在「AI 语音与对话」选择语音唤醒。")
         if (s.device.id != "d10") return
         val enabled = flag(KwsTrial.KEY)
         card {
@@ -568,18 +568,31 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
         else -> s.sleepLabel
     }
 
-    fun microphoneSwitch(body: LinearLayout) = with(body) {
-        val enabled = flag("mic")
-        item(R.drawable.u_mic, "本地语音唤醒", checked = enabled) {
-            if (!enabled && home.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                if (!systemRequest(42) { home.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 42) })
-                    toast("无法请求麦克风权限")
+    fun voiceMode(body: LinearLayout) = with(body) {
+        val deviceKeys = s.device.id == "d10"
+        val modes = if (deviceKeys) listOf("按键唤醒", "关闭语音", "语音唤醒")
+                    else listOf("关闭语音", "语音唤醒")
+        put(label("语音模式", bold = true).apply { pad(4, 12) })
+        choices(modes, modes.indexOf(s.voiceMode)) { index ->
+            val mode = modes[index]
+            if (mode == s.voiceMode) return@choices
+            val enabled = mode != "关闭语音"
+            if (enabled && home.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                if (systemRequest(42) { home.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 42) }) {
+                    if (deviceKeys) set("keywordWake", mode == "语音唤醒")
+                } else toast("无法请求麦克风权限")
             } else {
-                set("mic", !enabled)
-                s.microphone(!enabled)
+                prefs.edit().putBoolean("mic", enabled).apply {
+                    if (deviceKeys) putBoolean("keywordWake", mode == "语音唤醒")
+                }.apply()
                 s.applyPowerPolicy()
                 refreshSettings()
             }
+        }
+        when (s.voiceMode) {
+            "按键唤醒" -> note("长按橙色键或轻点 A 说话，对话结束自动关麦。")
+            "语音唤醒" -> note("在本机监听“你好芽芽”。语音点歌和问答还需联网。")
+            else -> note("麦克风已关闭，仍可手动播放。")
         }
     }
 

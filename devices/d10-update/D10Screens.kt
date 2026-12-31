@@ -10,9 +10,9 @@ internal fun criticalBattery(level: Int, scale: Int, plugged: Int, guarded: Bool
         else -> level.toLong() * 100 <= scale.toLong() * (if (guarded) 7 else 5)
     }
 
-internal fun parkRecorder(buttonOnly: Boolean, media: Boolean, command: Boolean,
-                          manualStart: Boolean): Boolean =
-    buttonOnly && media && !command && !manualStart
+internal fun parkRecorder(buttonOnly: Boolean, manualStart: Boolean, standby: Boolean,
+                          media: Boolean): Boolean =
+    buttonOnly && !manualStart && (standby || media)
 
 // Each press commits exactly one gesture. All time values use uptimeMillis.
 internal class D10Keys {

@@ -109,19 +109,6 @@ func TestVolumeCommands(t *testing.T) {
 	}
 }
 
-func TestDirectPause(t *testing.T) {
-	for _, q := range []string{"暂停", "停止播放", "请暂停音乐", "暂停儿歌", "暂停故事", "暂停播放。"} {
-		if !DirectPause(q) {
-			t.Error(q)
-		}
-	}
-	for _, q := range []string{"不要暂停", "取消暂停", "为什么暂停音乐", "他说暂停", "暂停吗", "暂停然后下一首", "“暂停”", "播放《暂停》", "让音乐休息一下"} {
-		if DirectPause(q) {
-			t.Error(q)
-		}
-	}
-}
-
 func TestPauseRequiresPlaybackGrant(t *testing.T) {
 	for _, text := range []string{"退出儿歌", "暂停", "停止播放", "关闭音乐", "取消播放", "暂停播放", "暂停儿歌", "关掉故事"} {
 		if a, blocked := Rule(text); a.Valid() || blocked || !MayOfferPause(text) {

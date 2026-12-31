@@ -62,15 +62,7 @@ func (e *Engine) StartSpeechTurn(id int64, dir string, canPause, fromWake bool) 
 	if !filepath.IsAbs(dir) {
 		return invalid
 	}
-	return e.startTurn(id, dir, canPause, fromWake, false)
-}
-
-// StartButtonTurn enables D10 playback controls for both button and keyword input.
-func (e *Engine) StartButtonTurn(id int64, dir string, canPause, fromWake bool) error {
-	if !filepath.IsAbs(dir) {
-		return invalid
-	}
-	return e.startTurn(id, dir, canPause, fromWake, true)
+	return e.startTurn(id, dir, canPause, fromWake)
 }
 
 func (t *turn) replyToCommand(op, receipt string) {

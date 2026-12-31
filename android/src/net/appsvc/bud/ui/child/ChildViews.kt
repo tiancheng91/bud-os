@@ -108,7 +108,7 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
             session.micStarting -> "麦克风准备中"
             !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
             session.wakeSuppressed && session.tapToTalkAvailable -> "点芽芽说话"
-            session.wakeSuppressed -> "播放中 · 按键唤醒"
+            session.wakeSuppressed -> "暂不监听唤醒词"
             else -> "说“你好芽芽”"
         }
         val ready=session.listening && !session.wakeSuppressed && !session.asleep && !mutedTimer

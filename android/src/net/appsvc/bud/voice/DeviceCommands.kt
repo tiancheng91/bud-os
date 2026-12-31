@@ -39,7 +39,7 @@ internal class DeviceCommands(private val session: Session) {
                 }
             }
             else -> {
-                val result = if (lastOp == "pause" && !sameMedia) "stale" else media(data)
+                val result = if (!sameMedia && lastOp in setOf("pause","resume","next","prev","sleep")) "stale" else media(data)
                 if (isCurrentTurn(id)) replyToPlayer(id, key, result)
             }
         }

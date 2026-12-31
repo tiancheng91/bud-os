@@ -117,10 +117,9 @@ internal class VoiceSettings(
         }
         note("设置期间暂停唤醒，退出后恢复。")
         card {
-            panel.microphoneSwitch(this)
+            panel.voiceMode(this)
             item(R.drawable.u_moon, "唤醒与休眠", "调整接话时间") { panel.show(Page.POWER) }
         }
-        note("本地唤醒只在设备上听“你好芽芽”。语音点歌和问答还需联网。")
         note("在线对话 · DeepSeek")
         val saved = ParentKey(home).fingerprint != null
         card {

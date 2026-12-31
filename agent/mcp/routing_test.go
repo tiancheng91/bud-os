@@ -13,18 +13,16 @@ import (
 
 func TestTurnScope(t *testing.T) {
 	for _, c := range []struct {
-		q        string
-		canPause bool
-		names    string
+		q     string
+		names string
 	}{
-		{"关闭儿歌", false, "search_library"},
-		{"关闭儿歌", true, "search_library,pause_media"},
-		{"不要停", true, "search_library"},
-		{"播放儿歌", true, "search_library,player,play_match"},
-		{"把音量调到百分之三十", true, "volume"},
+		{"关闭儿歌", "search_library"},
+		{"不要停", "search_library"},
+		{"播放儿歌", "search_library,player,play_match"},
+		{"把音量调到百分之三十", "volume"},
 	} {
 		var names []string
-		for _, tool := range ForTurn(nil, c.q, false, c.canPause) {
+		for _, tool := range ForPrompt(nil, c.q, false) {
 			names = append(names, tool.Info().Name)
 		}
 		if strings.Join(names, ",") != c.names {
@@ -108,5 +106,13 @@ func TestDecisionCanOnlyCommitOnce(t *testing.T) {
 				t.Fatal(a)
 			}
 		})
+	}
+}
+
+func TestControlVeto(t *testing.T) {
+	for _, q := range []string{"别暂停", "不要再换歌了", "不要停止播放", "播放《安静》", "如果我说暂停", "先关掉再换下一首", "什么时候休眠", "妈妈说停止播放"} {
+		if ControlCandidate(q) {
+			t.Error(q)
+		}
 	}
 }

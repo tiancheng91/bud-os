@@ -1,5 +1,5 @@
 diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
-index 90301d5..a2e56a0 100644
+index 599e9bf..8eccd01 100644
 --- a/android/src/net/appsvc/bud/Home.kt
 +++ b/android/src/net/appsvc/bud/Home.kt
 @@ -317,5 +317,5 @@ class Home : Activity(), ServiceConnection {
@@ -121,92 +121,44 @@ index 90301d5..a2e56a0 100644
      }
  
 diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
-index 7f72abc..12aa648 100644
+index 4d5d4b4..85bc303 100644
 --- a/android/src/net/appsvc/bud/Session.kt
 +++ b/android/src/net/appsvc/bud/Session.kt
-@@ -576,5 +576,13 @@ class Session: Service() {
-     val buttonPlayback get() = prefs.getBoolean("buttonDuringPlayback", false) &&
-         (playing || story != null || cloudStory || learning != null)
--    private val shouldPark get() = parkRecorder(prefs.getBoolean("buttonDuringPlayback", false),
-+    val buttonOnly get() = !prefs.getBoolean("keywordWake", false)
-+    val voiceMode get() = when {
-+        !prefs.getBoolean("mic",false) -> "关闭语音"
-+        buttonOnly -> "按键唤醒"
-+        else -> "语音唤醒"
-+    }
-+    private val shouldPark get() = if (buttonOnly)
-+        !manualStart && (phase == Phase.STANDBY || phase == Phase.NOTICE || cloudStory || learning != null)
-+    else parkRecorder(prefs.getBoolean("buttonDuringPlayback", false),
-         playing || story != null || cloudStory || learning != null,
-         capturing || handingOff, manualStart)
-@@ -592,5 +600,5 @@ class Session: Service() {
+@@ -589,5 +589,5 @@ class Session: Service() {
          if (shouldPark) {
              parked = true
 -            if (ear != null) closeRecorder()
 +            if (ear != null) { closeRecorder(); promote() }
              return
          }
-@@ -826,5 +834,5 @@ class Session: Service() {
+@@ -823,5 +823,5 @@ class Session: Service() {
              callback.resetChat();promote();return
          }
 -        if(ear!=null||asleep||timerMuted||dark && screenMicOnly)return
 +        if(!prefs.getBoolean("mic",false)||ear!=null||asleep||timerMuted||dark && screenMicOnly)return
          if (shouldPark) { parked = true; return }
          val tag=++generation
-@@ -925,5 +933,5 @@ class Session: Service() {
-         callback.resetChat()
-     }
--    val wakeSuppressed get()=inParentPanel || timerMuted ||
-+    val wakeSuppressed get()=buttonOnly || inParentPanel || timerMuted ||
-         ((playing || story!=null || cloudStory || learning!=null || speaking || Reminders.signaling) && prefs.getBoolean("buttonDuringPlayback",false))
-     val canInterrupt get()=listening && !asleep && !inParentPanel && !timerMuted &&
-@@ -969,5 +977,5 @@ class Session: Service() {
+@@ -971,5 +971,5 @@ class Session: Service() {
          }
          followWhenReady=null
 -        val seconds=ConversationPolicy.waitSeconds(prefs.getInt("followSeconds",8),commands.lastOp)
 +        val seconds=ConversationPolicy.waitSeconds(prefs.getInt("followSeconds",5),commands.lastOp)
          if(seconds<=0 || !online || !listening || clock.expired(now())){endChat();return}
          // On the D10 avoid feeding its own song to ASR if hardware AEC could not start.
-@@ -1212,8 +1220,9 @@ class Session: Service() {
+@@ -1214,4 +1214,5 @@ class Session: Service() {
          if (Reminders.signaling) return
          if(asleep || inParentPanel || restricted)return
--        if (manual && !listening && (playing || buttonPlayback) && !timerMuted && online && visible &&
 +        if (manual && (!prefs.getBoolean("mic",false) || timerMuted)) return
-+        if (manual && manualStart && !listening) return
-+        if (manual && !listening && (buttonOnly || playing || buttonPlayback) && !timerMuted && online && visible &&
+         if (manual && !listening && buttonOnly && !timerMuted && online && visible &&
              prefs.getBoolean("mic", false) &&
-             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED) {
--            if (manualStart) return
-             manualStart = true
-             if (dark) dark = false
-@@ -1244,5 +1253,5 @@ class Session: Service() {
+@@ -1246,5 +1247,5 @@ class Session: Service() {
          snapshot.remember(version,playing || autoPlay)
          pause(true)
 -        if(manual)capture()
 +        if(manual)capture(seconds=if(buttonOnly) 5 else 8)
          refresh?.invoke()
      }
-@@ -1270,6 +1279,6 @@ class Session: Service() {
-         ear?.interruptible(id)
-         voiceOutput.start(id,voiceGain())
--        val canPause=playing || autoPlay || snapshot.pending(version)
--        mediaVersion=if(canPause) version else -1L
-+        val canPause=playing || autoPlay || snapshot.pending(version) || interruptedContent
-+        mediaVersion=version
-         chat="正在识别…";refresh?.invoke()
-         callback.submit(id, wav, canPause, fromWake)
-@@ -1342,4 +1351,10 @@ class Session: Service() {
-         if (cloudStory && type != "story_line" && type != "done" && type != "error") return
-         when (type) {
-+            "stop_all", "pause_now" -> {
-+                if (mediaVersion == version) stopAll(type == "stop_all")
-+                else endChat()
-+                return
-+            }
-+            "sleep_now" -> { sleep(); return }
-             "home" -> {
-                 if(visible && !restricted && !inParentPanel) onHomeRequest?.invoke() else endChat()
-@@ -1387,5 +1402,34 @@ class Session: Service() {
+@@ -1397,7 +1398,17 @@ class Session: Service() {
      }
  
 +    fun buttonToggle() {
@@ -218,41 +170,36 @@ index 7f72abc..12aa648 100644
 +        }
 +    }
 +
-+    // Invalidate the pending intro and playback snapshot before ending the turn.
-+    // No delayed completion or interrupted lesson may restart audio after stop.
-+    fun stopAll(home: Boolean = true) {
-+        Reminders.dismissPlayback()
+     // Invalidate the pending intro and playback snapshot before ending the turn.
+     // No delayed completion or interrupted lesson may restart audio after stop.
+     fun stopAll(home: Boolean = true) {
 +        manualStart = false
-+        requestedPlayback = false
-+        openPlayer = false
-+        version++
-+        snapshot.discard()
-+        discardInterrupted()
-+        cancelStory()
-+        save()
-+        releasePlayer()
-+        endChat()
-+        promote()
-+        sync()
-+        if (home && visible && !restricted && !inParentPanel) onHomeRequest?.invoke()
-+    }
-+
+         Reminders.dismissPlayback()
+         requestedPlayback = false
+@@ -1416,4 +1427,5 @@ class Session: Service() {
+ 
      fun endChat(){
 +        manualStart = false
          conversations.cancel()
          val previous=turn++
 diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
-index 49f8ac5..a79dfd4 100644
+index 47c3e4d..247cdeb 100644
 --- a/android/src/net/appsvc/bud/ui/child/ChildViews.kt
 +++ b/android/src/net/appsvc/bud/ui/child/ChildViews.kt
 @@ -110,4 +110,5 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
              session.speaking -> "芽芽在说话"
              session.micStarting -> "麦克风准备中"
 +            session.buttonOnly && session.prefs.getBoolean("mic",false) && !session.listening -> "长按橙色键说话"
-             session.buttonPlayback && session.prefs.getBoolean("mic",false) -> "播放中 · 按 A 键说话"
              !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
+             session.wakeSuppressed && session.tapToTalkAvailable -> "点芽芽说话"
+@@ -122,4 +123,5 @@ internal open class ChildViews(val home:Home, val session:Session, val viewport:
+             session.asleep || mutedTimer -> R.drawable.u_moon
+             session.micStarting -> R.drawable.u_mic
++            session.buttonOnly && session.prefs.getBoolean("mic",false) && !session.listening -> "长按橙色键说话"
+             !session.listening -> R.drawable.u_mic_off
+             else -> R.drawable.u_headphones
 diff --git a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
-index ceadf12..c5c8803 100644
+index 6729008..e23318c 100644
 --- a/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/ParentHelp.kt
 @@ -14,5 +14,5 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
@@ -277,88 +224,25 @@ index ceadf12..c5c8803 100644
 @@ -38,5 +40,5 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
          note("点问题看说明，再点一次收起")
          question("为什么屏幕中间只有声点或微光球？",
--            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，正常亮屏时单按 A 键进入对话页，唤醒词留在主页或播放页。")
-+            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕，可查看原界面。长按橙色键说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，正常亮屏时单按 A 键进入对话页，唤醒词留在主页或播放页。")
+-            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕或快速连按两次对话键，可查看原界面。单按对话键按原有权限说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，唤醒词留在主页或播放页。")
++            "这是黑屏听音。空闲 10 秒后动画消失，亮度降至最低，语音交互时再次显示。唤醒词不会主动切换到黑屏。双击屏幕，可查看原界面。长按橙色键说话，单点屏幕不会录音。暗屏后自动恢复。家长中心可关闭「息屏动画」，唤醒词留在主页或播放页。")
          question("第一次用，怎么给宝宝放儿歌？",
              "在「曲库管理」授权芽芽总目录，把文件放到里面的「儿歌」文件夹，再点「重扫曲库」。也可以用同一网络下的电脑打开「Wi-Fi 传歌」显示的网址。\n\n在「首页与动效」选「宝宝听」，在首页选歌或续播。只听本地音乐可关麦，不用配密钥。")
-@@ -56,5 +58,5 @@ internal class ParentHelp(home: Home, private val session: Session) : ParentView
-             "开启本地语音唤醒后，回答、编故事或朗读时都可以喊“你好芽芽”。已开在线对话时可以直接接着说新要求，没开时只停止故事。被打断的故事不会自动续讲。\n\n如果设了「播放时仅按键唤醒」，请点芽芽、按对话键或点「结束故事」。关麦时仍可点「结束故事」。")
-         question("喊芽芽没反应，检查哪里？",
--            "先点亮屏幕。如果显示「已休眠」，点一下唤醒。到「AI 语音与对话」打开本地语音唤醒，允许麦克风权限。问答和语音点歌还需联网、保存 DeepSeek 密钥并允许在线对话。\n\n退出家长中心再试，设置期间会暂停唤醒。只有放歌时喊不动？检查「唤醒与休眠」里的「播放时仅按键唤醒」。暗屏后喊不动？检查「暗屏后仍可唤醒」和「定时期间关麦」。")
-+            "先点亮屏幕。如果显示「已休眠」，点一下唤醒。到「AI 语音与对话」选语音唤醒，允许麦克风权限。问答和语音点歌还需联网、保存 DeepSeek 密钥并允许在线对话。\n\n退出家长中心再试，设置期间会暂停唤醒。只有放歌时喊不动？检查「唤醒与休眠」里的「播放时仅按键唤醒」。暗屏后喊不动？检查「暗屏后仍可唤醒」和「定时期间关麦」。")
-         question("暗屏、锁屏和休眠有什么区别？",
-             "暗屏会调低亮度，音乐可以继续。想真正熄屏，去「唤醒与休眠」里的「暗屏与锁屏」设置系统熄屏时间。锁屏后可能要手动解锁。\n\n休眠会停播、关麦，喊芽芽也听不到。先按键或亮屏点一下。")
-diff --git a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-index 93889aa..07a587f 100644
---- a/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-+++ b/android/src/net/appsvc/bud/ui/parent/ParentPanel.kt
-@@ -421,5 +421,5 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
-             item(R.drawable.u_sparkles, "启蒙与成长", "陪我学、成长记录") { show(Page.LEARNING) }
-             item(R.drawable.u_sun, "陪伴与技能", "生日、提醒") { show(Page.SKILLS) }
--            item(R.drawable.u_mic, "AI 语音与对话", if (flag("mic")) "唤醒开" else "唤醒关") { show(Page.VOICE) }
-+            item(R.drawable.u_mic, "AI 语音与对话", s.voiceMode) { show(Page.VOICE) }
-             item(R.drawable.u_book, "使用时长", "时段与播放次数") { show(Page.ACTIVITY) }
-             item(R.drawable.u_book, "AI 用量与费用", "按日查看") { show(Page.USAGE) }
-@@ -574,16 +574,18 @@ internal class ParentPanel(home: Home, private val s: Session, private val exit:
- 
-     fun microphoneSwitch(body: LinearLayout) = with(body) {
--        val enabled = flag("mic")
--        item(R.drawable.u_mic, "本地语音唤醒", checked = enabled) {
--            if (!enabled && home.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-+        val modes = listOf("按键唤醒", "语音唤醒", "关闭语音")
-+        choices(modes, modes.indexOf(s.voiceMode)) { index ->
-+            val enabled = index != 2
-+            if (enabled && home.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-+                set("keywordWake", index == 1)
-                 if (!systemRequest(42) { home.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 42) })
-                     toast("无法请求麦克风权限")
-             } else {
--                set("mic", !enabled)
--                s.microphone(!enabled)
-+                prefs.edit().putBoolean("mic", enabled).putBoolean("keywordWake", index == 1).apply()
-                 s.applyPowerPolicy()
-                 refreshSettings()
-             }
-         }
-+        note("长按橙色键或轻点 A 说话。按键模式在对话结束后关麦，语音模式可喊“你好芽芽”。")
-     }
- 
 diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-index d5e7141..884d8d3 100644
+index e2bdda9..b4d8dc5 100644
 --- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
 +++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
-@@ -52,7 +52,7 @@ internal class PowerSettings(
+@@ -51,5 +51,5 @@ internal class PowerSettings(
          val preset = Preset.entries.firstOrNull { it.key == prefs.getString("powerMode", "normal") }
              ?: Preset.NORMAL
 -        val follow = prefs.getInt("followSeconds", 8)
 +        val follow = prefs.getInt("followSeconds", 5)
          val dim = prefs.getInt("dimSeconds", 60)
--        val mic = flag("mic")
-+        val mic = flag("mic") && !s.buttonOnly
-         note("先选模式，再微调。切换模式会重设下方的唤醒和时间选项。")
-         card {
-@@ -67,5 +67,5 @@ internal class PowerSettings(
+         val mic = flag("mic")
+@@ -66,5 +66,5 @@ internal class PowerSettings(
          card {
              with(panel) { this@card.animationSwitch() }
 -            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕或连按两次语音键恢复原页面。正常亮屏时单按 A 键进对话页，说“你好芽芽”留在主页或播放页。")
 +            note("只在空闲到时后显示听音动画。主页和播放页可直接语音交互。双击屏幕恢复原页面。正常亮屏时单按 A 键进对话页，说“你好芽芽”留在主页或播放页。")
              note("暗屏后仍可唤醒时，聆听和回答会显示动画。系统熄屏后能否亮屏取决于设备。")
          }
-@@ -118,5 +118,5 @@ internal class PowerSettings(
-                 policyChanged()
-             }
--            note("关闭后每次都要重新唤醒。开启后可直接接话，点歌最多等 5 秒，播放控制最多等 4 秒。超时请再说“你好芽芽”。周围有人说话时可能误收音。")
-+            note("关闭后每次都要重新唤醒。开启后可直接接话，点歌最多等 5 秒，播放控制最多等 4 秒。超时请重新唤醒。周围有人说话时可能误收音。")
-         }
-     }
-diff --git a/android/src/net/appsvc/bud/voice/VoiceAgent.kt b/android/src/net/appsvc/bud/voice/VoiceAgent.kt
-index adad946..278516e 100644
---- a/android/src/net/appsvc/bud/voice/VoiceAgent.kt
-+++ b/android/src/net/appsvc/bud/voice/VoiceAgent.kt
-@@ -56,5 +56,5 @@ internal class VoiceAgent(
-                 val agent = chatEngine()
-                 if (!current(id) || !online) return@execute
--                agent.startSpeechTurn(id, context.cacheDir.absolutePath, canPause, fromWake)
-+                agent.startButtonTurn(id, context.cacheDir.absolutePath, canPause, fromWake)
-                 agent.submitWav(id, wav)
-             } catch (_: Exception) {

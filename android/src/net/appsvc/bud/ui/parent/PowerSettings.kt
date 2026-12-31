@@ -31,7 +31,6 @@ internal class PowerSettings(
             .putInt("dimSeconds", preset.dim)
             .putInt("followSeconds", preset.follow)
             .putBoolean("screenMicOnly", preset == Preset.ECO)
-            .putBoolean("buttonDuringPlayback", preset == Preset.ECO)
             .putBoolean("stayCharging", preset == Preset.ALWAYS)
             .apply()
         if (preset == Preset.ECO) s.setIdleMinutes(preset.idle) else s.restoreAutoSleep()
@@ -59,7 +58,7 @@ internal class PowerSettings(
             gap(8)
             choices(Preset.entries.map { it.title }, preset.ordinal) { usePreset(Preset.entries[it]) }
             note(when (preset) {
-                Preset.ECO -> "默认减少动效，暗屏关麦，播放时用按键说话。"
+                Preset.ECO -> "默认减少动效，暗屏关麦。"
                 Preset.NORMAL -> "默认 60 秒暗屏，待机 5 分钟、播放 15 分钟无操作后休眠。"
                 Preset.ALWAYS -> "默认充电时保持待机，拔电后恢复空闲休眠。"
             })
@@ -92,21 +91,19 @@ internal class PowerSettings(
             }
             note("自动模式下，待机 5 分钟，放歌、讲故事或上课 15 分钟。固定时长适用于全部场景。自动换歌不续时，到时停播并关麦。")
         }
+        if (!mic) return@with
         note("唤醒与对话")
-        card {
-            panel.microphoneSwitch(this)
-            item(R.drawable.u_mic, "暗屏后仍可唤醒", checked = mic && !s.screenMicOnly, enabled = mic) {
+        if (!s.buttonOnly) card {
+            item(R.drawable.u_mic, "暗屏后仍可唤醒", checked = !s.screenMicOnly) {
                 togglePolicy("screenMicOnly", !s.screenMicOnly)
             }
-            item(R.drawable.u_headphones, "播放时仅按键唤醒", checked = flag("buttonDuringPlayback"), enabled = mic) {
-                togglePolicy("buttonDuringPlayback")
+            if (!s.screenMicOnly) {
+                val lights = prefs.getBoolean("wakeLights", true)
+                item(R.drawable.u_sun, "唤醒时亮屏", checked = lights) {
+                    togglePolicy("wakeLights", !lights)
+                }
+                note("暗屏唤醒需持续使用麦克风。系统锁屏后，能否自动亮屏由设备决定。")
             }
-            if (mic && flag("buttonDuringPlayback")) note("放歌、说话和讲故事时不响应唤醒词。想喊芽芽打断，请关闭此项。")
-            val lights = prefs.getBoolean("wakeLights", true)
-            item(R.drawable.u_sun, "唤醒时亮屏", checked = lights, enabled = mic && !s.screenMicOnly) {
-                togglePolicy("wakeLights", !lights)
-            }
-            note("暗屏唤醒需持续使用麦克风。系统锁屏后，能否自动亮屏由设备决定。")
         }
         card {
             put(label("连续对话", bold = true).apply { pad(4, 12) })
@@ -115,7 +112,7 @@ internal class PowerSettings(
                 prefs.edit().putInt("followSeconds", seconds[it]).apply()
                 policyChanged()
             }
-            note("关闭后每次都要重新唤醒。开启后可直接接话，点歌最多等 5 秒，播放控制最多等 4 秒。超时请再说“你好芽芽”。周围有人说话时可能误收音。")
+            note("关闭后每次都要重新唤醒。开启后可直接接话，点歌最多等 5 秒，播放控制最多等 4 秒。超时请重新唤醒。周围有人说话时可能误收音。")
         }
     }
 
@@ -131,7 +128,7 @@ internal class PowerSettings(
                 panel.refreshSettings()
             }
             note("点选后立即计时，优先于空闲休眠和充电待机。期间操作不会延长时间。")
-            item(R.drawable.u_mic, "定时期间关麦", checked = flag("timerMuteMic")) {
+            if (flag("mic")) item(R.drawable.u_mic, "定时期间关麦", checked = flag("timerMuteMic")) {
                 togglePolicy("timerMuteMic")
             }
         }

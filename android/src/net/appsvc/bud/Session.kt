@@ -825,8 +825,13 @@ class Session: Service() {
         if(chat.isNotEmpty())endChat()
         callback.resetChat()
     }
-    val wakeSuppressed get()=inParentPanel || timerMuted ||
-        ((playing || story!=null || cloudStory || learning!=null || speaking || Reminders.signaling) && prefs.getBoolean("buttonDuringPlayback",false))
+    val buttonOnly get()=device.id=="d10" && !prefs.getBoolean("keywordWake",false)
+    val voiceMode get()=when {
+        !prefs.getBoolean("mic",false) -> "关闭语音"
+        buttonOnly -> "按键唤醒"
+        else -> "语音唤醒"
+    }
+    val wakeSuppressed get()=buttonOnly || inParentPanel || timerMuted || Reminders.signaling
     val canInterrupt get()=listening && !asleep && !inParentPanel && !timerMuted &&
         ((thinking || speaking) && (online || cloudStory) || learning!=null)
     val keywordInterrupt get()=canInterrupt && !wakeSuppressed
@@ -1157,8 +1162,8 @@ class Session: Service() {
         updateWakePolicy()
         ear?.interruptible(id)
         voiceOutput.start(id,voiceGain())
-        val canPause=playing || autoPlay || snapshot.pending(version)
-        mediaVersion=if(canPause) version else -1L
+        val canPause=playing || autoPlay || snapshot.pending(version) || interruptedContent
+        mediaVersion=version
         chat="正在识别…";refresh?.invoke()
         callback.submit(id, wav, canPause, fromWake)
     }
@@ -1229,6 +1234,14 @@ class Session: Service() {
         learning?.let { it.event(type,event.optString("payload")); return }
         if (cloudStory && type != "story_line" && type != "done" && type != "error") return
         when (type) {
+            "stop_all", "pause_now", "sleep_now" -> {
+                when {
+                    mediaVersion != version -> endChat()
+                    type == "sleep_now" -> sleep()
+                    else -> stopAll(type == "stop_all")
+                }
+                return
+            }
             "home" -> {
                 if(visible && !restricted && !inParentPanel) onHomeRequest?.invoke() else endChat()
                 return
@@ -1272,6 +1285,24 @@ class Session: Service() {
             else -> return
         }
         refresh?.invoke()
+    }
+
+    // Invalidate the pending intro and playback snapshot before ending the turn.
+    // No delayed completion or interrupted lesson may restart audio after stop.
+    fun stopAll(home: Boolean = true) {
+        Reminders.dismissPlayback()
+        requestedPlayback = false
+        openPlayer = false
+        version++
+        snapshot.discard()
+        discardInterrupted()
+        cancelStory()
+        save()
+        releasePlayer()
+        endChat()
+        promote()
+        sync()
+        if (home && visible && !restricted && !inParentPanel) onHomeRequest?.invoke()
     }
 
     fun endChat(){

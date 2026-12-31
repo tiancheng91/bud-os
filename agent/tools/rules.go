@@ -156,16 +156,6 @@ func isQuestion(s string) bool {
 	return containsAny(s, "吗", "？", "?", "为什么", "怎么", "是什么", "如何", "什么意思", "能否", "有什么", "是谁", "哪里", "怎样", "哪个")
 }
 
-// DirectPause is separate from general media matches. Only the engine
-// with a current playback grant may use this exact, single-action path.
-func DirectPause(text string) bool {
-	switch normalize(text) {
-	case "暂停", "暂停播放", "停止播放", "暂停音乐", "暂停儿歌", "暂停故事":
-		return true
-	}
-	return false
-}
-
 // MayOfferPause only vetoes unsafe contexts. The model decides ambiguous intent.
 func MayOfferPause(text string) bool {
 	s := normalize(text)

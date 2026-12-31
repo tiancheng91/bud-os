@@ -65,7 +65,6 @@ type turn struct {
 	cacheDir string
 	canPause bool
 	fromWake bool
-	d10      bool
 }
 
 var stale = errors.New("inactive or already submitted")
@@ -135,9 +134,9 @@ func (e *Engine) SetContextMode(mode string) error {
 }
 
 func (e *Engine) StartTurn(id int64) error {
-	return e.startTurn(id, "", false, false, false)
+	return e.startTurn(id, "", false, false)
 }
-func (e *Engine) startTurn(id int64, dir string, canPause, fromWake, d10 bool) error {
+func (e *Engine) startTurn(id int64, dir string, canPause, fromWake bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed || id <= e.last {
@@ -149,7 +148,6 @@ func (e *Engine) startTurn(id int64, dir string, canPause, fromWake, d10 bool) e
 	t.cacheDir = dir
 	t.canPause = canPause
 	t.fromWake = fromWake
-	t.d10 = d10
 	e.last = id
 	e.current = t
 	go t.run()
@@ -338,11 +336,9 @@ func (t *turn) answer(text string) error {
 		t.emit("empty", nil)
 		return nil
 	}
-	if t.d10 {
-		if event := d10Control(text); event != "" {
-			t.emit(event, nil)
-			return nil
-		}
+	if event := shortcut(text); event != "" && (event != "pause_now" || t.canPause) {
+		t.emit(event, nil)
+		return nil
 	}
 	switch strings.TrimRight(text, "。！! ") {
 	case "回首页", "回到首页", "返回首页", "回主页", "回到主页", "返回主页":
@@ -358,8 +354,8 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 		if a.Op == "search_library" {
-			if t.d10 && a.Title == "" && a.Album == "" && a.Artist == "" {
-				a = d10Filter(text, a)
+			if a.Title == "" && a.Album == "" && a.Artist == "" {
+				a = mediaFilter(text, a)
 			}
 			queried = true
 		} else {
@@ -386,18 +382,40 @@ func (t *turn) answer(text string) error {
 			return "", stale
 		}
 	}
-	model := providers.Flash{D10: t.d10, Target: t.plan.Chat, Meter: t.meter, CanPause: t.canPause, Stage: t.stage, Profile: t.profile}
+	model := providers.Flash{Target: t.plan.Chat, Meter: t.meter, Stage: t.stage, Profile: t.profile}
 	if line, matched, err := mcp.Utilities(t.ctx, t.profile, text, model.Choose, execute); matched {
 		if err == nil && t.active() {
 			t.utilityReply(line)
 		}
 		return err
 	}
-	if t.canPause && tools.DirectPause(text) {
-		_, err := execute("rule", tools.Action{Op: "pause"})
-		return err
-	}
 	action, blocked := tools.Rule(text)
+	if t.plan.Chat.Provider != "mock" && !action.Valid() && mcp.ControlCandidate(text) {
+		op, err := mcp.Control(t.ctx, text, model.Choose)
+		if err != nil || !t.active() {
+			return err
+		}
+		switch op {
+		case "stop", "pause", "sleep":
+			if op != "pause" || t.canPause {
+				t.emit(map[string]string{"stop": "stop_all", "pause": "pause_now", "sleep": "sleep_now"}[op], nil)
+			} else {
+				t.emit("empty", nil)
+			}
+			return nil
+		case "previous", "next", "resume":
+			if op == "previous" {
+				op = "prev"
+			}
+			action, blocked = tools.Action{Op: op}, false
+		default:
+			// A declined playback request must not reach a second actuator.
+			if blocked || tools.PlaybackRequest(text) {
+				t.emit("empty", nil)
+				return nil
+			}
+		}
+	}
 	if blocked {
 		t.emit("text", "没有执行操作。")
 		return nil
@@ -435,20 +453,9 @@ func (t *turn) answer(text string) error {
 		model.Summary, history = t.window.Snapshot()
 	}
 	t.mu.Unlock()
-	paused := false
 
 	var answer, sentence strings.Builder
-	var responder dialog.Agent = dialog.Local{Model: model, History: history, Execute: func(id string, a tools.Action) (string, error) {
-		if a.Op != "pause" {
-			return execute(id, a)
-		}
-		if !t.canPause || queried || answer.Len() > 0 || !tools.MayOfferPause(text) {
-			return "", stale
-		}
-		r, err := execute(id, a)
-		paused = err == nil
-		return r, err
-	}}
+	var responder dialog.Agent = dialog.Local{Model: model, History: history, Execute: execute}
 	// Do not make the model's HTTP stream wait for AudioTrack to play previous sentences.
 	ctx, cancel := context.WithCancel(t.ctx)
 	defer cancel()
@@ -536,9 +543,6 @@ func (t *turn) answer(text string) error {
 	}
 	if speechErr != nil {
 		return speechErr
-	}
-	if paused {
-		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -5,7 +5,7 @@ diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Hom
          val s=service ?: return@Runnable
          if(visible && hasWindowFocus() && panel==null && !s.restricted && !s.asleep && !dimmed && !revealed &&
 -            s.prefs.getBoolean("quietScreen",true) && (s.chat.isNotEmpty() || s.listening && s.prefs.getBoolean("onlineVoice",false))) {
-+            s.prefs.getBoolean("quietScreen",true) && (s.chat.isNotEmpty() || s.buttonPlayback || s.listening && s.prefs.getBoolean("onlineVoice",false))) {
++            s.prefs.getBoolean("quietScreen",true) && (s.chat.isNotEmpty() || s.buttonOnly || s.listening && s.prefs.getBoolean("onlineVoice",false))) {
              s.beginChat()
          }
 @@ -100,4 +100,14 @@
@@ -173,16 +173,13 @@ diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/
 +        if (visible) manualStart = false
          inParentPanel = visible
          updateTime(true)
-@@ -530,5 +565,31 @@
+@@ -530,5 +565,28 @@
          updateWakePolicy()
      }
 +    private var manualStart = false
 +    private var parked = false
-+    val buttonPlayback get() = prefs.getBoolean("buttonDuringPlayback", false) &&
-+        (playing || story != null || cloudStory || learning != null)
-+    private val shouldPark get() = parkRecorder(prefs.getBoolean("buttonDuringPlayback", false),
-+        playing || story != null || cloudStory || learning != null,
-+        capturing || handingOff, manualStart)
++    private val shouldPark get() = parkRecorder(buttonOnly, manualStart,
++        phase == Phase.STANDBY || phase == Phase.NOTICE, cloudStory || learning != null)
 +
 +    // Keep playback, audio focus and the conversation intact while releasing AudioRecord.
 +    private fun closeRecorder() {
@@ -250,7 +247,7 @@ diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/
 @@ -1120,4 +1195,15 @@
          if (Reminders.signaling) return
          if(asleep || inParentPanel || restricted)return
-+        if (manual && !listening && (playing || buttonPlayback) && !timerMuted && online && visible &&
++        if (manual && !listening && buttonOnly && !timerMuted && online && visible &&
 +            prefs.getBoolean("mic", false) &&
 +            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED) {
 +            if (manualStart) return
@@ -273,14 +270,13 @@ diff --git a/android/src/net/appsvc/bud/ui/child/ChildViews.kt b/android/src/net
 +    val motion = !session.systemSaver && !session.prefs.getBoolean("reduceMotion",false) &&
          session.prefs.getString("powerMode","normal") != "eco" && home.allowsMotion()
      fun dp(n:Int) = viewport.dp(n)
-@@ -106,5 +106,9 @@
+@@ -106,5 +106,8 @@
              session.asleep -> "已休眠 · 麦克风已关"
              mutedTimer -> "定时中 · 麦克风已关闭"
 +            session.capturing -> "我在听"
 +            session.thinking -> "想一想…"
 +            session.speaking -> "芽芽在说话"
              session.micStarting -> "麦克风准备中"
-+            session.buttonPlayback && session.prefs.getBoolean("mic",false) -> "播放中 · 按 A 键说话"
              !session.listening -> if(session.prefs.getBoolean("mic",false)) "麦克风不可用" else "麦克风已关闭"
              session.wakeSuppressed && session.tapToTalkAvailable -> "点芽芽说话"
 diff --git a/android/src/net/appsvc/bud/ui/child/LauncherPage.kt b/android/src/net/appsvc/bud/ui/child/LauncherPage.kt
@@ -371,10 +367,3 @@ diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src
 +        note("系统省电时减少动效，空闲最多 15 秒暗屏。自动待机缩至 2 分钟。未接电且电量 ≤5% 时停播、关麦，接电解除。")
          note("播放与休眠")
          card {
-@@ -103,5 +104,5 @@
-                 togglePolicy("buttonDuringPlayback")
-             }
--            if (mic && flag("buttonDuringPlayback")) note("放歌、说话和讲故事时不响应唤醒词。想喊芽芽打断，请关闭此项。")
-+            if (mic && flag("buttonDuringPlayback")) note("播放音乐、故事或课程时关麦，按 A 键重新开麦说话。要用“你好芽芽”打断播放，请关闭此项。")
-             val lights = prefs.getBoolean("wakeLights", true)
-             item(R.drawable.u_sun, "唤醒时亮屏", checked = lights, enabled = mic && !s.screenMicOnly) {
