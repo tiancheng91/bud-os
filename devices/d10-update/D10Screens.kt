@@ -65,3 +65,17 @@ internal class D10Keys {
         return result
     }
 }
+
+internal object DarkPlayback {
+    fun target(page: String, manual: Boolean, voice: Boolean) =
+        if (manual && !voice && page == "quiet") "dark" else page
+
+    fun transport(key: D10Keys.Key, action: D10Keys.Gesture) = when (key) {
+        D10Keys.Key.ORANGE -> action != D10Keys.Gesture.HOLD
+        D10Keys.Key.A -> action == D10Keys.Gesture.DOUBLE
+        D10Keys.Key.BACK -> false
+    }
+
+    fun hold(enabled: Boolean, playing: Boolean, saving: Boolean, locking: Boolean) =
+        enabled && playing && !saving && !locking
+}

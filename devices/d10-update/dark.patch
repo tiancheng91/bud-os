@@ -1,0 +1,126 @@
+diff --git a/android/src/net/appsvc/bud/Home.kt b/android/src/net/appsvc/bud/Home.kt
+index 8eccd01..b2f695b 100644
+--- a/android/src/net/appsvc/bud/Home.kt
++++ b/android/src/net/appsvc/bud/Home.kt
+@@ -51,4 +51,5 @@ class Home : Activity(), ServiceConnection {
+     private var nextGreeting=0L
+     private var dimmed=false
++    private var manualDark=false
+     private lateinit var surface: FrameLayout
+     private var revealed=true
+@@ -122,5 +123,5 @@ class Home : Activity(), ServiceConnection {
+         val now = SystemClock.uptimeMillis()
+         val previous = quietTimer.deadline
+-        val mode = quietTimer.screen(requested, voice, now)
++        val mode = quietTimer.screen(DarkPlayback.target(requested, manualDark, voice), voice, now)
+         val deadline = quietTimer.deadline
+         if (previous != deadline) {
+@@ -129,6 +130,5 @@ class Home : Activity(), ServiceConnection {
+         }
+         when {
+-            mode == "dark" && requested == "quiet" -> brightness(0f)
+-            mode == "dark" -> brightness(.06f)
++            mode == "dark" -> brightness(0f)
+             mode == "quiet" && (!dimmed || !voice || service?.prefs?.getBoolean("wakeLights",true)==true) -> brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+             mode == "quiet" -> brightness(.06f)
+@@ -138,5 +138,5 @@ class Home : Activity(), ServiceConnection {
+     }
+ 
+-    private val darken=Runnable { if(visible && panel==null)dim() }
++    private val darken=Runnable { if(visible && panel==null)dim(false) }
+ 
+     private var bindAttempt=false
+@@ -518,5 +518,6 @@ class Home : Activity(), ServiceConnection {
+     }
+     // Window-only fallback. A device-wide lock requires a separate, explicit grant.
+-    internal fun dim(){
++    internal fun dim() = dim(true)
++    private fun dim(manual: Boolean){
+         if(!visible || dimmed || !revealed || panel!=null || root.keepScreenOn || !hasWindowFocus())return
+         if (service?.restricted==true || service?.asleep==true) return
+@@ -524,4 +525,5 @@ class Home : Activity(), ServiceConnection {
+         h.removeCallbacks(darken)
+         hideDesktop()
++        manualDark=manual
+         dimmed=true
+         service?.visibility(true,true)
+@@ -531,4 +533,5 @@ class Home : Activity(), ServiceConnection {
+     }
+     private fun clearDim(){
++        manualDark=false
+         h.removeCallbacks(restDim)
+         h.removeCallbacks(finishQuiet)
+@@ -684,6 +687,8 @@ class Home : Activity(), ServiceConnection {
+         if (asleep) returnToDesktop()
+         s.touch()
+-        clearDim()
+-        scheduleDim()
++        if (!dimmed || !DarkPlayback.transport(key, gesture)) {
++            clearDim()
++            scheduleDim()
++        }
+         val orange = key == D10Keys.Key.ORANGE
+         when (gesture) {
+@@ -855,5 +860,9 @@ class Home : Activity(), ServiceConnection {
+         barsOnBlack(mode=="quiet" || mode=="dark")
+         val inPlace=inlineVoice && s.chat.isNotEmpty() && Screens.supportsVoice(mode)
+-        val keep=inPlace || mode=="chat" || mode=="story" || (mode=="quiet" && (voice || quietTimer.deadline>SystemClock.uptimeMillis()))
++        val keepKeys = mode=="dark" && dimmed && DarkPlayback.hold(
++            s.prefs.getBoolean("darkKeys",false), s.playing,
++            s.systemSaver || s.warningPercent != null || s.batteryGuard,
++            s.prefs.getBoolean("lockScreen",false))
++        val keep=keepKeys || inPlace || mode=="chat" || mode=="story" || (mode=="quiet" && (voice || quietTimer.deadline>SystemClock.uptimeMillis()))
+         if(root.keepScreenOn!=keep){root.keepScreenOn=keep;scheduleDim()}
+         if (!inPlace) hideVoiceHint()
+diff --git a/android/src/net/appsvc/bud/Session.kt b/android/src/net/appsvc/bud/Session.kt
+index 37afebd..e50150b 100644
+--- a/android/src/net/appsvc/bud/Session.kt
++++ b/android/src/net/appsvc/bud/Session.kt
+@@ -547,5 +547,7 @@ class Session: Service() {
+         io.execute { runCatching { db.save(item,ms) } }
+     }
++    private var pausedMedia = false
+     private fun releasePlayer(){
++        pausedMedia=false
+         clearIntro()
+         h.removeCallbacks(restoreVolume)
+@@ -609,6 +611,6 @@ class Session: Service() {
+         schedule()
+         val state=if(playing)PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+-        media.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(state,position.toLong(),if(playing)1f else 0f).build())
+-        media.isActive=ready || story!=null
++        media.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(state,position.toLong(),if(playing)1f else 0f).build())
++        media.isActive=ready || story!=null || (pausedMedia && !restricted && !asleep && selected!=null)
+         refresh?.invoke()
+     }
+@@ -749,6 +751,12 @@ class Session: Service() {
+         musicScale=1f
+         if(playing){player?.pause();playing=false;save()}
++        if(!forVoice && ear==null){
++            // Keep standard media controls available without holding the player or CPU lock.
++            val resumable = ready || pausedMedia
++            releasePlayer()
++            pausedMedia = resumable
++            promote()
++        }
+         sync()
+-        if(!forVoice && ear==null){releasePlayer();promote()}
+     }
+     fun toggle(){if(cloudStory || learning!=null || playing||autoPlay)pause() else resume()}
+diff --git a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
+index eeed946..4e9180e 100644
+--- a/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
++++ b/android/src/net/appsvc/bud/ui/parent/PowerSettings.kt
+@@ -167,5 +167,11 @@ internal class PowerSettings(
+                 policyChanged()
+             }
+-            note("听音动画空闲 10 秒后全黑并降至最低亮度。语音交互结束后重新计时。实际熄屏按系统设置，可能更早。")
++            note("点「暗屏听」立即全黑并降至最低亮度。自动暗屏时听音动画最多显示 10 秒。实际熄屏由系统控制。")
++            if (!enabled) {
++                item(R.drawable.u_sun, "暗屏播放时保留按键", checked = flag("darkKeys")) {
++                    togglePolicy("darkKeys")
++                }
++                note("播放时保持最低亮度黑屏，方便按键操作，更耗电。暂停、低电量或系统省电时恢复系统熄屏。")
++            }
+             item(R.drawable.u_sun, "系统熄屏时间", if (timeout > 0) "$timeout 秒" else "去设置") {
+                 panel.external(Settings.ACTION_DISPLAY_SETTINGS)

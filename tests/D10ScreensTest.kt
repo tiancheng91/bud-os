@@ -1,3 +1,4 @@
+import net.appsvc.bud.DarkPlayback
 import net.appsvc.bud.D10Keys
 import net.appsvc.bud.D10Keys.Key
 import net.appsvc.bud.D10Keys.Gesture
@@ -11,6 +12,20 @@ import net.appsvc.bud.criticalBattery
 import net.appsvc.bud.parkRecorder
 
 fun main() {
+    val direct = net.appsvc.bud.QuietTimer()
+    check(direct.screen(DarkPlayback.target("quiet", true, false), false, 42L) == "dark")
+    check(direct.deadline == 0L)
+    check(DarkPlayback.target("quiet", false, false) == "quiet")
+    check(DarkPlayback.target("quiet", true, true) == "quiet")
+    for (mode in listOf("rest", "sleep", "dark", "PLAYER"))
+        check(DarkPlayback.target(mode, true, false) == mode)
+    for (mask in 0 until 16)
+        check(DarkPlayback.hold(mask and 1 != 0, mask and 2 != 0,
+            mask and 4 != 0, mask and 8 != 0) == (mask == 3))
+    for (key in Key.values()) for (action in Gesture.values())
+        check(DarkPlayback.transport(key, action) == (key to action in setOf(
+            Key.ORANGE to Gesture.SINGLE, Key.ORANGE to Gesture.DOUBLE, Key.A to Gesture.DOUBLE)))
+    println("PASS D10 manual dark, transport keys and power policy")
     for (key in Key.values()) {
         val keys = D10Keys()
         val hold = if (key == Key.ORANGE) 600L else 1200L
